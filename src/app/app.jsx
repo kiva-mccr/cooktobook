@@ -4,6 +4,8 @@
 // - The address after # is the screen: "#recipe/banana-bread".
 // - Change the screen only after a save has worked. When it fails, whatever the
 //   user typed must still be there.
+// - Back always goes one level up, to the page named beside the arrow. It is not
+//   the browser's own back, which may lead out of the app.
 // - Two tabs may be open. A draft is saved onto the latest records, keeping the
 //   notes and picks made in the other tab.
 // - What is being typed is kept in localStorage until it is saved, because
@@ -241,10 +243,10 @@ export function App() {
         />
       )
     }
-    if (at.screen === 'check' && !at.id && draft) return <Checker key="draft" draft={draft} onChange={setDraft} onSave={saveChecked} back={draft.key ? linkTo('edit', draft.book.recipes[0].id) : '#add'} />
+    if (at.screen === 'check' && !at.id && draft) return <Checker key="draft" draft={draft} onChange={setDraft} onSave={saveChecked} />
     if (at.screen === 'check' && record) {
       const own = draft?.key === record.key ? draft : draftOf(record)
-      return <Checker key={record.key} draft={own} onChange={setDraft} onSave={saveChecked} back={linkTo('recipe', at.id)} onBack={() => setDraft(null)} />
+      return <Checker key={record.key} draft={own} onChange={setDraft} onSave={saveChecked} />
     }
     if (at.screen === 'recipe' && record) {
       const slot = `note ${record.key}`
@@ -255,14 +257,31 @@ export function App() {
     return <Recipes book={wholeBook(records)} records={records} binder={binder} onFiled={() => filed(binder.made)} onForget={() => setBinder({ made: null })} onSaveCopy={saveCopy} onOpenCopy={openCopy} />
   }
 
+  // Where Back goes from a screen: its name and address.
+  function above() {
+    if (at.screen === 'check' && !at.id) return draft.key ? ['Edit recipe', linkTo('edit', idOf(draft))] : ['Add a recipe', '#add']
+    if (at.screen === 'edit' || at.screen === 'check') return [record.book.recipes[0].title, linkTo('recipe', at.id)]
+    return ['Recipes', '#recipes']
+  }
+  // Corrections made from the recipe's own page are dropped. Typed text is kept.
+  const leave = () => at.screen === 'check' && at.id && setDraft(null)
+
+  const shown = screen()
+  // An address that leads nowhere shows the list, so ask what is shown.
+  const [name, up] = shown && shown.type !== Recipes ? above() : []
   return (
     <>
-      <header>
-        <a class="brand" href="#recipes">CookToBook</a>
+      <header class={up && 'stay'}>
+        {up ? (
+          <a class="back" href={up} aria-label={`Back to ${name}`} onClick={leave}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H5M11 5l-7 7 7 7" /></svg>
+            <span>{name}</span>
+          </a>
+        ) : <a class="brand" href="#recipes">CookToBook</a>}
         {records.length > 0 && at.screen !== 'book' && <a class="btn" href="#book">Make a book</a>}
       </header>
       <main ref={main} tabIndex={-1}>
-        {screen()}
+        {shown}
       </main>
       <div class="toast" role="status">
         {trouble && <p class="trouble" role="alert">{trouble} <button onClick={() => setTrouble('')}>Close</button></p>}

@@ -27,6 +27,8 @@
   --serif: Newsreader, Georgia, serif;
 }
 
+/* Keeps what is reached by keyboard out from under the bars */
+html { scroll-padding-block: 80px; }
 * { box-sizing: border-box; min-width: 0; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.5 "IBM Plex Sans", system-ui, sans-serif; overflow-wrap: break-word; }
 h1, h2, h3, p, ul, ol { margin: 0; padding: 0; }
@@ -41,9 +43,16 @@ button, input, textarea, select { font: inherit; color: inherit; }
 main:focus, .line:focus { outline: 0; }
 
 header, main { max-width: 912px; margin: auto; padding: 14px 16px; }
-header { display: flex; justify-content: space-between; align-items: center; min-height: 72px; }
+header { display: flex; gap: 12px; justify-content: space-between; align-items: center; min-height: 72px; }
 main { display: grid; gap: 28px; padding-bottom: 72px; }
 .brand { font: 600 22px var(--serif); text-decoration: none; padding: 8px 0; }
+header .btn { flex: none; }
+/* Away from the list, the way back stays in sight */
+.stay { position: sticky; top: 0; z-index: 2; background: var(--bg); }
+.back { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 600; text-decoration: none; color: var(--go); }
+.back svg { width: 24px; height: 24px; flex: none; }
+.back span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.back:hover span { text-decoration: underline; text-underline-offset: 4px; }
 .soft { color: var(--soft); }
 .narrow { max-width: 62ch; }
 .row { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; }
@@ -154,7 +163,7 @@ textarea { line-height: 1.6; resize: vertical; display: block; }
 /* Making a book */
 .make { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 36px; align-items: start; }
 .make .choices { font-weight: 400; }
-.make figure { position: sticky; top: 16px; margin: 0; display: grid; gap: 10px; font-size: 15px; }
+.make figure { position: sticky; top: 80px; margin: 0; display: grid; gap: 10px; font-size: 15px; }
 .page { background: #fff 0 0 / 100% 800%; border: 1px solid var(--line); box-shadow: 0 3px 14px #0002; }
 .choices [type='checkbox'] + span::before { content: ''; width: 18px; height: 18px; flex: none; margin-right: 8px; border: 1.5px solid var(--edge); border-radius: 3px; font: 600 14px/15px sans-serif; text-align: center; }
 .choices [type='checkbox']:checked + span::before { content: '✓' / ''; background: var(--go); border-color: var(--go); color: var(--on-go); }

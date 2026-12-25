@@ -79,9 +79,31 @@ test('leaving the checker without saving changes nothing', async () => {
   await add('Bread', '1 tsp salt')
   open('#check/bread')
   await press('No weight')
-  await follow('Back')
+  await follow('Back to Bread')
   await follow(/Check weights/)
   await screen.findByText('1 line needs you.')
+})
+
+test('back names the page one level up, and the list has none', async () => {
+  await add('Bread', '1 cup flour')
+  open('#edit/bread')
+  await press('Next: check the weights')
+  await follow('Back to Edit recipe')
+  await follow('Back to Bread')
+  await follow('Make a book')
+  await follow('Back to Recipes')
+  await screen.findByRole('heading', { name: 'Recipes' })
+  expect(screen.queryByRole('link', { name: /^Back/ })).toBe(null)
+  await screen.findByRole('link', { name: 'CookToBook' })
+})
+
+test('going back while typing keeps the text', async () => {
+  await add('Bread', '1 cup flour')
+  open('#edit/bread')
+  await type(/^Ingredients/, '2 cups flour')
+  await follow('Back to Bread')
+  await follow('Edit')
+  expect((await screen.findByLabelText(/^Ingredients/)).value).toBe('2 cups flour')
 })
 
 test('correcting a part by tapping it', async () => {
@@ -150,7 +172,7 @@ test('going back from the checker keeps what was corrected', async () => {
   await type(/^Ingredients/, '1 cup lovely flour')
   await press('Next: check the weights')
   await press('No weight')
-  await follow('Back')
+  await follow('Back to Add a recipe')
   await type(/^Ingredients/, '1 cup lovely flour\n1 egg')
   await press('Next: check the weights')
   await screen.findByText('Nothing needs you.')
@@ -265,7 +287,7 @@ test('two tabs adding a recipe do not mix up their text', async () => {
   await type('Title', 'Mine')
   await press('Next: check the weights')
   localStorage.setItem('typing new', JSON.stringify({ text: { title: 'Theirs' } }))
-  await follow('Back')
+  await follow('Back to Add a recipe')
   expect((await screen.findByLabelText('Title')).value).toBe('Mine')
 })
 
