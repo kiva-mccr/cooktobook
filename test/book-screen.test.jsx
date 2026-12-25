@@ -8,7 +8,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Book } from '../src/app/book.jsx'
 import { bookPages } from '../src/book/pages.js'
 import { makePdf } from '../src/book/pdf.js'
-import { download } from '../src/book/typesetter.js'
+import { download, keeperReady } from '../src/book/typesetter.js'
 import { designHash } from '../tools/previews.js'
 import { sampleBook } from './data/sample-book.js'
 
@@ -115,6 +115,19 @@ test('a download reports its bytes and comes back whole', async () => {
   vi.stubGlobal('fetch', async () => new Response('', { status: 404 }))
   await expect(download('/x')).rejects.toThrow('404')
   vi.unstubAllGlobals()
+})
+
+test('on a first visit the download waits for the offline part', async () => {
+  const workers = Object.assign(new EventTarget(), { controller: null, getRegistration: async () => ({}) })
+  const done = vi.fn()
+  const waiting = keeperReady(workers).then(done)
+  await new Promise((next) => setTimeout(next, 10))
+  expect(done).not.toHaveBeenCalled()
+  workers.dispatchEvent(new Event('controllerchange'))
+  await waiting
+  await keeperReady(Object.assign(new EventTarget(), { controller: {} }))
+  await keeperReady(Object.assign(new EventTarget(), { controller: null, getRegistration: async () => undefined }))
+  await keeperReady(null)
 })
 
 test('the sample pages match the design. If this fails, run: npm run previews', async () => {

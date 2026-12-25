@@ -22,6 +22,18 @@ export async function download(url, onBytes = () => {}) {
   return new Uint8Array(await new Blob(parts).arrayBuffer())
 }
 
+/**
+ * On a first visit, waits until the offline part (the service worker) has taken
+ * over. What is downloaded before that is not kept. Gives up after five seconds.
+ */
+export async function keeperReady(workers = globalThis.navigator?.serviceWorker) {
+  if (!workers || workers.controller || !(await workers.getRegistration()) || workers.controller) return
+  await new Promise((done) => {
+    workers.addEventListener('controllerchange', done, { once: true })
+    setTimeout(done, 5000)
+  })
+}
+
 /** `onProgress` gets a share between 0 and 1. */
 export const downloadTypst = (onProgress = () => {}) => download(wasm, (bytes) => onProgress(Math.min(1, bytes / __TYPST_BYTES__)))
 
