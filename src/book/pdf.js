@@ -12,25 +12,19 @@
 // - A style is one file in src/book/styles. Sizes are in points.
 import { CompileFormatEnum, createTypstCompiler } from '@myriaddreamin/typst.ts/compiler'
 import { loadFonts } from '@myriaddreamin/typst.ts/options.init'
-import wasm from '@myriaddreamin/typst-ts-web-compiler/pkg/typst_ts_web_compiler_bg.wasm?url'
 import template from './book.typ?raw'
 import { bookPages } from './pages.js'
 import editorial from './styles/editorial.json'
 import kitchenLegible from './styles/kitchen-legible.json'
+import { download, downloadTypst } from './typesetter.js'
 
 const styles = { 'kitchen-legible': kitchenLegible, editorial }
 const fonts = import.meta.glob('./fonts/*.ttf', { query: '?url', import: 'default', eager: true })
 const compilers = {}
 
-async function download(url) {
-  const response = await fetch(url)
-  if (!response.ok) throw new Error(`Could not download ${url} (${response.status}).`)
-  return new Uint8Array(await response.arrayBuffer())
-}
-
-async function start(style) {
+async function start(style, onProgress) {
   const urls = styles[style].files.map((name) => fonts[`./fonts/${name}.ttf`])
-  const [typst, ...fontFiles] = await Promise.all([wasm, ...urls].map(download))
+  const [typst, ...fontFiles] = await Promise.all([downloadTypst(onProgress), ...urls.map((url) => download(url))])
   const compiler = createTypstCompiler()
   await compiler.init({
     getModule: () => ({ module_or_path: typst }),
@@ -40,11 +34,14 @@ async function start(style) {
   return compiler
 }
 
-/** Returns the PDF as bytes. `options` are in pages.js. */
-export async function makePdf(book, options) {
+/**
+ * Returns the PDF as bytes. `options` are in pages.js. `onProgress` gets the
+ * share of Typst that is downloaded, from 0 to 1.
+ */
+export async function makePdf(book, options, onProgress) {
   const pages = bookPages(book, options)
   const { style } = pages.settings
-  compilers[style] ??= start(style)
+  compilers[style] ??= start(style, onProgress)
   compilers[style].catch(() => delete compilers[style])
   const compiler = await compilers[style]
   compiler.mapShadow('/book.json', new TextEncoder().encode(JSON.stringify({ ...pages, style: styles[style] })))

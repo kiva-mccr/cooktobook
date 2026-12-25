@@ -6,6 +6,7 @@ import { useState } from 'preact/hooks'
 import { printedLine, withFractions } from '../book/pages.js'
 import { newId, settleNotes } from '../engine/recipe.js'
 import { linkTo } from './app.jsx'
+import { Choice } from './choice.jsx'
 
 const kinds = { story: 'Story', tip: 'Tip', warning: 'Warning' }
 
@@ -31,14 +32,7 @@ export function Recipe({ book, start, onType, onNotes }) {
   }
   const editor = () => (
     <form class="editor" onSubmit={put} key={note.id}>
-      <div class="choices" role="radiogroup" aria-label="Kind of note">
-        {Object.entries(kinds).map(([kind, name]) => (
-          <label key={kind}>
-            <input type="radio" name="kind" checked={note.kind === kind} onChange={() => setNote({ ...note, kind })} />
-            <span>{name}</span>
-          </label>
-        ))}
-      </div>
+      <Choice label="Kind of note" options={kinds} value={note.kind} onChange={(kind) => setNote({ ...note, kind })} />
       <textarea rows={3} aria-label="Note" ref={(el) => el && !el.dataset.ready && ((el.dataset.ready = 'yes'), el.focus())} value={note.text} onInput={(e) => setNote({ ...note, text: e.target.value })} />
       <div class="row">
         <button class="btn go" disabled={!note.text.trim()}>Save note</button>

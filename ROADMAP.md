@@ -7,9 +7,9 @@ Each step should leave something usable on its own.
 - [x] Repository and first page
 - [x] **Engine:** recipe format, ingredient parser, density table and conversion rules, with tests. No screens.
 - [x] **Measure the parser** on 300 real ingredient lines. First blind run: amount and unit right on 98.7%, ingredient name on 93.3%.
-- [x] **PDF book:** one template, the standard layout, two type styles, letter and A4, bound or binder. No screen yet.
+- [x] **PDF book:** one template, the standard layout, two type styles, letter and A4, bound or binder.
 - [x] **App, recipes:** add, edit and browse recipes, check ingredients, add notes. Stored on the device, with a backup file. Works offline.
-- [ ] **App, book:** choose the settings and make the PDF.
+- [x] **App, book:** choose the settings, see a sample page and make the PDF.
 - [ ] **Scaled printing:** half, double and so on.
 - [ ] **Google Drive sync,** optional.
 - [ ] **Importers:** pasted text, Word files, photos of printed pages, other apps' exports.

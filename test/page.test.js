@@ -36,3 +36,10 @@ test('the stylesheet is served from the GitHub Pages path', () => {
   expect(href).toMatch(/^\/cooktobook\/assets\//)
   expect(existsSync(join(outDir, href.replace('/cooktobook/', '')))).toBe(true)
 })
+
+test('the large files for the book are kept from first use, not fetched at once', async () => {
+  const worker = await readFile(join(outDir, 'sw.js'), 'utf8')
+  expect(worker).not.toMatch(/url:\s*"[^"]*\.(?:wasm|ttf|webp)"/)
+  expect(worker).toContain('typst')
+  expect(worker).toContain('clientsClaim')
+})

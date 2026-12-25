@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { addPicks, noChoices, pickFor, reweigh } from '../engine/check.js'
 import { freeId, makeRecipe, reviseRecipe, settleNotes, typedText } from '../engine/recipe.js'
 import { makeCopy, mergeCopy, readCopy, rename } from './backup.js'
+import { Book } from './book.jsx'
 import { Checker } from './checker.jsx'
 import { Form } from './form.jsx'
 import { Recipe } from './recipe.jsx'
@@ -229,6 +230,7 @@ export function App() {
       const slot = `note ${record.key}`
       return <Recipe key={record.key} book={record.book} start={typing.read(slot)} onType={(note) => typing.write(slot, note)} onNotes={(notes, said) => keep({ records: [changedRecord(record, { ...record.book, notes })] }, said, said && (() => keep({ records: [record] })))} />
     }
+    if (at.screen === 'book' && records.length) return <Book book={wholeBook(records)} />
     return <Recipes book={wholeBook(records)} onSaveCopy={saveCopy} onOpenCopy={openCopy} />
   }
 
@@ -236,6 +238,7 @@ export function App() {
     <>
       <header>
         <a class="brand" href="#recipes">CookToBook</a>
+        {records.length > 0 && at.screen !== 'book' && <a class="btn" href="#book">Make a book</a>}
       </header>
       <main ref={main} tabIndex={-1}>
         {screen()}
