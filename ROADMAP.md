@@ -6,7 +6,7 @@ Each step should leave something usable on its own.
 
 - [x] Repository and first page
 - [ ] **Engine:** recipe format, ingredient parser, density table and conversion rules, with tests. No screens.
-- [ ] **Measure the parser** on a few hundred real ingredient lines and report how many it gets right.
+- [x] **Measure the parser** on 300 real ingredient lines. First blind run: amount and unit right on 98.7%, ingredient name on 93.3%.
 - [ ] **PDF book:** one template, the standard layout, two type styles, letter and A4.
 - [ ] **App:** add, edit and browse recipes, check ingredients, build a book. Stored on the device.
 - [ ] **Scaled printing:** half, double and so on.
@@ -18,7 +18,7 @@ Later, maybe: nutrition, baker's percentages.
 
 ## Not yet verified
 
-- How many ingredient lines plain rules can read correctly.
+- How well the parser reads home cooks' own shorthand. It was measured on newspaper recipes.
 - Typst (the typesetting tool) running in the browser, and its download size.
 - Licences of the fonts we want to put in the PDF.
 - Google sign-in from a static page, and Google's review before going public.

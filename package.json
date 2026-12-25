@@ -10,10 +10,14 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "score": "node test/score.js"
   },
   "devDependencies": {
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "parse-ingredient": "^3.2.1"
   }
 }
