@@ -53,7 +53,7 @@ test.each([
   ['1 cup milk, scalded', '244 g'],
   ['3. c. sugar', '594 g'],
   ['honey (½ c)', '170 g'],
-  ['Sugar, powdered (1 cup)', '113 g'],
+  ['1 cup sugar - powdered', '113 g'],
   ['Flour, 2 cups (250 g)', '250 g'],
 ])('%s weighs %s', (line, expected) => expect(grams(line)).toBe(expected))
 
@@ -93,7 +93,8 @@ test.each([
   ['1 cup flour, 1/2 cup sugar', 'two amounts'],
   ['1 cup flour, heaping', 'inexact measure'],
   ['1 cup fresh currants', 'not in the table'],
-  ['butter, light brown sugar (1 cup)', 'no figure for this kind'],
+  ['butter, light brown sugar (1 cup)', 'more than one ingredient'],
+  ['1 tsp mustard - dry', 'no figure for this kind'],
   ['milk (8 oz)', 'ounces or fluid ounces?'],
   ['12 oz cola', 'ounces or fluid ounces?'],
 ])('%s is flagged: %s', (line, reason) => {

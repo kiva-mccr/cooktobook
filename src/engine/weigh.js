@@ -68,7 +68,7 @@ function findEntry(parsed, entries) {
   const named = [full, short].map((name) => entries.filter((e) => e.names.some((n) => plain(n) === name))).find((list) => list.length)
   // "sugar, powdered" is powdered sugar.
   const first = parsed.marks.findIndex((m) => m.part === 'ingredient')
-  const tail = afterIngredient(parsed).match(/^\s*[,(]\s*([^,;()]+)/)?.[1].trim() ?? ''
+  const tail = afterIngredient(parsed).match(/^\s*(?:[,(;]|[–—-]\s)\s*([^,;()]+)/)?.[1].trim() ?? ''
   const turned = tail && plain(`${tail} ${parsed.ingredient}`)
   const inverted = turned && entries.find((e) => e.names.some((n) => plain(n) === turned))
   if (inverted && !(inverted.prep && !inverted.prep.includes(''))) return { entry: inverted }
@@ -77,10 +77,7 @@ function findEntry(parsed, entries) {
   // "fresh currants" are not the dried ones the table means.
   if (/^fresh\b/.test(full) && named[0].names.some((n) => n.startsWith('dried '))) return { reason: 'not in the table' }
   // One or two unknown words after the name may make it another food: "mustard, dry".
-  // Before an amount at the end it can be a whole second food: "butter, light
-  // brown sugar (1 cup)".
-  const amountLast = parsed.marks.some((m, i) => i > first && m.part === 'quantity')
-  if ((amountLast || /^\S+(?:\s\S+)?$/.test(tail)) && tail && !harmless.test(tail)) return { reason: 'no figure for this kind' }
+  if (/^\S+(?:\s\S+)?$/.test(tail) && !harmless.test(tail)) return { reason: 'no figure for this kind' }
 
   const at = parsed.marks[first]?.start ?? 0
   const said = (test) => preparations(parsed.marks.filter((m) => m.part === 'preparation' && test(m)).map((m) => parsed.original.slice(m.start, m.end)).join(' '))

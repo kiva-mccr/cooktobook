@@ -93,6 +93,16 @@ test.each([
   '5 ounces plus 1 tablespoon butter',
   '1 cup salt and pepper',
   '3. cup of sugar',
+  '7. cup sugar',
+  '1. Flour, 2 cups',
+  '2% milk, 1 cup',
+  'flour, one and a half cups',
+  'flour, 2 sifted cups',
+  'sugar, 1 cup (brown)',
+  'rice, 1 cup cooked',
+  'butter, softened, sugar (1 cup)',
+  'butter for the pan, sugar, 1 cup',
+  'sugar - brown - 1 cup',
   '3. stick butter',
   'milk (1 c?)',
   'flour (1 heaping cup)',
@@ -157,5 +167,6 @@ test('300 real lines: the score holds, and marks never overlap', () => {
 test('long junk does not freeze the page', () => {
   const started = performance.now()
   for (const junk of [', 1 c', '(1 c) ', ' ', '1 ', 'a ', '1/', ', ', '(', 'chopped ']) parseLine(`1 cup ${junk.repeat(5000 / junk.length)}x`)
+  parseLine('nuts, figs, dill, mint, sage, oil, salt, rum, tea, ham, egg, jam, lime, corn')
   expect(performance.now() - started).toBeLessThan(3000)
 })
