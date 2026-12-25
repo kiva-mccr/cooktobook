@@ -2,7 +2,9 @@
 
 Turns typed recipes into a typeset recipe book, with cups converted to grams. Free, and it runs entirely in your browser.
 
-**Not ready to use yet.** See the [roadmap](ROADMAP.md) for what comes next, and the [site](https://kiva-mccr.github.io/cooktobook/) for where it will live.
+Try it on the [site](https://kiva-mccr.github.io/cooktobook/). You can type, check and keep recipes; making the book from the screen comes next. See the [roadmap](ROADMAP.md).
+
+Recipes are kept in your browser, on your device. Use "Save a copy" for a backup, or to move them to another device.
 
 ## Working on it
 
@@ -10,12 +12,12 @@ Needs [Node](https://nodejs.org) 22.12 or newer.
 
 ```sh
 npm install
-npm run dev    # open the site locally
+npm run dev    # open the site locally (offline use only works after a build)
 npm test       # run the tests
 npm run score  # how well real ingredient lines are read
 ```
 
-The recipe engine is in `src/engine`: `parse-line.js` reads an ingredient line, `weigh.js` turns it into grams, `recipe.js` is the recipe format. The PDF book is in `src/book`: `pages.js` decides what is printed, `book.typ` is the layout, `styles` holds one small file per type style, and `pdf.js` makes the PDF with [Typst](https://typst.app). To add or correct a weight, edit [weights.json](src/engine/weights.json): one ingredient per line, with its source.
+The recipe engine is in `src/engine`: `parse-line.js` reads an ingredient line, `weigh.js` turns it into grams, `recipe.js` is the recipe format, `check.js` corrects a line that was read wrongly. The PDF book is in `src/book`: `pages.js` decides what is printed, `book.typ` is the layout, `styles` holds one small file per type style, and `pdf.js` makes the PDF with [Typst](https://typst.app). The screens are in `src/app`, made with [Preact](https://preactjs.com): one file per screen, with `store.js` for what is kept on the device. To add or correct a weight, edit [weights.json](src/engine/weights.json): one ingredient per line, with its source.
 
 Changes go through a pull request. Merging one updates the site.
 

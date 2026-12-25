@@ -1,0 +1,342 @@
+// @vitest-environment jsdom
+// Purpose: uses the app the way a person does: type, check, save, change.
+//
+// Rules and pitfalls:
+// - The simulated browser has no layout. How it looks is checked by eye.
+// - Tests share one device storage, so each starts by emptying it.
+import 'fake-indexeddb/auto'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { App } from '../src/app/app.jsx'
+import { makeCopy } from '../src/app/backup.js'
+import * as store from '../src/app/store.js'
+import { noChoices } from '../src/engine/check.js'
+import { makeRecipe } from '../src/engine/recipe.js'
+
+const user = userEvent.setup()
+const { load, newRecord, save } = store
+const button = (name) => screen.findByRole('button', { name })
+const press = async (name) => user.click(await button(name))
+const follow = async (name) => user.click(await screen.findByRole('link', { name }))
+const type = async (label, text) => fireEvent.input(await screen.findByLabelText(label), { target: { value: text } })
+const add = (title, ingredients, more = {}) => save({ records: [newRecord(makeRecipe({ title, ingredients, ...more }))] })
+const open = (hash = '') => {
+  location.hash = hash
+  return render(<App />)
+}
+
+beforeEach(async () => {
+  vi.stubGlobal('scrollTo', () => {})
+  localStorage.clear()
+  await save({ gone: (await load()).records.map((r) => r.key), choices: noChoices })
+})
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
+
+test('typing a first recipe, checking it and saving it', async () => {
+  open()
+  await follow('Add your first recipe')
+  await press('Next: check the weights')
+  await screen.findByText('Give the recipe a title.')
+  await type(/^Title/, 'Buns')
+  await type(/^Ingredients/, '1 cup flour\n1 tsp salt')
+  await type(/^Method/, 'Mix.\nBake.')
+  await press('Next: check the weights')
+  await screen.findByText('1 line needs you.')
+  await press('Table Salt')
+  await screen.findByText('Nothing needs you.')
+  await press('Save recipe')
+  await screen.findByRole('heading', { name: 'Buns' })
+  await screen.findByText('Saved on this device.')
+  await screen.findByText('6 g')
+  expect((await load()).choices.picks).toEqual({ salt: 'table salt' })
+  expect(localStorage.getItem('typing')).toBe(null)
+})
+
+test('a pick also fills in lines waiting in other recipes', async () => {
+  await add('Soup', '2 tsp salt')
+  await add('Bread', '1 tsp salt')
+  open('#check/bread')
+  await press('Table Salt')
+  expect((await load()).records.every((r) => r.book.ingredients[0].grams === null)).toBe(true)
+  await press('Save recipe')
+  await screen.findByText(/1 line in other recipes got a weight too/)
+  expect((await load()).records.map((r) => Math.round(r.book.ingredients[0].grams)).sort()).toEqual([12, 6])
+})
+
+test('leaving the checker without saving changes nothing', async () => {
+  await add('Bread', '1 tsp salt')
+  open('#check/bread')
+  await press('No weight')
+  await follow('Back')
+  await follow(/Check weights/)
+  await screen.findByText('1 line needs you.')
+})
+
+test('correcting a part by tapping it', async () => {
+  await add('Bread', '1 cup lovely flour')
+  open('#check/bread')
+  await press('lovely flour, ingredient. Change')
+  await press('Split into words')
+  await press('lovely, ingredient. Change')
+  await press('none of these')
+  await screen.findByText(/all-purpose flour, 120 g per cup/)
+})
+
+test('choosing from the table, and giving your own weight', async () => {
+  await add('Jam tart', '1 cup cherry jam\n1 cup zzz')
+  open('#check/jam-tart')
+  await user.click((await screen.findAllByRole('button', { name: 'Choose a match' }))[0])
+  await type('Search the weight table', 'honey')
+  await press(/^honey/)
+  await screen.findByText(/^honey, .*\(your choice\)/)
+  await press('Choose another')
+  await type(/^Or 1 US cup/, '90,5')
+  await press('Use my own')
+  await screen.findByText(/^cherry jam \(my own weight\), 90.5 g per cup/)
+})
+
+test('notes are added to a line, changed and removed', async () => {
+  await add('Bread', '1 cup flour', { steps: 'Bake.' })
+  open('#recipe/bread')
+  await press('Add a note')
+  await press('Add a note to: Bake.')
+  await user.click(screen.getByLabelText('Warning'))
+  await type('Note', ' It is hot. ')
+  await press('Save note')
+  await press(/Warning\s*It is hot\./)
+  const [{ book }] = (await load()).records
+  expect(book.notes).toMatchObject([{ kind: 'warning', text: 'It is hot.', on: book.steps[0].id }])
+  await press('Remove')
+  await screen.findByText(/Note removed/)
+  await press('Undo')
+  await button(/Warning\s*It is hot\./)
+})
+
+test('editing keeps notes and says when one had to move', async () => {
+  const record = newRecord(makeRecipe({ title: 'Bread', ingredients: '1 cup flour\n2 eggs' }))
+  record.book.notes = [{ id: 'n', recipeId: 'bread', on: record.book.ingredients[1].id, kind: 'tip', text: 'Large ones.' }]
+  await save({ records: [record] })
+  open('#edit/bread')
+  await type(/^Ingredients/, '1 cup flour')
+  await press('Next: check the weights')
+  await press('Save recipe')
+  await screen.findByText(/1 note moved to the end/)
+  expect((await load()).records[0].book.notes[0].on).toBe(null)
+})
+
+test('typed text survives a reload', async () => {
+  const { unmount } = open('#add')
+  await type('Title', 'Half a recipe')
+  unmount()
+  open('#check')
+  await waitFor(async () => expect((await screen.findByLabelText('Title')).value).toBe('Half a recipe'))
+})
+
+test('going back from the checker keeps what was corrected', async () => {
+  open('#add')
+  await type('Title', 'Bread')
+  await type(/^Ingredients/, '1 cup lovely flour')
+  await press('Next: check the weights')
+  await press('No weight')
+  await follow('Back')
+  await type(/^Ingredients/, '1 cup lovely flour\n1 egg')
+  await press('Next: check the weights')
+  await screen.findByText('Nothing needs you.')
+})
+
+test('a deleted recipe can be put back', async () => {
+  await add('Bread', '1 cup flour')
+  open('#edit/bread')
+  await press('Delete recipe')
+  await screen.findByText('Add your first recipe')
+  await press('Undo')
+  await screen.findByRole('link', { name: 'Bread' })
+})
+
+test('the list is by chapter, and can be searched by ingredient', async () => {
+  await add('Zebra cake', '1 cup flour', { category: 'Cakes' })
+  await add('Apple cake', '3 apples', { category: 'Cakes' })
+  await add('Toast', '1 slice bread')
+  open()
+  await screen.findByText('Cakes')
+  expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Cakes', 'Other recipes'])
+  const titles = () => within(screen.getByRole('main')).getAllByRole('listitem').map((li) => li.textContent)
+  expect(titles()).toEqual(['Apple cake', 'Zebra cake', 'Toast'])
+  await type('Search recipes', 'apples')
+  expect(titles()).toEqual(['Apple cake'])
+})
+
+test('opening a copy adds its recipes, and can be undone', async () => {
+  open()
+  const text = makeCopy({ records: [newRecord(makeRecipe({ title: 'Bread' }))], choices: noChoices })
+  await user.upload(await screen.findByLabelText('Open a copy'), new File([text], 'copy.json', { type: 'application/json' }))
+  await screen.findByText(/Copy opened: 1 added/)
+  await press('Undo')
+  await screen.findByText('Add your first recipe')
+  await user.upload(await screen.findByLabelText('Open a copy'), new File(['no'], 'copy.json', { type: 'application/json' }))
+  await screen.findByText('This file is not a CookToBook copy.')
+})
+
+test('a save that fails says so and loses nothing', async () => {
+  open('#add')
+  await type('Title', 'Bread')
+  await press('Next: check the weights')
+  vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => {
+    throw new Error('full')
+  })
+  await press('Save recipe')
+  await screen.findByText(/could not be saved/)
+  vi.restoreAllMocks()
+  await press('Save recipe')
+  await screen.findByText('Saved on this device.')
+})
+
+test('a change made in another tab is kept, or can be put back', async () => {
+  await add('Bread', '1 tsp salt\n1 cup zzz')
+  open('#check/bread')
+  await user.click((await screen.findAllByRole('button', { name: 'No weight' }))[1])
+  const [other] = (await load()).records
+  const note = { id: 'n', recipeId: 'bread', on: null, kind: 'tip', text: 'From the other tab.' }
+  const theirs = { ...other, book: { ...other.book, notes: [note], recipes: [{ ...other.book.recipes[0], yield: '2 loaves' }] } }
+  const tab = new BroadcastChannel('cooktobook')
+  await save({ records: [theirs], choices: { picks: { flour: 'bread flour' }, own: [] } })
+  tab.postMessage('saved')
+  await new Promise((done) => setTimeout(done, 50))
+  await press('Table Salt')
+  await press('Save recipe')
+  await screen.findByText(/replaced a change made in the meantime/)
+  const now = await load()
+  expect(now.records[0].book.notes).toEqual([note])
+  expect(now.choices.picks).toEqual({ flour: 'bread flour', salt: 'table salt' })
+  await press('Undo')
+  await screen.findByText('2 loaves')
+  tab.close()
+})
+
+// Another tab saves, and this one hears of it.
+async function elsewhere(change) {
+  await change()
+  const tab = new BroadcastChannel('cooktobook')
+  tab.postMessage('saved')
+  await new Promise((done) => setTimeout(done, 50))
+  tab.close()
+}
+
+test('a form left open while another tab saves says what it replaced', async () => {
+  await add('Bread', '1 cup flour')
+  open('#edit/bread')
+  await screen.findByLabelText(/^Makes/)
+  const [record] = (await load()).records
+  await elsewhere(() => save({ records: [{ ...record, book: { ...makeRecipe({ title: 'Bread', ingredients: '1 cup flour\n2 eggs' }) } }] }))
+  await type(/^Makes/, '1 loaf')
+  await press('Next: check the weights')
+  await press('Save recipe')
+  await screen.findByText(/replaced a change made in the meantime/)
+  await press('Undo')
+  await screen.findByText('2 eggs')
+})
+
+test('typing goes on when the recipe is deleted in another tab', async () => {
+  await add('Bread', '1 cup flour')
+  open('#edit/bread')
+  await type(/^Makes/, '1 loaf')
+  const [{ key }] = (await load()).records
+  await elsewhere(() => (localStorage.clear(), save({ gone: [key] })))
+  await press('Next: check the weights')
+  await press('Save recipe')
+  await screen.findByText('1 loaf')
+  expect((await load()).records).toHaveLength(1)
+})
+
+test('two tabs adding a recipe do not mix up their text', async () => {
+  open('#add')
+  await type('Title', 'Mine')
+  await press('Next: check the weights')
+  localStorage.setItem('typing new', JSON.stringify({ text: { title: 'Theirs' } }))
+  await follow('Back')
+  expect((await screen.findByLabelText('Title')).value).toBe('Mine')
+})
+
+test('saving weights keeps an edit that was not saved yet, and stays on the recipe', async () => {
+  await add('Bread', '1 tsp salt')
+  open('#edit/bread')
+  await type(/^Ingredients/, '1 tsp salt\n2 eggs')
+  location.hash = '#check/bread'
+  await press('Table Salt')
+  await press('Save recipe')
+  await follow('Edit')
+  expect((await screen.findByLabelText(/^Ingredients/)).value).toBe('1 tsp salt\n2 eggs')
+  await press('Next: check the weights')
+  await screen.findByText('Nothing needs you.')
+  await press('Save recipe')
+  await screen.findByText('Saved on this device.')
+  await screen.findByRole('link', { name: 'Edit' })
+})
+
+test('a restored note on the whole recipe can be seen', async () => {
+  await add('Bread', '1 cup flour')
+  const { unmount } = open('#recipe/bread')
+  await press('Add a note')
+  await press('Add a note to: the whole recipe')
+  await type('Note', 'It is')
+  unmount()
+  open('#recipe/bread')
+  await screen.findByLabelText('Note')
+  await press('Cancel')
+})
+
+test('two new recipes with one name both stay reachable', async () => {
+  open('#add')
+  await type('Title', 'Buns')
+  await press('Next: check the weights')
+  await add('Buns', '1 egg')
+  const tab = new BroadcastChannel('cooktobook')
+  tab.postMessage('saved')
+  await new Promise((done) => setTimeout(done, 50))
+  await press('Save recipe')
+  await screen.findByText('Saved on this device.')
+  expect((await load()).records.map((r) => r.book.recipes[0].id).sort()).toEqual(['buns', 'buns-2'])
+  tab.close()
+})
+
+test('a half-typed recipe survives work on another one', async () => {
+  await add('Bread', '1 tsp salt')
+  open('#add')
+  await type('Title', 'Half a recipe')
+  cleanup()
+  open('#edit/bread')
+  await type(/^Makes/, '1 loaf')
+  await press('Cancel')
+  await follow(/Check weights/)
+  await press('No weight')
+  await press('Save recipe')
+  await screen.findByText('Saved on this device.')
+  cleanup()
+  open('#add')
+  expect((await screen.findByLabelText('Title')).value).toBe('Half a recipe')
+})
+
+test('a half-written note survives a reload, and is not replaced by another', async () => {
+  await add('Bread', '1 cup flour', { steps: 'Bake.' })
+  const { unmount } = open('#recipe/bread')
+  await press('Add a note')
+  await press('Add a note to: Bake.')
+  await type('Note', 'It is')
+  expect(screen.queryByRole('button', { name: 'Add a note to: 1 cup flour' })).toBe(null)
+  unmount()
+  open('#recipe/bread')
+  expect((await screen.findByLabelText('Note')).value).toBe('It is')
+  await press('Cancel')
+})
+
+test('the keyboard stays on the line after a choice', async () => {
+  await add('Bread', '1 tsp salt')
+  open('#check/bread')
+  await press('Table Salt')
+  await screen.findByText('Nothing needs you.')
+  expect(document.activeElement.className).toContain('line')
+})

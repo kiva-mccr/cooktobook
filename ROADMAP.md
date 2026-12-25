@@ -8,7 +8,8 @@ Each step should leave something usable on its own.
 - [x] **Engine:** recipe format, ingredient parser, density table and conversion rules, with tests. No screens.
 - [x] **Measure the parser** on 300 real ingredient lines. First blind run: amount and unit right on 98.7%, ingredient name on 93.3%.
 - [x] **PDF book:** one template, the standard layout, two type styles, letter and A4, bound or binder. No screen yet.
-- [ ] **App:** add, edit and browse recipes, check ingredients, build a book. Stored on the device.
+- [x] **App, recipes:** add, edit and browse recipes, check ingredients, add notes. Stored on the device, with a backup file. Works offline.
+- [ ] **App, book:** choose the settings and make the PDF.
 - [ ] **Scaled printing:** half, double and so on.
 - [ ] **Google Drive sync,** optional.
 - [ ] **Importers:** pasted text, Word files, photos of printed pages, other apps' exports.
@@ -21,6 +22,7 @@ Later, maybe: nutrition, baker's percentages.
 - How well the parser reads home cooks' own shorthand. It was measured on newspaper recipes.
 - Making the PDF in Safari, Firefox and on phones. It works in Chromium.
 - Whether GitHub Pages compresses the typesetting tool: 11 MB if it does, 28 MB if not.
+- The app in Safari, Firefox and on real phones. It works in Chromium at phone size.
 - Google sign-in from a static page, and Google's review before going public.
 - Reading text from phone photos in the browser.
 - The export formats of Paprika and Recipe Keeper.

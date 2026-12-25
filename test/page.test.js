@@ -20,9 +20,15 @@ beforeAll(async () => {
 
 afterAll(() => rm(outDir, { recursive: true, force: true }))
 
-test('the page shows the name and what the app does', () => {
-  expect(html).toContain('<h1>CookToBook</h1>')
-  expect(html).toContain('typeset recipe book')
+test('the page says what it is and starts the app', () => {
+  expect(html).toContain('<title>CookToBook</title>')
+  expect(html).toMatch(/<script type="module"[^>]* src="\/cooktobook\/assets\//)
+})
+
+test('the app is kept for offline use, with its fonts', async () => {
+  const worker = await readFile(join(outDir, 'sw.js'), 'utf8')
+  for (const part of ['index.html', '.js', '.css', 'newsreader-latin-400-normal', 'ibm-plex-sans-latin-400-normal']) expect(worker).toContain(part)
+  expect(JSON.parse(await readFile(join(outDir, 'manifest.webmanifest'), 'utf8'))).toMatchObject({ scope: '/cooktobook/', start_url: '/cooktobook/' })
 })
 
 test('the stylesheet is served from the GitHub Pages path', () => {

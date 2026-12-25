@@ -42,7 +42,7 @@ const typedGrams = /\d\s*(?:g|gr|gm|gms|grams?|kg|kilos?|kilograms?)(?![\p{L}\d]
 // What belongs to the amount after its unit: "tsp.", "/240 ml", "(8 oz)".
 const rest = /^\.?(?:\s*\/\s*[\d.,/⁄\s½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞]+[a-z]+\.?)?(\s*\([^)]*\))?/i
 
-function printedLine({ id, section, original, marks, status, quantity, grams, gramsMax, size, also }) {
+export function printedLine({ id, section, original, marks, status, quantity, grams, gramsMax, size, also }) {
   const line = { id, section, before: withFractions(original), grams: null, after: '' }
   const amount = marks.filter((m) => m.part === 'unit').at(-1) ?? marks.filter((m) => m.part === 'quantity').at(-1)
   if (!amount || grams === null || (typedGrams.test(original) && !(size && quantity > 1))) return line
