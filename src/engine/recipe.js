@@ -8,6 +8,7 @@
 // - Rows keep their id when they are edited or moved, because notes point at it.
 // - Changing a field here means migrating saved recipes. Add, do not rename.
 import * as v from 'valibot'
+import { noChoices, pickFor, reweigh } from './check.js'
 import { parseLine } from './parse-line.js'
 import { measureNames, weigh } from './weigh.js'
 
@@ -63,7 +64,7 @@ const Note = v.strictObject({
 
 const Book = v.strictObject({ recipes: v.array(Recipe), ingredients: v.array(Ingredient), steps: v.array(Step), notes: v.array(Note) })
 
-const newId = () => crypto.randomUUID().slice(0, 8)
+export const newId = () => crypto.randomUUID().slice(0, 8)
 const slug = (title) =>
   title
     .normalize('NFD')
@@ -72,16 +73,20 @@ const slug = (title) =>
     .replace(/[^\p{L}\d]+/gu, '-')
     .replace(/^-|-$/g, '') || newId()
 
+export function freeId(wanted, taken) {
+  let id = wanted
+  for (let n = 2; taken.includes(id); n++) id = `${wanted}-${n}`
+  return id
+}
+
 const lines = (value) => value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
 
 /**
- * Turns typed text into rows. `options` are those of weigh(), plus `taken`: the
- * recipe ids already in use.
+ * Turns typed text into rows. `taken` are the recipe ids already in use, and
+ * `choices` the matches the user picked by hand (see check.js).
  */
-export function makeRecipe({ title, ingredients = '', steps = '', ...details }, options = {}) {
-  const { taken = [], ...weighing } = options
-  let id = slug(title)
-  for (let n = 2; taken.includes(id); n++) id = `${slug(title)}-${n}`
+export function makeRecipe({ title, ingredients = '', steps = '', ...details }, { taken = [], choices = noChoices } = {}) {
+  const id = freeId(slug(title), taken)
   const recipe = { id, title, intro: '', category: '', yield: '', prepTime: '', cookTime: '', source: '', measures: 'us', photo: '', ...details }
   if (!measureNames.includes(recipe.measures)) throw new Error(`Unknown measures "${recipe.measures}". Use one of: ${measureNames.join(', ')}.`)
   const rows = []
@@ -89,7 +94,7 @@ export function makeRecipe({ title, ingredients = '', steps = '', ...details }, 
   for (const line of lines(ingredients)) {
     const { kind, doubts, ...parts } = parseLine(line)
     if (kind === 'section') section = parts.ingredient
-    else rows.push({ id: newId(), recipeId: recipe.id, order: rows.length + 1, section, ...parts, ...weigh({ kind, doubts, ...parts }, { ...weighing, measures: recipe.measures }) })
+    else rows.push({ id: newId(), recipeId: recipe.id, order: rows.length + 1, section, ...parts, ...weigh({ kind, doubts, ...parts }, { measures: recipe.measures, extra: choices.own, pick: pickFor(parts, choices) }) })
   }
   return {
     recipes: [recipe],
@@ -97,6 +102,54 @@ export function makeRecipe({ title, ingredients = '', steps = '', ...details }, 
     steps: lines(steps).map((step, i) => ({ id: newId(), recipeId: recipe.id, order: i + 1, section: '', text: step })),
     notes: [],
   }
+}
+
+/** The text a recipe was typed as, for editing it. */
+export function typedText({ recipes: [recipe], ingredients, steps }) {
+  const { id, photo, ...details } = recipe
+  const inOrder = (rows) => [...rows].sort((a, b) => a.order - b.order)
+  const typed = inOrder(ingredients).flatMap((line, i, all) => (line.section && line.section !== all[i - 1]?.section ? [`${line.section}:`, line.original] : [line.original]))
+  return { ...details, ingredients: typed.join('\n'), steps: inOrder(steps).map((step) => step.text).join('\n') }
+}
+
+const wordsOf = (text) => new Set(text.toLowerCase().match(/[\p{L}\d]+/gu))
+function likeness(a, b) {
+  const [x, y] = [wordsOf(a), wordsOf(b)]
+  return [...x].filter((word) => y.has(word)).length / new Set([...x, ...y]).size
+}
+// Finds the old row for each new one: the same text first, then the most alike.
+function matchRows(rows, old, textOf) {
+  const left = new Set(old)
+  const found = new Map()
+  const take = (row, was) => was && left.delete(was) && found.set(row, was)
+  for (const row of rows) take(row, [...left].find((was) => textOf(was) === textOf(row)))
+  const pairs = rows.filter((row) => !found.has(row)).flatMap((row) => [...left].map((was) => ({ row, was, score: likeness(textOf(row), textOf(was)) })))
+  for (const { row, was, score } of pairs.sort((a, b) => b.score - a.score)) if (score >= 0.4 && left.has(was) && !found.has(row)) take(row, was)
+  return found
+}
+
+/**
+ * The recipe after its text was edited. Lines that read the same keep their
+ * parts and weight. Edited lines keep their id, so their notes stay with them;
+ * a note whose line is gone moves to the whole recipe.
+ */
+export function reviseRecipe(old, typed, options = {}) {
+  const next = makeRecipe(typed, options)
+  const [was] = old.recipes
+  const recipe = { ...next.recipes[0], id: was.id, photo: was.photo }
+  const lineOf = matchRows(next.ingredients, old.ingredients, (line) => line.original)
+  const stepOf = matchRows(next.steps, old.steps, (step) => step.text)
+  const ingredients = next.ingredients.map((line) => {
+    const before = lineOf.get(line)
+    if (!before) return { ...line, recipeId: was.id }
+    if (before.original !== line.original) return { ...line, recipeId: was.id, id: before.id }
+    const kept = { ...before, order: line.order, section: line.section }
+    const sameCups = recipe.measures === was.measures || kept.reason === 'left as written'
+    return sameCups ? kept : reweigh(kept, { measures: recipe.measures, choices: options.choices })
+  })
+  const steps = next.steps.map((step) => ({ ...step, recipeId: was.id, id: stepOf.get(step)?.id ?? step.id, section: stepOf.get(step)?.section ?? '' }))
+  const ids = new Set([...ingredients, ...steps].map((row) => row.id))
+  return { recipes: [recipe], ingredients, steps, notes: old.notes.map((note) => (note.on === null || ids.has(note.on) ? note : { ...note, on: null })) }
 }
 
 /** Lists everything wrong with a book in plain words. Empty means it is fine. */
