@@ -12,6 +12,7 @@ Needs [Node](https://nodejs.org) 22.12 or newer.
 npm install
 npm run dev    # open the site locally
 npm test       # run the tests
+npm run score  # how well real ingredient lines are read
 ```
 
 Changes go through a pull request. Merging one updates the site.
