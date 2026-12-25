@@ -110,6 +110,7 @@ export function App() {
       main.current?.focus({ preventScroll: true })
     }
     addEventListener('hashchange', move)
+    setAt(place()) // It may have changed before anyone was listening.
     return () => removeEventListener('hashchange', move)
   }, [])
   // Reloaded in the checker: go back to the typed text, which is still there.
@@ -187,8 +188,13 @@ export function App() {
     go('recipes')
   }
   const byId = (ids) => records.filter((r) => ids.includes(idOf(r)))
-  const setBinder = (parts, said, undo) => keep({ binder: { now: null, made: null, ...binder, ...parts } }, said, undo)
-  const madePdf = (pages) => setBinder({ made: pages, changed: binder?.changed ?? new Date().toISOString() })
+  // Reads it again first: making a PDF takes a while, and another tab may have
+  // changed it meanwhile.
+  async function setBinder(parts, said, undo) {
+    const { binder: latest } = await load().catch(() => ({ binder }))
+    return keep({ binder: { now: null, made: null, changed: new Date().toISOString(), ...latest, ...parts } }, said, undo)
+  }
+  const madePdf = (pages) => setBinder({ made: pages })
   async function filed(pages) {
     const back = () => keep({ binder: binder ?? null }, 'Undone.')
     if (await setBinder({ now: pages, made: null, changed: new Date().toISOString() }, 'Noted: the sheets are in your binder.', back)) go('recipes')
