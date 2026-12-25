@@ -2,7 +2,7 @@
 // Purpose: prints a binder and then only its changes, the way a person does,
 // with a stand-in for the typesetter.
 import 'fake-indexeddb/auto'
-import { cleanup, render, screen, waitFor } from '@testing-library/preact'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/preact'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../src/app/app.jsx'
@@ -35,7 +35,7 @@ beforeEach(async () => {
   URL.revokeObjectURL = vi.fn()
   await save({ gone: (await load()).records.map((r) => r.key), records: [make('Buns', 'Breads'), make('Soup', 'Soups')], choices: noChoices, binder: null })
 })
-afterEach(cleanup)
+afterEach(() => act(cleanup))
 
 async function printBinder() {
   open('#book')
