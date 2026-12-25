@@ -61,6 +61,7 @@ test('one book looks as it always did; a second one starts empty', async () => {
   await type(/^Ingredients/, '1 oz gin')
   await press('Next: check the weights')
   await press('Save recipe')
+  await screen.findByText('Batch size') // The saved recipe opens by itself.
   await follow('CookToBook')
   await shows('Negroni')
   await switchTo('Cocktails', /^Family 1 recipe$/)
@@ -80,6 +81,7 @@ test('a recipe can be in two books, and a change shows in both', async () => {
   await type(/^Title/, 'Broth')
   await press('Next: check the weights')
   await press('Save recipe')
+  await screen.findByText('Batch size') // The saved recipe opens by itself.
   await follow('CookToBook')
   await shows('Broth', 'Cider')
   await switchTo('Family', /^Cocktails/)
