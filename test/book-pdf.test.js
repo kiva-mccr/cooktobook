@@ -72,6 +72,39 @@ test('only the changed sheets print, the same as in the whole binder', async () 
   expect(index).toHaveLength(3)
 })
 
+test.each(['kitchen-legible', 'editorial'])('section pages: %s', async (style) => {
+  const text = async (options) => (await print({ style, ...options })).map((p) => p.text.trim())
+  const plain = await text({ binding: 'binder' })
+  const names = await text({ binding: 'binder', sections: 'name' })
+  expect(names.filter((t) => ['Breads', 'Breakfast', 'Cookies'].includes(t))).toEqual(['Breads', 'Breakfast', 'Cookies'])
+  expect(names.filter((t) => t.startsWith('Contents'))).toHaveLength(3)
+  expect(names).toHaveLength(plain.length + 3)
+  expect(names[names.indexOf('Breads') + 1]).toMatch(/^BREADS Banana bread/)
+
+  const lists = await text({ binding: 'binder', sections: 'list' })
+  expect(lists).toHaveLength(plain.length)
+  expect(lists[2]).toBe('Breads Banana bread Overnight cinnamon rolls')
+  expect(lists[3]).toMatch(/^BREADS Banana bread/)
+  expect(lists.join(' ')).not.toContain('Contents')
+
+  const bound = await text({ sections: 'list' })
+  expect(bound[2]).toMatch(/^Contents.*Banana bread[. ]*5/)
+  expect(bound[3]).toMatch(/^Breads Banana bread[. ]*5 Overnight cinnamon rolls[. ]*6 4$/)
+})
+
+test('a section page of a long chapter stays one page, and changed ones print the same alone', async () => {
+  const titles = Array.from({ length: 31 }, (_, i) => `Salad ${i + 1}`)
+  const book = sampleBook(titles.map((title) => ({ title, category: 'Vegetables, salads and things on the side' })))
+  const options = { binding: 'binder', sections: 'list' }
+  const pages = await print(options, book)
+  for (const title of titles) expect(pages[2].text).toContain(title)
+  const name = 'Vegetables, salads and things on the side'
+  const alone = await print({ ...options, only: { recipes: [], contents: [{ name, titles }, { name: 'Gone from the recipes', titles: ['Old one'] }], measuring: [], index: [] } }, book)
+  expect(alone.map((p) => p.text.trim())).toEqual(['Gone from the recipes Old one', pages[2].text.trim()])
+  const named = await print({ ...options, sections: 'name', only: { recipes: [], contents: [], sections: [name], measuring: [], index: [] } }, book)
+  expect(named.map((p) => p.text.trim())).toEqual([name])
+})
+
 test('awkward recipes print whole', async () => {
   const words = Array.from({ length: 1500 }, (_, i) => `word${i}`)
   const pages = await print(

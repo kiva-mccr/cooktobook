@@ -15,7 +15,12 @@ import { fileName, MakeButton, useMaker } from './maker.jsx'
 const pictures = import.meta.glob('./previews/*.webp', { query: '?url', import: 'default', eager: true })
 const kinds = ['story', 'tip', 'warning']
 
-const usual = { title: usualName, subtitle: '', style: 'kitchen-legible', paper: 'us-letter', binding: 'binder', notes: kinds }
+const usual = { title: usualName, subtitle: '', style: 'kitchen-legible', paper: 'us-letter', binding: 'binder', sections: 'none', notes: kinds }
+const aboutSections = ({ sections, binding }) => {
+  if (sections === 'none') return 'A page before each chapter, such as Appetizers.'
+  if (sections === 'list' && binding === 'binder') return 'Adds no pages: the contents sheet of each chapter moves to the front of that chapter.'
+  return 'Adds one page before each chapter. The contents stay at the front.'
+}
 const slot = (id) => (id === first ? 'book' : `book ${id}`)
 const saved = (id) => {
   try {
@@ -99,6 +104,11 @@ export function Book({ id = first, name, onName, book, binder, inBinder = [], on
             It will live in
             <Choice label="It will live in" options={{ binder: 'A binder', bound: 'A bound book' }} value={look.binding} onChange={(binding) => change({ binding })} />
             <small>{look.binding === 'binder' ? 'No page numbers, so you can swap or add a page later. Print on one side.' : 'Page numbers run through the whole book.'}</small>
+          </div>
+          <div class="field">
+            Section pages
+            <Choice label="Section pages" options={{ none: 'None', name: 'Name only', list: 'Name and recipes' }} value={look.sections} onChange={(sections) => change({ sections })} />
+            <small>{aboutSections(look)}</small>
           </div>
           <div class="field">
             Notes to print

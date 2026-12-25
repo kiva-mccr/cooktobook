@@ -226,7 +226,32 @@
   for r in c.recipes { entry(r.id, r.title, place: bound) }
 }
 
-#for c in data.chapters { for r in c.recipes { if r.print { recipe(r, c.name) } } }
+// The page before a chapter: its name, like the title page, and maybe its recipes.
+#let opener(c) = {
+  pagebreak(weak: true)
+  mark(none)
+  let name = block(width: 100%, below: 2.4em, stroke: (top: rule, bottom: rule), inset: (y: 22pt),
+    text(size: 40pt, weight: s.titleWeight, par(leading: 0.4em, c.name)))
+  let entries = c.opener.map(r => entry(r.id, r.title, place: bound))
+  if entries.len() == 0 [
+    #v(1fr)
+    #name
+    #v(1.6fr)
+  ] else if entries.len() <= 20 {
+    name
+    set text(size: size + 1.5pt)
+    entries.join()
+  } else {
+    name
+    let half = calc.ceil(entries.len() / 2)
+    grid(columns: (1fr, 1fr), gutter: 30pt, entries.slice(0, half).join(), entries.slice(half).join())
+  }
+}
+
+#for c in data.chapters {
+  if c.opener != none { opener(c) }
+  for r in c.recipes { if r.print { recipe(r, c.name) } }
+}
 
 #if data.titles.len() > 0 { part("Index by title") }
 #for id in data.titles { entry(id, recipes.at(id).title) }

@@ -66,6 +66,21 @@ test('after printing the binder, a new recipe is printed alone', async () => {
   await screen.findByText(/last binder PDF in the binder/)
 })
 
+test('a new chapter also gets its section page', async () => {
+  open('#book')
+  await tick('Name only')
+  await press('Make the PDF')
+  await press('They’re in my binder')
+  await screen.findByText('Your binder is up to date.')
+  await save({ records: [make('Pie', 'Pies')] })
+  open('#changes')
+  await screen.findByText('Section page')
+  await screen.findByText('Pies. New. Goes in front of its chapter.')
+  await press('Make the PDF')
+  await screen.findByRole('link', { name: 'Download PDF' })
+  expect(makePdf.mock.lastCall[1]).toMatchObject({ sections: 'name', only: { recipes: ['pie'], sections: ['Pies'] } })
+})
+
 test('the question about the last PDF outlives a reload, and can be dismissed', async () => {
   open('#book')
   await press('Make the PDF')
