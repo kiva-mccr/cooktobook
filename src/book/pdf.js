@@ -16,13 +16,14 @@ import template from './book.typ?raw'
 import { bookPages } from './pages.js'
 import editorial from './styles/editorial.json'
 import kitchenLegible from './styles/kitchen-legible.json'
-import { download, downloadTypst } from './typesetter.js'
+import { download, downloadTypst, keeperReady } from './typesetter.js'
 
 const styles = { 'kitchen-legible': kitchenLegible, editorial }
 const fonts = import.meta.glob('./fonts/*.ttf', { query: '?url', import: 'default', eager: true })
 const compilers = {}
 
 async function start(style, onProgress) {
+  await keeperReady()
   const urls = styles[style].files.map((name) => fonts[`./fonts/${name}.ttf`])
   const [typst, ...fontFiles] = await Promise.all([downloadTypst(onProgress), ...urls.map((url) => download(url))])
   const compiler = createTypstCompiler()

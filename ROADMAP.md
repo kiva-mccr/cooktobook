@@ -21,7 +21,6 @@ Later, maybe: nutrition, baker's percentages.
 
 - How well the parser reads home cooks' own shorthand. It was measured on newspaper recipes.
 - Making the PDF in Safari, Firefox and on phones. It works in Chromium.
-- Whether GitHub Pages compresses the typesetting tool: 11 MB if it does, 28 MB if not.
 - The app in Safari, Firefox and on real phones. It works in Chromium at phone size.
 - Google sign-in from a static page, and Google's review before going public.
 - Reading text from phone photos in the browser.
