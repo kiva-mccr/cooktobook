@@ -7,6 +7,9 @@
 //   different things.
 // - Correcting a part must not hide a doubt it did not settle: "1 heaping cup"
 //   stays doubtful whatever is corrected.
+// - Salt is the exception: the same word can mean another grain size in the next
+//   recipe. So a pick for salt counts in its own recipe only. It is never saved
+//   with the picks, but read back from the recipe's lines by withSalts().
 // - The user's own weights are only ever used through a pick, so their names are
 //   marked and never equal one in the table. They count as liquids, so "8 oz" of
 //   them is asked about and never taken for a weight.
@@ -44,7 +47,23 @@ export function pickKey(line) {
   const tail = afterIngredient(line).replace(/^[\s,;(]+|[\s(),.–—-]+$/g, '')
   return `${name}${tail && !harmless.test(tail) ? `, ${tail}` : ''}`.toLowerCase().replace(/\s+/g, ' ')
 }
-export const pickFor = (line, { picks }) => (Object.hasOwn(picks, pickKey(line)) ? picks[pickKey(line)] : undefined)
+const isSalt = (line) => /\bsalt$/i.test(line.ingredient.trim())
+export function pickFor(line, { picks, salts = {} }) {
+  const from = isSalt(line) ? salts : picks
+  return Object.hasOwn(from, pickKey(line)) ? from[pickKey(line)] : undefined
+}
+
+/** Adds the salts picked in this recipe. Two different ones for the same words count as none. */
+export function withSalts(choices, lines) {
+  const salts = {}
+  for (const line of lines.filter((l) => l.match && isSalt(l))) {
+    const key = pickKey(line)
+    salts[key] = Object.hasOwn(salts, key) && salts[key] !== line.match ? undefined : line.match
+  }
+  return { ...choices, salts }
+}
+/** What may be saved for all recipes. */
+export const withoutSalts = ({ salts, ...choices }) => choices
 
 // Everything unsettled about a line, given which parts it now has.
 function doubtsOf(line) {
@@ -98,18 +117,21 @@ export function setPart(line, start, end, part, options) {
 export const leaveOut = (line) => ({ ...line, status: 'skipped', reason: 'left as written', match: null, grams: null, gramsMax: null })
 
 /** Remembers a match, and forgets own weights that no pick uses any more. */
-export function pick({ picks, own }, line, name) {
-  const next = { ...picks, [pickKey(line)]: name }
-  return { picks: next, own: own.filter((e) => Object.values(next).includes(e.names[0])) }
+export function pick(choices, line, name) {
+  if (isSalt(line)) return { ...choices, salts: { ...choices.salts, [pickKey(line)]: name } }
+  const picks = { ...choices.picks, [pickKey(line)]: name }
+  return { ...choices, picks, own: choices.own.filter((e) => isOwnSalt(e) || Object.values(picks).includes(e.names[0])) }
 }
 
 /** Adds the user's own weight of a cup and picks it for this line. */
 export function addOwn(choices, line, grams) {
-  const name = `${pickKey(line)}${ownMark}`
+  // Recipes can each have their own salt, so its name says which one it is.
+  const name = `${pickKey(line)}${isSalt(line) ? ` ${grams}` : ''}${ownMark}`
   const entry = { names: [name], grams, amount: 1, unit: 'cup', liquid: true }
   return pick({ ...choices, own: [...choices.own.filter((e) => e.names[0] !== name), entry] }, line, name)
 }
 export const ownMark = ' (my own weight)'
+const isOwnSalt = (entry) => /\bsalt [\d.]+ \(my own weight\)$/.test(entry.names[0])
 
 /** Adds the picks made between `before` and `after` to the latest choices. */
 export function addPicks(latest, before, after) {

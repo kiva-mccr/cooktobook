@@ -8,7 +8,7 @@
 // - Rows keep their id when they are edited or moved, because notes point at it.
 // - Changing a field here means migrating saved recipes. Add, do not rename.
 import * as v from 'valibot'
-import { noChoices, pickFor, reweigh } from './check.js'
+import { noChoices, pickFor, reweigh, withSalts } from './check.js'
 import { parseLine } from './parse-line.js'
 import { measureNames, weigh } from './weigh.js'
 
@@ -152,7 +152,8 @@ export function settleNotes(notes, { ingredients, steps }) {
  * parts and weight. Edited lines keep their id, so their notes stay with them;
  * a note whose line is gone moves to the whole recipe.
  */
-export function reviseRecipe(old, typed, options = {}) {
+export function reviseRecipe(old, typed, { choices = noChoices, ...rest } = {}) {
+  const options = { ...rest, choices: withSalts(choices, old.ingredients) }
   const next = makeRecipe(typed, options)
   const [was] = old.recipes
   const recipe = { ...next.recipes[0], id: was.id, photo: was.photo }

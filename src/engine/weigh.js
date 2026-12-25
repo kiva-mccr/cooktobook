@@ -10,6 +10,10 @@
 //   no weight. A missing weight is harmless; a wrong one ruins a recipe.
 // - "1 cup chopped pecans" is measured chopped, "1 cup pecans, chopped" is
 //   measured whole. So only words before the ingredient pick the figure.
+// - `short` holds names that mean the entry only by the spoon and with nothing
+//   said about them: "1 tsp oregano" is dried, "oregano, chopped" is not.
+// - `alone` entries stand for several foods, so any remark after the name, such
+//   as "chopped nuts (I use almonds)", means no weight.
 // - King Arthur's chart is copyrighted: add single figures with credit, never
 //   copy it wholesale.
 // - Do not round here. formatGrams() rounds for printing only.
@@ -41,7 +45,7 @@ const plain = (text) =>
     .replace(/(?<=\w{3}[^s\s])s\b/g, '')
 
 // Words that do not change what a cup weighs.
-const extras = /\b(?:fresh squeezed|fresh|good quality|best quality|high quality|low sodium|reduced sodium|no salt added|cold|warm|hot|boiling|lukewarm|tepid|organic|soft|very|unbleached|bleached|ripe|large|medium|small|raw)\b/g
+const extras = /\b(?:fresh squeezed|fresh|good quality|best quality|high quality|low sodium|reduced sodium|no salt added|cold|warm|hot|cool|barely|boiling|lukewarm|tepid|organic|soft|very|unbleached|bleached|ripe|large|medium|small|raw)\b/g
 const neutral = new Set('finely coarsely roughly thinly thickly very freshly well firmly tightly gently diagonally cooled not too and or but peeled seeded pitted cored trimmed squeezed beaten drained rinsed cleaned washed dried shelled shucked defrosted thawed hulled stemmed chilled skinned husked unpeeled unsifted softened toasted'.split(' '))
 
 const harmless =
@@ -72,6 +76,9 @@ function findEntry(parsed, entries) {
   const turned = tail && plain(`${tail} ${parsed.ingredient}`)
   const inverted = turned && entries.find((e) => e.names.some((n) => plain(n) === turned))
   if (inverted && !(inverted.prep && !inverted.prep.includes(''))) return { entry: inverted }
+  const remark = parsed.marks.some((m) => m.part === 'preparation' && m.start < parsed.marks[first].start) || !/^(?:(?:divided|optional|(?:or )?to taste|(?:or|plus) more|for)\b.*)?$/i.test(tail)
+  const brief = !remark && ['teaspoon', 'tablespoon'].includes(parsed.unit) && entries.find((e) => e.short?.includes(full))
+  if (brief) return { entry: brief }
   if (!named) return { reason: /\bsalt$/.test(short) ? 'which salt?' : 'not in the table' }
 
   // "fresh currants" are not the dried ones the table means.
@@ -89,6 +96,7 @@ function findEntry(parsed, entries) {
   let entry = named.find((e) => takes(e, before[0] ?? ''))
   // "1 cup cheddar, grated" can only have been measured grated.
   if (!entry && !before.length) entry = named.find((e) => !e.onlyBefore && after.some((prep) => takes(e, prep)))
+  if (entry?.alone && !/^(?:(?:divided|optional|for)\b.*)?$/i.test(tail)) return { reason: 'no figure for this kind' }
   return entry ? { entry } : { reason: 'no figure for this preparation' }
 }
 
