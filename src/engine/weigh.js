@@ -51,6 +51,11 @@ const neutral = new Set('finely coarsely roughly thinly thickly very freshly wel
 const harmless =
   /^(?:(?:about|approximately|as|at|for|in|if|or|plus|preferably|room|see|such|to|with|and|optional|divided|separated|more|cut|your|any|homemade|store-bought|warm|cold|hot|chilled|melted|chopped|sliced|slivered|diced|cubed|minced|grated|shredded|flaked|crumbled|mashed|ground|sifted|packed|broken|torn|crushed|cooked|cooled|lightly|loosely|not|halved|quartered)\b|(?:finely|coarsely|roughly|thinly|very|well|freshly)\s)|^(?:peeled|seeded|pitted|cored|trimmed|beaten|drained|rinsed|washed|thawed|hulled|softened|toasted|scalded|unsifted|firmly packed)\b|\d/i
 
+// Nothing after the name that says more about the food.
+const nothingSaid = /^[\s,;.()–—-]*(?:(?:divided|optional|(?:or )?to taste|(?:or|plus) more|as needed|if (?:needed|desired)|for (?:the )?\p{L}+)(?!\p{L})[\s,;.()–—-]*)*$/iu
+// The same name, but another food on the scale: "peaches, dried and chopped".
+const otherForm = /\b(?<!(?:pat|patted|spun|and|well) )(?:dried|dry)\b|\b(?:candied|crystalli[sz]ed|canned|jarred|pickled|fried|powder(?:ed)?|strips|ribbons)\b/i
+
 function preparations(text) {
   const words = text.toLowerCase().replace(/(?:loosely|lightly) packed/g, 'loose').match(/[\p{L}-]+/gu) ?? []
   return words.filter((word) => !neutral.has(word))
@@ -76,27 +81,32 @@ function findEntry(parsed, entries) {
   const turned = tail && plain(`${tail} ${parsed.ingredient}`)
   const inverted = turned && entries.find((e) => e.names.some((n) => plain(n) === turned))
   if (inverted && !(inverted.prep && !inverted.prep.includes(''))) return { entry: inverted }
-  const remark = parsed.marks.some((m) => m.part === 'preparation' && m.start < parsed.marks[first].start) || !/^(?:(?:divided|optional|(?:or )?to taste|(?:or|plus) more|for)\b.*)?$/i.test(tail)
-  const brief = !remark && ['teaspoon', 'tablespoon'].includes(parsed.unit) && entries.find((e) => e.short?.includes(full))
+  const start = parsed.marks[first]?.start ?? 0
+  const amount = parsed.marks.filter((m) => ['quantity', 'unit'].includes(m.part) && m.end <= start).at(-1)
+  const before = parsed.original.slice(amount?.end ?? 0, start)
+  const after = afterIngredient(parsed)
+  const plainly = nothingSaid.test(after)
+  const brief = plainly && /^[\s.•*·▢☐-]*(?:of\s+)?$/i.test(before) && ['teaspoon', 'tablespoon'].includes(parsed.unit) && entries.find((e) => e.short?.includes(full))
   if (brief) return { entry: brief }
   if (!named) return { reason: /\bsalt$/.test(short) ? 'which salt?' : 'not in the table' }
 
   // "fresh currants" are not the dried ones the table means.
   if (/^fresh\b/.test(full) && named[0].names.some((n) => n.startsWith('dried '))) return { reason: 'not in the table' }
+  if (otherForm.test(after)) return { reason: 'no figure for this kind' }
   // One or two unknown words after the name may make it another food: "mustard, dry".
   if (/^\S+(?:\s\S+)?$/.test(tail) && !harmless.test(tail)) return { reason: 'no figure for this kind' }
 
-  const at = parsed.marks[first]?.start ?? 0
   const said = (test) => preparations(parsed.marks.filter((m) => m.part === 'preparation' && test(m)).map((m) => parsed.original.slice(m.start, m.end)).join(' '))
-  const before = said((m) => m.start < at)
-  const after = said((m) => m.start > at)
-  if (/\bnot packed\b/i.test(tail) || after.some((prep) => ['cooked', 'loose'].includes(prep))) return { reason: 'no figure for this preparation' }
+  const prepBefore = said((m) => m.start < start)
+  const prepAfter = said((m) => m.start > start)
+  if (/\bnot packed\b/i.test(tail) || prepAfter.some((prep) => ['cooked', 'loose'].includes(prep))) return { reason: 'no figure for this preparation' }
   const takes = (entry, prep) => (entry.prep ?? ['']).includes(prep)
-  if (before.length > 1) return { reason: 'no figure for this preparation' }
-  let entry = named.find((e) => takes(e, before[0] ?? ''))
+  if (prepAfter.includes('packed') && !named.some((e) => takes(e, 'packed'))) return { reason: 'no figure for this preparation' }
+  if (prepBefore.length > 1) return { reason: 'no figure for this preparation' }
+  let entry = named.find((e) => takes(e, prepBefore[0] ?? ''))
   // "1 cup cheddar, grated" can only have been measured grated.
-  if (!entry && !before.length) entry = named.find((e) => !e.onlyBefore && after.some((prep) => takes(e, prep)))
-  if (entry?.alone && !/^(?:(?:divided|optional|for)\b.*)?$/i.test(tail)) return { reason: 'no figure for this kind' }
+  if (!entry && !prepBefore.length) entry = named.find((e) => !e.onlyBefore && prepAfter.some((prep) => takes(e, prep)))
+  if (entry?.alone && !plainly) return { reason: 'no figure for this kind' }
   return entry ? { entry } : { reason: 'no figure for this preparation' }
 }
 

@@ -47,7 +47,8 @@ export function pickKey(line) {
   const tail = afterIngredient(line).replace(/^[\s,;(]+|[\s(),.–—-]+$/g, '')
   return `${name}${tail && !harmless.test(tail) ? `, ${tail}` : ''}`.toLowerCase().replace(/\s+/g, ' ')
 }
-const isSalt = (line) => /\bsalt$/i.test(line.ingredient.trim())
+const saltWord = /\b(?:salts?|sel)\b/i
+const isSalt = (line) => saltWord.test(line.ingredient)
 export function pickFor(line, { picks, salts = {} }) {
   const from = isSalt(line) ? salts : picks
   return Object.hasOwn(from, pickKey(line)) ? from[pickKey(line)] : undefined
@@ -131,7 +132,7 @@ export function addOwn(choices, line, grams) {
   return pick({ ...choices, own: [...choices.own.filter((e) => e.names[0] !== name), entry] }, line, name)
 }
 export const ownMark = ' (my own weight)'
-const isOwnSalt = (entry) => /\bsalt [\d.]+ \(my own weight\)$/.test(entry.names[0])
+const isOwnSalt = (entry) => saltWord.test(entry.names[0])
 
 /** Adds the picks made between `before` and `after` to the latest choices. */
 export function addPicks(latest, before, after) {

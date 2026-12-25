@@ -230,7 +230,7 @@
   {"names": ["dried sage", "ground sage", "rubbed sage", "dried rubbed sage"], "short": ["sage"], "grams": 0.7, "amount": 1, "unit": "teaspoon", "source": "USDA", "fdcId": 170935},
   {"names": ["dried tarragon"], "short": ["tarragon"], "grams": 0.6, "amount": 1, "unit": "teaspoon", "source": "USDA", "fdcId": 170937},
   {"names": ["dried marjoram"], "short": ["marjoram"], "grams": 0.6, "amount": 1, "unit": "teaspoon", "source": "USDA", "fdcId": 170928},
-  {"names": ["dried dill", "dried dill weed", "dill weed"], "grams": 1, "amount": 1, "unit": "teaspoon", "source": "USDA", "fdcId": 171322},
+  {"names": ["dried dill", "dried dill weed"], "short": ["dill weed"], "grams": 1, "amount": 1, "unit": "teaspoon", "source": "USDA", "fdcId": 171322},
   {"names": ["dried parsley", "parsley flakes", "dried parsley flakes"], "grams": 0.5, "amount": 1, "unit": "teaspoon", "source": "USDA", "fdcId": 170930},
   {"names": ["poultry seasoning"], "grams": 1.5, "amount": 1, "unit": "teaspoon", "source": "USDA", "fdcId": 171331}
 ]

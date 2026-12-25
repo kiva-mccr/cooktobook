@@ -84,6 +84,11 @@ test('a salt counts in its own recipe only', () => {
   expect(read('1 tsp salt', { picks: { salt: 'table salt' }, own: [] }).reason).toBe('which salt?')
 })
 
+test.each(['1 tsp salt.', '1 tsp salt*', '1 tsp salt flakes', '1 tsp salt, coarse', '1 tsp fleur de sel'])('a pick for "%s" is not saved for all recipes', (typed) => {
+  const own = addOwn(noChoices, read(typed), 240)
+  expect(withoutSalts(pick(own, read('1 cup lovely flour'), 'all-purpose flour'))).toEqual({ picks: { 'lovely flour': 'all-purpose flour' }, own: own.own })
+})
+
 test('two salts in one recipe: a third line is asked about', () => {
   const lines = ['table salt', 'morton kosher salt'].map((name) => reweigh(read('1 tsp salt'), { measures: 'us', choices: pick(noChoices, read('1 tsp salt'), name) }))
   expect(read('2 tsp salt', withSalts(noChoices, lines)).reason).toBe('which salt?')
