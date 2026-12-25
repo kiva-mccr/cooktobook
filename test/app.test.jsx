@@ -90,7 +90,7 @@ test('back names the page one level up, and the list has none', async () => {
   await press('Next: check the weights')
   await follow('Back to Edit recipe')
   await follow('Back to Bread')
-  await follow('Make a book')
+  await follow('Print this book')
   await follow('Back to Recipes')
   await screen.findByRole('heading', { name: 'Recipes' })
   expect(screen.queryByRole('link', { name: /^Back/ })).toBe(null)

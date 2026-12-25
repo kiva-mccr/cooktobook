@@ -82,6 +82,18 @@ textarea { line-height: 1.6; resize: vertical; display: block; }
 .chapter a:hover span:first-child { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 .keep { border-top: 1px solid var(--edge); padding-top: 16px; font-size: 15px; }
 
+/* Switching books */
+.switch { position: relative; }
+.name { display: inline-flex; align-items: center; gap: 12px; min-height: 48px; padding: 0; border: 0; background: none; font: inherit; text-align: start; cursor: pointer; }
+.name svg { width: 22px; height: 22px; flex: none; color: var(--soft); }
+.menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 3; width: min(340px, calc(100vw - 32px)); max-height: 60vh; overflow: auto; background: var(--card); border: 1px solid var(--edge); border-radius: 10px; box-shadow: 0 10px 30px #0003; }
+.menu li + li { border-top: 1px solid var(--line); }
+.menu button, .menu a { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 16px; border: 0; background: none; text-align: start; text-decoration: none; cursor: pointer; }
+.menu :is(button, a):is(:hover, [aria-current]) { background: var(--ingredient-bg); }
+.menu [aria-current] { font-weight: 600; }
+.menu small { white-space: nowrap; }
+.menu :focus-visible { outline-offset: -3px; }
+
 /* One recipe */
 .facts { display: flex; flex-wrap: wrap; gap: 4px 24px; }
 .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: 36px; }
