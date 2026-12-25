@@ -4,15 +4,17 @@
 // - Lines show what the book prints, through the book's own printedLine().
 import { useState } from 'preact/hooks'
 import { printedLine, withFractions } from '../book/pages.js'
-import { newId } from '../engine/recipe.js'
+import { newId, settleNotes } from '../engine/recipe.js'
 import { linkTo } from './app.jsx'
 
 const kinds = { story: 'Story', tip: 'Tip', warning: 'Warning' }
 
-export function Recipe({ book, onNotes }) {
+export function Recipe({ book, start, onType, onNotes }) {
   const { recipes: [recipe], notes } = book
   const [adding, setAdding] = useState(false)
-  const [note, setNote] = useState(null) // the note being written
+  // The note being written. It outlives a reload, but not the line it is on.
+  const [note, show] = useState(() => start && settleNotes([start], book)[0])
+  const setNote = (next) => (show(next), onType(next))
   const inOrder = (rows) => [...rows].sort((a, b) => a.order - b.order)
   const lines = inOrder(book.ingredients).map((line) => ({ ...printedLine(line), original: line.original }))
   const waiting = book.ingredients.filter((i) => i.status === 'flagged').length
@@ -49,7 +51,7 @@ export function Recipe({ book, onNotes }) {
     <>
       {notes.filter((n) => n.on === on).map((n) =>
         note?.id === n.id ? editor() : (
-          <button key={n.id} class={`note ${n.kind}`} title="Change this note" onClick={() => setNote(n)}>
+          <button key={n.id} class={`note ${n.kind}`} title="Change this note" disabled={Boolean(note)} onClick={() => setNote(n)}>
             {n.kind !== 'story' && <strong>{kinds[n.kind]} </strong>}
             {withFractions(n.text)}
           </button>
@@ -59,7 +61,7 @@ export function Recipe({ book, onNotes }) {
     </>
   )
   const plus = (on, what) =>
-    adding && (
+    adding && !note && (
       <button class="plus" aria-label={`Add a note to: ${what}`} onClick={() => setNote({ id: newId(), recipeId: recipe.id, on, kind: 'story', text: '' })}>
         +
       </button>

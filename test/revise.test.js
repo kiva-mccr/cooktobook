@@ -59,3 +59,19 @@ test('another cup size weighs the lines again, but not those left out by hand', 
   expect(Math.round(next.ingredients[0].grams)).toBe(127)
   expect(next.ingredients[1].reason).toBe('left as written')
 })
+
+test('a note does not jump to another ingredient, step or section', () => {
+  const book = makeRecipe({ title: 'X', ingredients: 'For the dough:\n1 cup sugar\nFor the icing:\n1 cup sugar\n1 tsp vanilla', steps: 'Bake at 350 for 30 minutes.' })
+  const rows = [...book.ingredients, ...book.steps]
+  book.notes = rows.map((row, i) => ({ id: `n${i}`, recipeId: 'x', on: row.id, kind: 'tip', text: `n${i}` }))
+  const next = edit(book, () => ({ ingredients: 'For the icing:\n1 cup sugar\n1 tsp baking soda', steps: 'Chill for 30 minutes.' }))
+  expect(next.notes.map((n) => n.on)).toEqual([null, book.ingredients[1].id, null, null])
+})
+
+test('a heading with nothing under it is kept', () => {
+  const ingredients = 'For the cake:\nDry:\n1 cup flour\nTo serve:'
+  const book = makeRecipe({ title: 'X', ingredients })
+  expect(checkBook(book)).toEqual([])
+  expect(typedText(book).ingredients).toBe(ingredients)
+  expect(edit(book, () => ({}))).toEqual(book)
+})

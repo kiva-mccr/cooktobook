@@ -4,8 +4,8 @@
 // - Nothing is saved until "Save recipe", picked matches included.
 // - Each kind of part has its own colour and its own icon, so the marks never
 //   rely on colour alone.
-import { useState } from 'preact/hooks'
-import { addOwn, canMatch, leaveOut, partNames, pick, pickFor, reweigh, search, setPart, suggest } from '../engine/check.js'
+import { useRef, useState } from 'preact/hooks'
+import { addOwn, canMatch, leaveOut, ownMark, partNames, pick, pickFor, reweigh, search, setPart, suggest } from '../engine/check.js'
 import { entryName, formatGrams } from '../engine/weigh.js'
 import table from '../engine/weights.json'
 
@@ -27,6 +27,7 @@ const reasons = {
   'no amount': 'No amount, so nothing to weigh',
   'too vague to weigh': 'Too vague to weigh',
   'left as written': 'Left without a weight',
+  heading: 'A heading',
   'which salt?': 'Which salt? They weigh very differently.',
   'inexact measure': 'Not an exact measure, so we did not weigh it.',
   'each or in total': 'Is that amount for each one, or for all together?',
@@ -66,6 +67,9 @@ function Line({ line, measures, choices, onLine, onPick, onOwn }) {
   const [choosing, setChoosing] = useState(false)
   const [wanted, setWanted] = useState('')
   const [grams, setGrams] = useState('')
+  // The pressed button is about to go away; keep the keyboard on this line.
+  const self = useRef()
+  const stay = () => self.current.focus({ preventScroll: true })
   const pieces = piecesOf(line, split)
   const now = tapped && pieces.find((p) => p.start === tapped.start)
   const flagged = line.status === 'flagged'
@@ -73,11 +77,11 @@ function Line({ line, measures, choices, onLine, onPick, onOwn }) {
   const near = flagged && canMatch(line) ? suggest(line, choices) : []
   const entry = line.match && [...choices.own, ...table].find((e) => entryName(e) === line.match)
   const close = () => (setChoosing(false), setWanted(''))
-  const use = (e) => (onPick(line, entryName(e)), close())
+  const use = (e) => (stay(), onPick(line, entryName(e)), close())
   const typed = Number(grams.replace(',', '.'))
   const listed = wanted.trim() ? search(wanted, choices) : suggest(line, choices)
   return (
-    <li class={`line ${flagged ? 'need' : ''}`}>
+    <li ref={self} tabIndex={-1} class={`line ${flagged ? 'need' : ''}`}>
       <div class="text">
         {pieces.map((p) => (
           <span key={p.start}>
@@ -97,20 +101,20 @@ function Line({ line, measures, choices, onLine, onPick, onOwn }) {
             <div class="row">
               {near.slice(0, salt ? 3 : 1).map((e) => <button key={entryName(e)} class="btn" onClick={() => use(e)}>{salt ? shortName(e) : `Use “${entryName(e)}”`}</button>)}
               {canMatch(line) && <button class="btn plain" onClick={() => (setChoosing(!choosing), setTapped(null))}>{near.length ? 'Choose another' : 'Choose a match'}</button>}
-              <button class="btn plain" onClick={() => onLine(leaveOut(line))}>No weight</button>
+              <button class="btn plain" onClick={() => (stay(), onLine(leaveOut(line)))}>No weight</button>
             </div>
           </>
         ) : line.status === 'skipped' ? (
           <p class="soft">
             {reasons[line.reason] ?? line.reason}
-            {line.reason === 'left as written' && <button class="btn plain small" onClick={() => onLine(reweigh(line, { measures, choices }))}>Undo</button>}
+            {line.reason === 'left as written' && <button class="btn plain small" onClick={() => (stay(), onLine(reweigh(line, { measures, choices })))}>Undo</button>}
           </p>
         ) : (
           <>
             <b>{formatGrams(line.grams)}{line.gramsMax !== null && ` to ${formatGrams(line.gramsMax)}`}</b>
             <p class="soft">
-              {line.status === 'weighed' && entry ? `${line.match}, ${rate(entry)}${pickFor(line, choices) === line.match ? ' (your choice)' : ''}` : 'From the weight you wrote'}
-              {line.status === 'weighed' && entry && <button class="btn plain small" onClick={() => (setChoosing(!choosing), setTapped(null))}>Change</button>}
+              {line.status === 'weighed' && line.match ? `${line.match}${entry ? `, ${rate(entry)}` : ''}${pickFor(line, choices) === line.match && !line.match.endsWith(ownMark) ? ' (your choice)' : ''}` : 'From the weight you wrote'}
+              {line.status === 'weighed' && line.match && <button class="btn plain small" onClick={() => (setChoosing(!choosing), setTapped(null))}>Change</button>}
             </p>
           </>
         )}
@@ -125,7 +129,7 @@ function Line({ line, measures, choices, onLine, onPick, onOwn }) {
                 <span>{part === 'none' ? 'none of these' : part}</span>
               </button>
             ))}
-            {!split && /\S\s+\S/.test(now.text) && <button class="btn plain" onClick={() => (setSplit(now), setTapped(null))}>Split into words</button>}
+            {!split && /\S\s+\S/.test(now.text) && <button class="btn plain" onClick={() => (stay(), setSplit(now), setTapped(null))}>Split into words</button>}
           </div>
         </div>
       )}
@@ -141,7 +145,7 @@ function Line({ line, measures, choices, onLine, onPick, onOwn }) {
             ))}
             {!listed.length && <p class="soft">{wanted.trim() ? 'Nothing like that in the table.' : 'Type a name to search.'}</p>}
           </div>
-          <form class="row" onSubmit={(e) => (e.preventDefault(), typed > 0 && (onOwn(line, typed), close()))}>
+          <form class="row" onSubmit={(e) => (e.preventDefault(), typed > 0 && (stay(), onOwn(line, typed), close()))}>
             <label class="own">Or 1 US cup weighs <input type="text" inputMode="decimal" value={grams} onInput={(e) => setGrams(e.target.value)} /> g</label>
             <button class="btn" disabled={!(typed > 0 && Number.isFinite(typed))}>Use my own</button>
           </form>
@@ -168,7 +172,7 @@ export function Checker({ draft, onChange, onSave, back, onBack }) {
         <h1>{title}</h1>
         {lines.length ? (
           <>
-            <p><strong>{waiting ? `${waiting} ${waiting === 1 ? 'line needs' : 'lines need'} you.` : 'Nothing needs you.'}</strong> <span class="soft">{count('weighed', 'given')} with a weight, {count('skipped')} left as written.</span></p>
+            <p role="status"><strong>{waiting ? `${waiting} ${waiting === 1 ? 'line needs' : 'lines need'} you.` : 'Nothing needs you.'}</strong> <span class="soft">{count('weighed', 'given')} with a weight, {count('skipped')} left as written.</span></p>
             <p class="soft narrow">Tap a marked part if we read it wrong. The book prints every line as you typed it; this only decides the weight beside it.</p>
           </>
         ) : <p>No ingredients to check.</p>}

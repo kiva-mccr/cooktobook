@@ -91,11 +91,16 @@ export function makeRecipe({ title, ingredients = '', steps = '', ...details }, 
   if (!measureNames.includes(recipe.measures)) throw new Error(`Unknown measures "${recipe.measures}". Use one of: ${measureNames.join(', ')}.`)
   const rows = []
   let section = ''
-  for (const line of lines(ingredients)) {
-    const { kind, doubts, ...parts } = parseLine(line)
-    if (kind === 'section') section = parts.ingredient
-    else rows.push({ id: newId(), recipeId: recipe.id, order: rows.length + 1, section, ...parts, ...weigh({ kind, doubts, ...parts }, { measures: recipe.measures, extra: choices.own, pick: pickFor(parts, choices) }) })
-  }
+  const typed = lines(ingredients).map((line) => parseLine(line))
+  typed.forEach(({ kind, doubts, ...parts }, i) => {
+    if (kind === 'section') {
+      const next = typed[i + 1]
+      if (next && next.kind !== 'section') return (section = parts.ingredient)
+      // A heading with nothing under it is kept as a line of its own.
+      Object.assign(parts, { ingredient: '', preparation: '', marks: [] })
+    }
+    rows.push({ id: newId(), recipeId: recipe.id, order: rows.length + 1, section, ...parts, ...weigh({ kind, doubts, ...parts }, { measures: recipe.measures, extra: choices.own, pick: pickFor(parts, choices) }) })
+  })
   return {
     recipes: [recipe],
     ingredients: rows,
@@ -112,20 +117,31 @@ export function typedText({ recipes: [recipe], ingredients, steps }) {
   return { ...details, ingredients: typed.join('\n'), steps: inOrder(steps).map((step) => step.text).join('\n') }
 }
 
-const wordsOf = (text) => new Set(text.toLowerCase().match(/[\p{L}\d]+/gu))
+// Words that say nothing about which line it is.
+const common = new Set('a an the and or for at to in on of it with until then minute minutes min hour hours cup cups tsp tbsp teaspoon teaspoons tablespoon tablespoons oz lb'.split(' '))
+const wordsOf = (text) => new Set((text.toLowerCase().match(/\p{L}+/gu) ?? []).filter((word) => !common.has(word)))
 function likeness(a, b) {
   const [x, y] = [wordsOf(a), wordsOf(b)]
-  return [...x].filter((word) => y.has(word)).length / new Set([...x, ...y]).size
+  return [...x].filter((word) => y.has(word)).length / new Set([...x, ...y]).size || 0
 }
-// Finds the old row for each new one: the same text first, then the most alike.
+// Finds the old row for each new one: the same text in the same section, then
+// the same text, then the most alike.
 function matchRows(rows, old, textOf) {
   const left = new Set(old)
   const found = new Map()
   const take = (row, was) => was && left.delete(was) && found.set(row, was)
-  for (const row of rows) take(row, [...left].find((was) => textOf(was) === textOf(row)))
+  const same = (row, was) => textOf(was) === textOf(row)
+  for (const row of rows) take(row, [...left].find((was) => same(row, was) && was.section === row.section))
+  for (const row of rows) if (!found.has(row)) take(row, [...left].find((was) => same(row, was)))
   const pairs = rows.filter((row) => !found.has(row)).flatMap((row) => [...left].map((was) => ({ row, was, score: likeness(textOf(row), textOf(was)) })))
-  for (const { row, was, score } of pairs.sort((a, b) => b.score - a.score)) if (score >= 0.4 && left.has(was) && !found.has(row)) take(row, was)
+  for (const { row, was, score } of pairs.sort((a, b) => b.score - a.score)) if (score >= 0.5 && left.has(was) && !found.has(row)) take(row, was)
   return found
+}
+
+/** Notes whose line is gone move to the whole recipe. */
+export function settleNotes(notes, { ingredients, steps }) {
+  const ids = new Set([...ingredients, ...steps].map((row) => row.id))
+  return notes.map((note) => (note.on === null || ids.has(note.on) ? note : { ...note, on: null }))
 }
 
 /**
@@ -144,12 +160,11 @@ export function reviseRecipe(old, typed, options = {}) {
     if (!before) return { ...line, recipeId: was.id }
     if (before.original !== line.original) return { ...line, recipeId: was.id, id: before.id }
     const kept = { ...before, order: line.order, section: line.section }
-    const sameCups = recipe.measures === was.measures || kept.reason === 'left as written'
+    const sameCups = recipe.measures === was.measures || ['left as written', 'heading'].includes(kept.reason)
     return sameCups ? kept : reweigh(kept, { measures: recipe.measures, choices: options.choices })
   })
   const steps = next.steps.map((step) => ({ ...step, recipeId: was.id, id: stepOf.get(step)?.id ?? step.id, section: stepOf.get(step)?.section ?? '' }))
-  const ids = new Set([...ingredients, ...steps].map((row) => row.id))
-  return { recipes: [recipe], ingredients, steps, notes: old.notes.map((note) => (note.on === null || ids.has(note.on) ? note : { ...note, on: null })) }
+  return { recipes: [recipe], ingredients, steps, notes: settleNotes(old.notes, { ingredients, steps }) }
 }
 
 /** Lists everything wrong with a book in plain words. Empty means it is fine. */

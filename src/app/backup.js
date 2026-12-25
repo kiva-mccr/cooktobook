@@ -31,12 +31,14 @@ export function readCopy(text) {
   if (data?.app !== 'CookToBook') throw new Error('This file is not a CookToBook copy.')
   if (data.version > version) throw new Error('This copy was saved by a newer CookToBook. Reload the page and try again.')
   const { success, output } = v.safeParse(Copy, data)
-  const keys = output?.records?.map((record) => record.key)
-  if (!success || new Set(keys).size < keys.length || output.records.some(({ book }) => checkBook(book).length || book.recipes.length !== 1)) throw new Error('This copy is damaged, so nothing was changed.')
-  return output
+  // One recipe that cannot be read never holds back the others.
+  const seen = new Set()
+  const good = success ? output.records.filter(({ key, book }) => !seen.has(key) && seen.add(key) && !checkBook(book).length && book.recipes.length === 1) : []
+  if (!success || (output.records.length && !good.length)) throw new Error('This copy is damaged, so nothing was changed.')
+  return { ...output, records: good, unread: output.records.length - good.length }
 }
 
-function rename(record, id) {
+export function rename(record, id) {
   const { recipes, ...rest } = record.book
   const book = { recipes: [{ ...recipes[0], id }] }
   for (const list in rest) book[list] = rest[list].map((row) => ({ ...row, recipeId: id }))
@@ -48,7 +50,7 @@ export function mergeCopy(copy, { records, choices }) {
   const mine = new Map(records.map((record) => [record.key, record]))
   const taken = records.map((record) => record.book.recipes[0].id)
   const changes = []
-  const count = { added: 0, updated: 0, kept: 0 }
+  const count = { added: 0, updated: 0, kept: 0, unread: copy.unread }
   for (const record of copy.records) {
     const own = mine.get(record.key)
     if (!own) {

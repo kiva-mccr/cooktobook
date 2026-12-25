@@ -2,12 +2,14 @@
 // it again, suggest a match. Also remembers matches the user picked by hand.
 //
 // Rules and pitfalls:
-// - A pick is remembered for the ingredient plus the words before it, because
-//   "chopped walnuts" and "walnuts" weigh differently by the cup.
+// - A pick is remembered for the ingredient plus every word that changes what a
+//   cup of it weighs: "chopped walnuts", "walnuts" and "rice, cooked" are three
+//   different things.
 // - Correcting a part must not hide a doubt it did not settle: "1 heaping cup"
-//   stays doubtful whatever the ingredient is.
-// - The user's own weights count as liquids, so "8 oz" of them is asked about
-//   and never taken for a weight.
+//   stays doubtful whatever is corrected.
+// - The user's own weights are only ever used through a pick, so their names are
+//   marked and never equal one in the table. They count as liquids, so "8 oz" of
+//   them is asked about and never taken for a weight.
 import { parseLine } from './parse-line.js'
 import { entryName, weigh } from './weigh.js'
 import table from './weights.json' with { type: 'json' }
@@ -29,21 +31,48 @@ const said = (line, test) =>
 const saidAs = (line, part) => said(line, (m) => m.part === part)
 const amountOf = (line) => said(line, (m) => ['quantity', 'unit'].includes(m.part))
 
+// Words after the ingredient that change what a cup of it weighs.
+const denser = /\b(?:cooked|packed|loose|loosely|lightly|drained|dry|dried|canned|frozen|powdered|sifted)\b/i
+
 /** What a pick is remembered under, such as "chopped black walnuts". */
 export function pickKey(line) {
-  const at = line.marks.find((m) => m.part === 'ingredient')?.start ?? 0
-  return `${said(line, (m) => m.part === 'preparation' && m.start < at)} ${line.ingredient}`.trim().toLowerCase().replace(/\s+/g, ' ')
+  const named = line.marks.filter((m) => m.part === 'ingredient')
+  const [at, end] = [named[0]?.start ?? 0, named.at(-1)?.end ?? line.original.length]
+  const name = `${said(line, (m) => m.part === 'preparation' && m.start < at)} ${line.ingredient}`
+  const tail = line.original.slice(end).replace(/^[\s,;(]+|[\s).]+$/g, '')
+  const tidy = (text) => text.trim().toLowerCase().replace(/\s+/g, ' ')
+  if (!tail) return tidy(name)
+  const outcome = (l) => {
+    const { reason, match } = weigh({ ...l, kind: 'ingredient', doubts: [] })
+    return reason + match
+  }
+  const bare = { ...line, original: line.original.slice(0, end), marks: line.marks.filter((m) => m.end <= end) }
+  return tidy(denser.test(tail) || outcome(line) !== outcome(bare) ? `${name}, ${tail}` : name)
 }
 export const pickFor = (line, { picks }) => (Object.hasOwn(picks, pickKey(line)) ? picks[pickKey(line)] : undefined)
 
-/** Weighs a saved or corrected line again. */
-export function reweigh(line, { measures, choices = noChoices }) {
+// Everything unsettled about a line, given which parts it now has.
+function doubtsOf(line) {
   const fresh = parseLine(line.original)
-  const doubts = fresh.doubts.filter((doubt) => (amountDoubts.includes(doubt) ? amountOf(line) === amountOf(fresh) : line.ingredient === fresh.ingredient))
-  if (amountOf(line) !== amountOf(fresh) && ['quantity', 'unit'].some((part) => line.marks.filter((m) => m.part === part).length > 1)) doubts.push('two amounts')
+  const sameAmount = amountOf(line) === amountOf(fresh)
+  const doubts = fresh.doubts.filter((doubt) => doubt === 'inexact measure' || (amountDoubts.includes(doubt) ? sameAmount : line.ingredient === fresh.ingredient))
+  if (!sameAmount) {
+    if (['quantity', 'unit'].some((part) => line.marks.filter((m) => m.part === part).length > 1)) doubts.push('two amounts')
+    const amount = parseAmount(line)
+    doubts.push(...amount.doubts)
+    // Something in the amount was not a number or a unit.
+    if (saidAs(line, 'quantity') && (amount.ingredient !== 'x' || amount.preparation || amount.quantity === null)) doubts.push('two readings of the number')
+  }
   if (!line.ingredient) doubts.push('no ingredient found')
-  return { ...line, ...weigh({ ...line, kind: 'ingredient', doubts }, { measures, extra: choices.own, pick: pickFor(line, choices) }) }
+  return doubts
 }
+const parseAmount = (line) => parseLine(`${saidAs(line, 'quantity')} ${saidAs(line, 'unit')} x`)
+
+/** Weighs a saved or corrected line again. */
+export const reweigh = (line, { measures, choices = noChoices }) => ({
+  ...line,
+  ...weigh({ ...line, kind: 'ingredient', doubts: doubtsOf(line) }, { measures, extra: choices.own, pick: pickFor(line, choices) }),
+})
 
 /** Says that the text from start to end is this part, or 'none'. */
 export function setPart(line, start, end, part, options) {
@@ -64,7 +93,7 @@ export function setPart(line, start, end, part, options) {
   next.ingredient = saidAs(next, 'ingredient')
   next.preparation = saidAs(next, 'preparation')
   if (amountOf(next) !== amountOf(line)) {
-    const { quantity, quantityMax, unit } = parseLine(`${saidAs(next, 'quantity')} ${saidAs(next, 'unit')} x`)
+    const { quantity, quantityMax, unit } = parseAmount(next)
     Object.assign(next, { quantity, quantityMax, unit, size: null, also: null })
   }
   return reweigh(next, options)
@@ -73,13 +102,26 @@ export function setPart(line, start, end, part, options) {
 /** The user wants this line without a weight. */
 export const leaveOut = (line) => ({ ...line, status: 'skipped', reason: 'left as written', match: null, grams: null, gramsMax: null })
 
-export const pick = (choices, line, name) => ({ ...choices, picks: { ...choices.picks, [pickKey(line)]: name } })
+/** Remembers a match, and forgets own weights that no pick uses any more. */
+export function pick({ picks, own }, line, name) {
+  const next = { ...picks, [pickKey(line)]: name }
+  return { picks: next, own: own.filter((e) => Object.values(next).includes(e.names[0])) }
+}
 
 /** Adds the user's own weight of a cup and picks it for this line. */
 export function addOwn(choices, line, grams) {
-  const name = pickKey(line)
+  const name = `${pickKey(line)}${ownMark}`
   const entry = { names: [name], grams, amount: 1, unit: 'cup', liquid: true }
   return pick({ ...choices, own: [...choices.own.filter((e) => e.names[0] !== name), entry] }, line, name)
+}
+export const ownMark = ' (my own weight)'
+
+/** Adds the picks made between `before` and `after` to the latest choices. */
+export function addPicks(latest, before, after) {
+  const picks = Object.entries(after.picks).filter(([key, name]) => before.picks[key] !== name)
+  const own = after.own.filter((entry) => !before.own.includes(entry))
+  const names = own.map((entry) => entry.names[0])
+  return { picks: { ...latest.picks, ...Object.fromEntries(picks) }, own: [...latest.own.filter((entry) => !names.includes(entry.names[0])), ...own] }
 }
 
 const words = (text) => (text.toLowerCase().match(/\p{L}{3,}/gu) ?? []).map((word) => word.replace(/(?<=[^s])s$/, ''))

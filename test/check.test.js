@@ -1,6 +1,6 @@
 // Purpose: checks what correcting a line in the checker does to its weight.
 import { expect, test } from 'vitest'
-import { addOwn, leaveOut, noChoices, pick, pickKey, reweigh, search, setPart, suggest } from '../src/engine/check.js'
+import { addOwn, addPicks, leaveOut, noChoices, pick, pickKey, reweigh, search, setPart, suggest } from '../src/engine/check.js'
 import { checkBook, makeRecipe } from '../src/engine/recipe.js'
 import { entryName, formatGrams } from '../src/engine/weigh.js'
 
@@ -92,4 +92,42 @@ test('suggestions put the likeliest first', () => {
 
 test('picks are kept under the words before the ingredient too', () => {
   expect(pickKey(read('1 cup chopped pecans, toasted'))).toBe('chopped pecans')
+})
+
+test.each([
+  ['1 heaping cup flour', 'heaping', 'unit'],
+  ['1 heaping cup flour', 'heaping', 'quantity'],
+  ['1 heaping cup flour', 'heaping', 'preparation'],
+  ['1,5 cups flour', ',5 cups', 'quantity'],
+  ['1,5 cups flour', '5', 'quantity'],
+])('"%s" with "%s" called the %s gets no weight', (typed, text, part) => expect(say(read(typed), text, part).grams).toBe(null))
+
+test.each([
+  ['1 cup rice, cooked', '2 cups rice'],
+  ['1 cup flour, coconut', '1 cup flour'],
+  ['1 cup brown sugar, loosely packed', '1 cup brown sugar, packed'],
+  ['1 cup zzz, cooked', '1 cup zzz'],
+  ['1 cup zzz', '1 cup zzz, packed'],
+])('your own weight for "%s" is not used for "%s"', (typed, other) => {
+  const choices = addOwn(noChoices, read(typed), 50)
+  expect(read(typed, choices).grams).toBe(50)
+  expect(read(other, choices)).toMatchObject({ grams: read(other).grams, match: read(other).match })
+})
+
+test('words that do not change the weight do not matter', () => {
+  const choices = pick(noChoices, read('1 tsp salt, divided'), 'table salt')
+  expect(read('1 tsp salt', choices).status).toBe('weighed')
+})
+
+test('after your own weight, the table can be chosen again', () => {
+  const line = read('1 cup rice')
+  const choices = pick(addOwn(noChoices, line, 160), line, 'rice')
+  expect(read('1 cup rice', choices).grams).toBe(line.grams)
+  expect(choices.own).toEqual([])
+})
+
+test('picks made in two places are put together', () => {
+  const [salt, jam] = [read('1 tsp salt'), read('1 cup cherry jam')]
+  const latest = pick(noChoices, salt, 'table salt')
+  expect(addPicks(latest, noChoices, addOwn(noChoices, jam, 300))).toMatchObject({ picks: { salt: 'table salt', 'cherry jam': 'cherry jam (my own weight)' }, own: [{ grams: 300 }] })
 })

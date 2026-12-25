@@ -297,6 +297,15 @@ export function parseLine(original) {
   if (result.quantityMax !== null && result.quantityMax <= result.quantity) doubt('two readings of the number')
   if (/\d,\d{1,2}(?!\d)/.test(text)) doubt('two readings of the number')
   if (!result.ingredient || /^(?:extra-large|large|medium|small)$/i.test(result.ingredient)) doubt('no ingredient found')
+  // What cannot be true is not kept as an amount: "2-1 oz squares", "1 (0 oz) can".
+  if (result.quantityMax !== null && result.quantityMax < result.quantity) result.quantityMax = null
+  for (const measure of ['size', 'also']) {
+    if (result[measure] && !(result[measure].quantity > 0)) {
+      result[measure] = null
+      doubt('two readings of the number')
+    }
+  }
+  for (const amount of ['quantity', 'quantityMax']) if (!Number.isFinite(result[amount] ?? 0)) result[amount] = null
   result.marks.sort((a, b) => a.start - b.start)
   return result
 }
