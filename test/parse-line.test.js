@@ -118,3 +118,9 @@ test('300 real lines: the score holds, and marks never overlap', () => {
     }
   }
 })
+
+test('long junk does not freeze the page', () => {
+  const started = performance.now()
+  for (const junk of [' ', '1 ', 'a ', '1/', ', ', '(', 'chopped ']) parseLine(`1 cup ${junk.repeat(5000 / junk.length)}x`)
+  expect(performance.now() - started).toBeLessThan(3000)
+})

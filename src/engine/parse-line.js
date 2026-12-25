@@ -18,8 +18,11 @@ const count = (short, plural, alternates = []) => ({ short, plural, alternates, 
 const extraUnits = {
   tablespoon: {
     ...unitsOfMeasure.tablespoon,
-    alternates: [...unitsOfMeasure.tablespoon.alternates, 'T.', 'Tbs', 'Tbs.', 'tbs', 'tbs.', 'Tbsps', 'tbsps', 'TBSP', 'tblsp', 'tblsp.'],
+    alternates: [...unitsOfMeasure.tablespoon.alternates, 'T.', 'Tbs', 'Tbs.', 'tbs', 'tbs.', 'Tbsps', 'tbsps', 'TBSP', 'tblsp', 'tblsp.', 'Tb', 'Tb.', 'tbl', 'tbl.'],
   },
+  teaspoon: { ...unitsOfMeasure.teaspoon, alternates: [...unitsOfMeasure.teaspoon.alternates, 't.', 'tsps', 'tsps.'] },
+  gram: { ...unitsOfMeasure.gram, alternates: [...unitsOfMeasure.gram.alternates, 'gr', 'gr.', 'gm', 'gms'] },
+  liter: { ...unitsOfMeasure.liter, alternates: [...unitsOfMeasure.liter.alternates, 'litre', 'litres'] },
   bottle: count('bottle', 'bottles'),
   envelope: count('envelope', 'envelopes'),
   fillet: count('fillet', 'fillets'),
@@ -51,7 +54,7 @@ const number = String.raw`(?:\d+\s+\d+\s*[/⁄]\s*\d+|\d+\s*[/⁄]\s*\d+|\d*\s?[
 const range = `${number}(?:\\s*(?:-|–|—|to|or)\\s*${number})?`
 
 const words = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 }
-const start = String.raw`(?<=^[\s•*·▢☐-]*(?:about|approximately|around)?\s*)`
+const start = String.raw`(?<=^[\s•*·▢☐-]*(?:(?:about|approximately|around)\s+)?)`
 const loose = /heaping|heaped|scant|generous|rounded|overflowing|good(?!-)/i
 const between = 'heaping|heaped|scant|generous|rounded|overflowing|good|level|full|firmly packed|lightly packed|loosely packed|tightly packed|well-packed|packed|extra-large|large|medium-size|good-size|medium|small|lg\\.?|med\\.?|sm\\.?|thick|thin|big|fat'
 
@@ -74,6 +77,8 @@ function tidy(line) {
   replace(/[\u00a0\u2009\u202f\t]/g, () => ' ')
   // The library misses units typed without a space, such as "180g".
   replace(new RegExp(`[\\d¼-¾⅐-⅞](?=${unitWord})`, 'giu'), (digit) => `${digit} `)
+  replace(new RegExp(`${start}one[ -]half(?=\\s)`, 'giu'), () => '1/2')
+  replace(/(?<=^\s*\d+)\s?[x×]\s?(?=\d)/giu, () => ' ')
   replace(new RegExp(`${start}half (?:an? )?(?=\\p{L})`, 'giu'), () => '1/2 ')
   replace(new RegExp(`(${start}|(?<=\\d (?:to|or) ))(${Object.keys(words).join('|')})(?=[\\s-])`, 'giu'), (_, __, word) => String(words[word.toLowerCase()]))
   replace(new RegExp(`${start}an?(?= (?:(?:${between}),? )*(?:${unitWord}|\\d))`, 'giu'), () => '1')
@@ -92,7 +97,7 @@ function tidy(line) {
 
 // Words that say what was done to an ingredient, when they come before it.
 const adverbs = 'finely|coarsely|roughly|thinly|thickly|very|freshly|lightly|well|firmly|tightly|loosely|gently|diagonally|cooled|not too'
-const done = 'washed and dried|chopped|minced|diced|sliced|slivered|grated|shredded|crushed|crumbled|mashed|melted|softened|sifted|toasted|packed|peeled|seeded|pitted|cored|cubed|julienned|trimmed|squeezed|beaten|cooked|drained|rinsed|halved|quartered|cleaned|washed|shelled|shucked|defrosted|thawed|hulled|stemmed|torn|snipped|cracked|puréed|pureed|chilled|skinned|deveined|husked|unpeeled|unsifted'
+const done = 'washed and dried|chopped|minced|diced|sliced|slivered|grated|shredded|flaked|crushed|crumbled|mashed|melted|softened|sifted|toasted|packed|peeled|seeded|pitted|cored|cubed|julienned|trimmed|squeezed|beaten|cooked|drained|rinsed|halved|quartered|cleaned|washed|shelled|shucked|defrosted|thawed|hulled|stemmed|torn|snipped|cracked|puréed|pureed|chilled|skinned|deveined|husked|unpeeled|unsifted'
 const beforeIngredient = new RegExp(`^(?:(?:(?:${adverbs}|and|or),? )*(?:${done})(?:,? (?:and |or |but )?|$))+`, 'iu')
 
 // Words that end the ingredient even without a comma.
@@ -160,7 +165,10 @@ export function parseLine(original) {
     markMeasure(first)
     at = first.endIndex
     // "4 1/2-ounce slices" is 4 slices or 4½ ounces.
-    if (/^\d+ \d+[/⁄]\d+-/.test(text.slice(first.startIndex))) doubt('two readings of the number')
+    // "2-14 oz cans" and "2 1/4 oz packages" are 2 packages, not a range or 2¼ oz.
+    const said = text.slice(at - (first.endIndex - first.startIndex), at)
+    const packages = new RegExp(`^[\\s-]*(?:(?:${between}) )*(?:${containers.join('|')}|pkg)(?:s|es)?\\b`, 'i').test(text.slice(at))
+    if (/^\d+ \d+[/⁄]\d+-/.test(said) || (packages && /^\d+(?:\s?[-–]\s?\d| \d+[/⁄]\d)/.test(said))) doubt('two readings of the number')
     // "1 cup plus 2 tbsp", "2 lb 3 oz"
     for (;;) {
       const joined = skip(at, /^,?\s*(?:plus|and|\+|&)\s+/i)
@@ -194,7 +202,11 @@ export function parseLine(original) {
   }
   at = skip(at, /^\s+or (?:more|less|so)\b/i)
   if (loose.test(loosened)) doubt('inexact measure')
-  if (/packed/i.test(loosened)) result.preparation = loosened
+  const packed = /packed/i.test(loosened) && original.toLowerCase().indexOf(loosened.toLowerCase())
+  if (packed !== false && packed >= 0) {
+    result.preparation = original.slice(packed, packed + loosened.length)
+    result.marks.push({ part: 'preparation', start: packed, end: packed + loosened.length })
+  }
 
   // 2. A package size or the writer's own second measure.
   if (result.quantity !== null) {
@@ -205,6 +217,7 @@ export function parseLine(original) {
       const close = bracket ? skip(second.endIndex, /^[^()/]*\)|^(?:\s+each)?/) : second.endIndex
       const holder = text.slice(close).match(new RegExp(`^[\\s,-]*(?:(?:${between}) )*(${unitWord})`, 'iu'))
       const size = { quantity: second.quantity, unit: second.unitOfMeasureID }
+      const each = /\beach\b/i.test(text.slice(at, close))
       if (result.unit === null) {
         result.size = size
         if (holder) {
@@ -216,9 +229,12 @@ export function parseLine(original) {
         if (containers.includes(result.unit)) {
           result.size = size
           // "2 cans (28 ounces)" may mean each can or both together.
-          if (result.quantity !== 1 && !/\beach\b/i.test(text.slice(open, close))) doubt('each or in total')
+          if (result.quantity !== 1 && !each) doubt('each or in total')
         }
-        else if (!/\d/.test(text.slice(second.endIndex, close))) result.also = size
+        else if (allUnits[result.unit].type === 'count' && result.unit !== 'stick' && result.quantity !== 1 && !each) doubt('each or in total')
+        else if (result.unit !== 'stick' && !/\d/.test(text.slice(second.endIndex, close))) {
+          result.also = each ? { ...size, quantity: size.quantity * result.quantity } : size
+        }
         at = close
       }
       if (second.quantity2) doubt('two amounts')
@@ -229,6 +245,12 @@ export function parseLine(original) {
   if (first && !result.also) at = skip(at, new RegExp(`^[\\s-]*(?:${containers.join('|')})s?(?= )`, 'i'))
   const next = skip(at, /^[\s,.-]*(?:\([^)]*\)\s*)?(?:of (?:the )?)?/i)
   if (loose.test(text.slice(at, next))) doubt('inexact measure')
+  // "1 cup (cooked) rice"
+  const aside = text.slice(at, next).match(/\(((?!(?:or|plus|about|see|optional|approximately|an?|half|one|two|three|four)\b)[^)\d]*\p{L}{3}[^)\d]*)\)/iu)
+  if (aside) {
+    const from = at + text.slice(at).indexOf(aside[1])
+    result.preparation = [result.preparation, mark('preparation', from, from + aside[1].length)].filter(Boolean).join(', ')
+  }
   at = next
   const lead = text.slice(at).match(beforeIngredient)
   if (lead && lead[0].length < text.length - at && !/^[,;(]/.test(text.slice(at + lead[0].length))) {
@@ -253,12 +275,24 @@ export function parseLine(original) {
     result.preparation = [result.preparation, mark('preparation', from, text.length)].filter(Boolean).join(', ')
   }
 
+  // "2 cups flour (300 g)": the writer's own weight, after the name.
+  const tail = skip(end, /^\s*\(/)
+  const own = tail > end && measureAt(tail)
+  if (own && own.unitType === 'mass' && !own.quantity2 && allUnits[result.unit]?.type === 'volume' && !result.also && /^\s*\)/.test(text.slice(own.endIndex))) {
+    result.also = { quantity: own.quantity, unit: own.unitOfMeasureID }
+  }
+
   // 4. What could be read another way.
   if (/\d(?!\d*(?:\.\d+)?(?:%| percent))/.test(result.ingredient)) doubt('number left over')
   const after = text.slice(end).replace(/^[\s,;(]+/, '')
   if (/\b(?:or|and\/or)\b/i.test(result.ingredient) || otherChoice.test(after)) doubt('a choice of ingredients')
-  if (result.unit && /\s(?:and|with)\s|\s[&+]\s/i.test(result.ingredient)) doubt('more than one ingredient')
+  if (result.unit && !/half and half/i.test(result.ingredient) && /\s(?:and|with)\s|\s[&+]\s/i.test(result.ingredient)) doubt('more than one ingredient')
   if (new RegExp(`^(?:plus|and|\\+) (?:about )?${number}`, 'iu').test(after)) doubt('two amounts')
+  if (new RegExp(`(?:^|[,;]\\s*|\\s)(?:plus|minus|less|\\+) (?:about )?(?:${number}|an? ${unitWord})`, 'iu').test(text.slice(end).replace(/\([^)]*\)/g, ''))) doubt('two amounts')
+  const listed = ['volume', 'mass'].includes(allUnits[result.unit]?.type) && measureAt(skip(end, /^\s*[,;]\s*/))
+  if (listed && ['volume', 'mass'].includes(listed.unitType)) doubt('two amounts')
+  if (/^(?:heaping|heaped|scant|generous|rounded)\b/i.test(after)) doubt('inexact measure')
+  if ([...text.slice(0, at).matchAll(/(\d+)[/⁄](\d+)/g)].some(([, top, bottom]) => +top > +bottom)) doubt('two readings of the number')
   if (/^each\b/i.test(result.ingredient)) doubt('more than one ingredient')
   if (result.quantityMax !== null && result.quantityMax <= result.quantity) doubt('two readings of the number')
   if (/\d,\d{1,2}(?!\d)/.test(text)) doubt('two readings of the number')
