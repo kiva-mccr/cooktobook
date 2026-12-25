@@ -21,6 +21,7 @@ import { download, downloadTypst, keeperReady } from './typesetter.js'
 const styles = { 'kitchen-legible': kitchenLegible, editorial }
 const fonts = import.meta.glob('./fonts/*.ttf', { query: '?url', import: 'default', eager: true })
 const compilers = {}
+let watching // whoever asked last is told how far the download is
 
 async function start(style, onProgress) {
   await keeperReady()
@@ -42,7 +43,8 @@ async function start(style, onProgress) {
 export async function makePdf(book, options, onProgress) {
   const pages = bookPages(book, options)
   const { style } = pages.settings
-  compilers[style] ??= start(style, onProgress)
+  watching = onProgress
+  compilers[style] ??= start(style, (share) => watching?.(share))
   compilers[style].catch(() => delete compilers[style])
   const compiler = await compilers[style]
   compiler.mapShadow('/book.json', new TextEncoder().encode(JSON.stringify({ ...pages, style: styles[style] })))

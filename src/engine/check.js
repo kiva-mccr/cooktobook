@@ -46,8 +46,8 @@ export function pickKey(line) {
 }
 export const pickFor = (line, { picks }) => (Object.hasOwn(picks, pickKey(line)) ? picks[pickKey(line)] : undefined)
 
-// Everything unsettled about a line, given which parts it now has.
-function doubtsOf(line) {
+/** Everything unsettled about a line, given which parts it now has. */
+export function doubtsOf(line) {
   const fresh = parseLine(line.original)
   const sameAmount = amountOf(line) === amountOf(fresh)
   const doubts = fresh.doubts.filter((doubt) => doubt === 'inexact measure' || (amountDoubts.includes(doubt) ? sameAmount : line.ingredient === fresh.ingredient))

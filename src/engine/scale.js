@@ -9,11 +9,15 @@
 //   says it is not scaled.
 // - Only the amount is replaced. It may come after the ingredient: "honey (1 c)".
 // - Weights are scaled and never rounded to fit a spoon.
-// - A second amount on the line ("3 potatoes, about 1 lb") is either replaced
-//   too or named in the flag. It must never pass as scaled.
+// - Any other number left on the line ("3 potatoes, about 1 lb") is named in the
+//   flag, unless it is a known harmless one, such as "1-inch pieces". A second
+//   amount must never pass as scaled. The same goes for amounts in words.
+// - `reason` holds only the first doubt about a line, and "No weight" wipes it.
+//   So the doubts are worked out again here.
 // - Cups and spoons are compared in teaspoons. How many go in a cup differs per
 //   country.
 import pluralize from 'pluralize'
+import { doubtsOf } from './check.js'
 import { allUnits } from './parse-line.js'
 import { formatGrams } from './weigh.js'
 
@@ -54,7 +58,7 @@ export function measure(quantity, unit, measures = 'us') {
   const closest = (options) => options.reduce((best, next) => (off(next) < off(best) - 1e-9 ? next : best))
 
   const cups = Math.floor(want / size.cup)
-  const spoons = [...[1, 2, 3].map((n) => [n, 'tablespoon']), ...[1 / 8, 1 / 4, 1 / 2, 1, 1.25, 1.5, 2, 2.25, 2.5].map((n) => [n, 'teaspoon'])]
+  const spoons = [...[1, 2, 3].map((n) => [n, 'tablespoon']), ...[1 / 8, 1 / 4, 1 / 2, 1, 1.25, 1.5, 2, 2.25, 2.5, 3].map((n) => [n, 'teaspoon'])]
   const tools = [...[cups, cups + 1].flatMap((n) => [0, 1 / 4, 1 / 3, 1 / 2, 2 / 3, 3 / 4].map((part) => [n + part, 'cup'])).filter(([n]) => n), ...spoons]
 
   const one = closest(tools.map((tool) => [tool]))
@@ -62,34 +66,43 @@ export function measure(quantity, unit, measures = 'us') {
   // Of equally close pairs the first wins: ending in tablespoons, then the
   // biggest first measure.
   const pairs = spoons
-    .flatMap((b) => tools.filter((a) => value(b) < value(a) && (a[1] !== b[1] || (a[1] === 'teaspoon' && a[0] < 1))).map((a) => [a, b]))
+    .flatMap((b) => tools.filter((a) => value(b) < value(a) && (a[1] !== b[1] || (a[1] === 'teaspoon' && isWhole(a[0] * 2) && b[0] < 1))).map((a) => [a, b]))
     .sort((x, y) => (y[1][1] === 'tablespoon') - (x[1][1] === 'tablespoon') || value(y[0]) - value(x[0]))
   const best = closest([one, ...pairs])
   return { text: best.map(say).join(' + '), rough: off(best) > tolerance }
 }
 
-// Reasons for having no weight that say nothing against the amount.
-const sureAmount = ['not in the table', 'which salt?', 'no figure for this kind', 'no figure for this preparation', 'ounces or fluid ounces?', "which country's measure?", 'a choice of ingredients', 'more than one ingredient']
+// Doubts that say nothing against the amount.
+const sureAmount = ['a choice of ingredients', 'more than one ingredient']
 const vague = ['pinch', 'dash', 'drop', 'handful']
 const containers = ['bag', 'bottle', 'box', 'can', 'carton', 'container', 'envelope', 'jar', 'pack', 'package', 'packet', 'tin']
 const unscaled = 'Not scaled. This amount is as first written.'
 const uneven = 'Does not divide evenly. Round up or down.'
 
-const digits = '(?:\\d[\\d\\s/⁄.,–-]*|[¼-¾⅐-⅞]\\s*)'
-const inWords = '(?:an?|one|two|three|four|five|six|seven|eight|nine|ten|twelve|half an?|half)[\\s-]+'
-const measured = Object.values(allUnits)
-  .filter((unit) => ['volume', 'mass'].includes(unit.type))
-  .flatMap((unit) => [unit.short, unit.plural, ...unit.alternates])
-  .concat('cup', 'tablespoon', 'teaspoon', 'ounce', 'pound', 'gram', 'pint', 'quart')
-  .sort((a, b) => b.length - a.length)
-  .map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-  .join('|')
-// "1 lb", "a teaspoon", but not "6 oz each", which stays true.
-const otherMeasure = new RegExp(`(?<![\\p{L}\\d])(?:${digits}|${inWords})(?:${measured})(?![\\p{L}])(?!\\.?\\s+each\\b)`, 'iu')
-// "or 2 Yukon Gold", "about 7 bunches", "(about 80)", but not "about 2 inches".
-const otherCount = new RegExp(`(?<=(?:^|[^\\p{L}])(?:or|plus|and|about|of) )(?:about )?(?:${digits}|${inWords})(?<=[\\s])(?!(?:to|x|×|inch|inches|in|cm|mm|minutes?|hours?|days?|degrees|percent|little|few|bit)\\b)\\p{L}+|(?<=about )\\d+(?=\\))`, 'iu')
-// "Juice of a lemon", "Small bunch of thyme", "One egg": an amount without a number.
-const amountInWords = /\bof (?:an?|one|two|three|four|half)\b|^(?:an?|one|two|three|four|five|six|half)\b/i
+const digits = String.raw`(?:\d[\d./⁄,]*(?:\s+\d+[/⁄]\d+|\s?[¼-¾⅐-⅞])?|[¼-¾⅐-⅞])`
+const numbers = `${digits}(?:\\s*(?:x|×|by|to|or|-|–)\\s*${digits})*`
+const numberWord = '(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|half|quarter|thirds?|dozen|couple|several)\\b'
+const measureWord = '(?:cups?|tablespoons?|teaspoons?|tbsps?|tsps?|pints?|quarts?|gallons?|ounces?|oz|pounds?|lbs?|grams?|kilos?|lit(?:er|re)s?)\\b'
+const length = '(?:inch(?:es)?\\b|in\\.|cm\\b|mm\\b|["”″])'
+// Numbers that stay true in any batch.
+const harmless = new RegExp(
+  [
+    `${numbers}[\\s-]*${length}(?:\\s*(?:x|×|by)\\s*${numbers}[\\s-]*${length}?)*`,
+    '\\b(?:one|two|three|four|half)[\\s-]inch\\b',
+    `${numbers}[\\s-]*(?:%|percent\\b|°|degrees?\\b|minutes?\\b|mins?\\b|hours?\\b|days?\\b|years?\\b)`,
+    `${numbers}\\s*[\\p{L}.]+\\s+(?:each|apiece)\\b`,
+    '\\beach\\b[^,;)]*',
+    `\\bcut (?:in|into)\\s+(?:${numbers}|${numberWord})`,
+    '\\bin one piece\\b',
+    // Names with a number in them.
+    'half[\\s-](?:and|&)[\\s-]half|\\bfive[\\s-]spice\\b|\\b7[\\s-]?up\\b|\\b00\\b|\\b\\d\\d/\\d\\d\\b|\\b1[\\s-]to[\\s-]1\\b',
+  ].join('|'),
+  'giu',
+)
+const leftover = new RegExp(`(?<![\\p{L}\\d])(?:${numbers}|${numberWord}|an?\\s+(?=${measureWord}|pinch|dash|handful))(?:\\s*[^\\s,;()]+){0,2}`, 'giu')
+// "Juice of a lemon", "Small bunch of thyme", "Quarter cup sugar": an amount
+// without a number.
+const amountInWords = new RegExp(`\\bof an?\\b|^(?:an?|large|medium|small|big|heaping|heaped|scant|level|rounded)\\b|\\b(?:${numberWord}|${measureWord})`, 'iu')
 
 // "egg" and "eggs", when the number passes one.
 function numbered(word, was, n) {
@@ -97,30 +110,44 @@ function numbered(word, was, n) {
   const last = word.match(/\p{L}+$/u)[0]
   return word.slice(0, -last.length) + (n > 1 ? pluralize.plural(last) : pluralize.singular(last))
 }
+// Abbreviations such as "oz" stay as they are.
+const numberedUnit = (word, unit, was, n) => (/^lbs?$/i.test(word) ? (n > 1 ? 'lbs' : 'lb') : [unit, allUnits[unit].plural].includes(word.toLowerCase()) ? numbered(word, was, n) : word)
+// "1 cube bouillon" becomes "2 cubes bouillon".
+const portion = /^(?:racks?|cubes?|scoops?|pieces?|squares?|knobs?|balls?|blocks?|wedges?|links?|bulbs?|pods?|rings?|batch(?:es)?|leaf|leaves|mugs?|glass(?:es)?|parts?|recipes?|rolls?|shots?|slabs?|sleeves?|thumbs?|tubs?|tubes?)\b|^[^,(]+?(?=\s+of\b)/i
+function numberedFood(food, was, n) {
+  if (/^of\b/i.test(food)) return food
+  const part = food.match(portion)?.[0] ?? food
+  return numbered(part, was, n) + food.slice(part.length)
+}
 
 /**
  * A saved ingredient row, `by` times: { before, grams, after, flag }. `flag`
  * says what the cook has to decide, or is empty.
  */
 export function scaleLine(line, by, measures = 'us') {
-  const { original, unit, size, also, status, reason } = line
+  const { original, unit, size, also } = line
+  const type = allUnits[unit]?.type
   const asWritten = (flag = '') => ({ before: original, grams: null, after: '', flag })
   const amounts = line.marks.filter((m) => m.part === 'quantity' || m.part === 'unit')
   const [first] = amounts
   const last = amounts.at(-1)
-  if (reason === 'heading') return asWritten()
-  if (status === 'flagged' && !sureAmount.includes(reason)) return asWritten(unscaled)
+  if (line.reason === 'heading') return asWritten()
   // "Pinch of salt"
   const bare = line.quantity === null && vague.includes(unit) && first?.start === 0
   const quantity = bare ? 1 : line.quantity
-  if (quantity === null) return asWritten(unit || /[\d¼-¾⅐-⅞]/.test(original) || amountInWords.test(original) ? unscaled : '')
-  if (!(quantity > 0) || !first) return asWritten(unscaled)
+  if (quantity === null) return asWritten(unit || /[\d¼-¾⅐-⅞]/.test(original) || amountInWords.test(original.trim()) ? unscaled : '')
+  if (!(quantity > 0) || !first || type === 'length' || doubtsOf(line).some((doubt) => !sureAmount.includes(doubt))) return asWritten(unscaled)
+  const count = amounts.find((m) => m.part === 'quantity')
+  const noun = unit === null && line.marks.find((m) => m.part === 'ingredient' && m.start >= count.end)
+  // "1 and a half cups flour", "2 (to 3) cups": the amount was not understood.
+  const upToNoun = noun ? original.slice(count.end, noun.end).replace(harmless, '') : ''
+  if (!size && new RegExp(`\\d|\\b(?:${numberWord}|${measureWord})`, 'iu').test(upToNoun)) return asWritten(unscaled)
 
   const n = quantity * by
   const max = line.quantityMax === null ? null : line.quantityMax * by
+  const [was, now] = [line.quantityMax ?? quantity, max ?? n]
   const typed = original.slice(first.start, last.end)
   const both = (format) => (max === null ? format(n) : `${format(n)} to ${format(max)}`)
-  const type = allUnits[unit]?.type
   let flag = ''
   let text
   let after = original.slice(last.end)
@@ -129,39 +156,49 @@ export function scaleLine(line, by, measures = 'us') {
     text = `${formatNumber(by)} × ${typed}`
     flag = 'Too small to measure.'
   } else if (!size && (type === 'volume' || type === 'mass') && !vague.includes(unit)) {
-    if (['cup', 'tablespoon', 'teaspoon'].includes(unit) || (measures === 'us' && cupsIn[unit] && !isWhole(n * 2))) {
+    after = after.replace(/^\.(?!\d)/, '')
+    // "1 packed cup" becomes "½ cup packed".
+    const between = amounts.length === 2 ? original.slice(first.end, last.start).replace(/^[\s-]+|[\s-]+$/g, '') : ''
+    const holder = type === 'mass' && after.match(new RegExp(`^\\s*(?:${containers.join('|')}|pkg)\\b`, 'i'))?.[0]
+    if (holder) {
+      // "12 oz can milk" is two such cans, not one of 24 oz.
+      text = `${formatNumber(by)} × ${typed}${holder}`
+      after = after.slice(holder.length)
+      if (!isWhole(by)) flag = uneven
+    } else if (['cup', 'tablespoon', 'teaspoon'].includes(unit) || (measures === 'us' && cupsIn[unit] && !isWhole(n * 2))) {
       const found = [n, max].filter((m) => m !== null).map((m) => measure(m * (cupsIn[unit] ?? 1), cupsIn[unit] ? 'cup' : unit, measures))
       if (found.includes(null)) {
         text = `${formatNumber(by)} × ${typed}`
         flag = 'Too small for a measuring spoon.'
       } else {
-        text = found.map((f) => f.text).join(' to ')
+        text = [found.map((f) => f.text).join(' to '), between].filter(Boolean).join(' ')
         if (found.some((f) => f.rough)) flag = 'Nearest spoon measure, not exact.'
       }
-    } else if (unit === 'gram') text = both(formatGrams)
-    else if (unit === 'pound' && /\./.test(both(formatNumber))) text = `${both((m) => formatNumber(m * 16))} oz`
-    else text = `${both(formatNumber)} ${amounts.length === 2 ? numbered(original.slice(last.start, last.end), line.quantityMax ?? quantity, max ?? n) : (allUnits[unit].short || unit)}`
-    // "1 packed cup" becomes "½ cup packed".
-    const between = amounts.length === 2 && !flag.startsWith('Too') ? original.slice(first.end, last.start).replace(/^[\s-]+|[\s-]+$/g, '') : ''
-    if (between) text += ` ${between}`
-    after = after.replace(/^\.(?!\d)/, '')
+    } else {
+      if (unit === 'gram') text = both(formatGrams)
+      else if (unit === 'pound' && /\./.test(both(formatNumber))) text = `${both((m) => formatNumber(m * 16))} oz`
+      else text = `${both(formatNumber)} ${amounts.length === 2 ? numberedUnit(original.slice(last.start, last.end), unit, was, now) : allUnits[unit].short || unit}`
+      if (between) text += ` ${between}`
+    }
   } else {
     if (amounts.filter((m) => m.part === 'quantity').length > (bare ? 0 : 1)) return asWritten(unscaled)
-    const [was, now] = [line.quantityMax ?? quantity, max ?? n]
-    const container = containers.includes(unit)
-    const cuts = container || /\beggs?\b/i.test(line.ingredient) ? 1 : unit === 'stick' ? 4 : 2
-    if (![n, max ?? n].every((m) => isWhole(m * cuts))) flag = uneven
+    const cuts = containers.includes(unit) || /\beggs?\b/i.test(line.ingredient) ? 1 : unit === 'stick' ? 4 : 2
+    if (![n, now].every((m) => isWhole(m * cuts))) flag = uneven
     const word = amounts.find((m) => m.part === 'unit')
     if (bare) text = `${formatNumber(n)} ${numbered(typed.toLowerCase(), 1, n)}`
     else {
-      const count = amounts.find((m) => m.part === 'quantity')
-      const named = line.marks.find((m) => m.part === 'ingredient' && m.start >= count.end)
-      const noun = word && word.start >= count.end ? word : !unit && named && !/\bor\b/i.test(line.ingredient) ? named : null
       text = both(formatNumber)
-      if (noun) text += original.slice(count.end, noun.start) + numbered(original.slice(noun.start, noun.end), was, now)
-      after = original.slice(noun?.end ?? count.end)
+      after = original.slice(count.end)
+      if (word && word.start >= count.end) {
+        text += (original.slice(count.end, word.start) || ' ') + numberedUnit(original.slice(word.start, word.end), unit, was, now)
+        after = original.slice(word.end)
+      } else if (noun && !/\bor\b/i.test(line.ingredient)) {
+        text += (original.slice(count.end, noun.start) || ' ') + numberedFood(original.slice(noun.start, noun.end), was, now)
+        after = original.slice(noun.end)
+      }
     }
   }
+  if (/^\p{L}/u.test(after)) after = ` ${after}`
 
   // The writer's own second measure goes, because it is for the old amount.
   if (also) {
@@ -173,13 +210,14 @@ export function scaleLine(line, by, measures = 'us') {
   const closing = after.match(/^\s*\)/)?.[0] ?? ''
   const before = original.slice(0, first.start) + text + closing
   after = after.slice(closing.length)
-  const left = `${original.slice(0, first.start)}\n${after}`
-  const other = left.match(otherMeasure) ?? left.match(otherCount)
-  if (other) flag = [flag, `“${other[0].trim()}” is as first written.`].filter(Boolean).join(' ')
+  // The size of one can, "1 can (14 oz)", stays true.
+  const others = size ? after.replace(/^\s*\([^)]*\)/, '') : after
+  const other = [...`${original.slice(0, first.start)} ; ${others}`.replace(harmless, ' ; ').matchAll(leftover)].map(([found]) => `“${found.trim()}”`)
+  if (other.length) flag = [flag, `${other.join(' and ')} ${other.length > 1 ? 'are' : 'is'} as first written.`].filter(Boolean).join(' ')
 
   let grams = null
-  const known = line.grams !== null && unit !== 'gram' && unit !== 'kilogram' && !(size && near(n, 1) && ['gram', 'kilogram'].includes(size.unit))
-  if (known) {
+  const alreadySaid = ['gram', 'kilogram', 'milligram'].includes(unit) || (size && near(n, 1) && ['gram', 'kilogram'].includes(size.unit))
+  if (line.grams !== null && !alreadySaid) {
     const [low, high] = [line.grams * by, line.gramsMax === null ? null : line.gramsMax * by].map((g) => g && formatGrams(g))
     grams = high && high !== low ? `${low.replace(' g', '')}–${high}` : low
   }

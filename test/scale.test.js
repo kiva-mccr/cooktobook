@@ -1,5 +1,6 @@
 // Purpose: checks the amounts of a bigger or smaller batch.
 import { expect, test } from 'vitest'
+import { leaveOut } from '../src/engine/check.js'
 import { makeRecipe } from '../src/engine/recipe.js'
 import { formatNumber, measure, scaleLine } from '../src/engine/scale.js'
 
@@ -59,18 +60,54 @@ test.each([
   ['1 pinch salt', 0.5, '½ × 1 pinch salt', 'Too small to measure.'],
   ['1/8 tsp zest', 1.25, '⅛ tsp zest', 'Nearest spoon measure, not exact.'],
   ['3 potatoes (about 1 lb)', 2, '6 potatoes (about 1 lb)', '“1 lb” is as first written.'],
-  ['6 fingerling or 2 Yukon Gold potatoes', 2, '12 fingerling or 2 Yukon Gold potatoes', '“2 Yukon” is as first written.'],
-  ['1 tbsp rosemary (or one teaspoon dried)', 2, '2 tbsp rosemary (or one teaspoon dried)', '“one teaspoon” is as first written.'],
+  ['6 fingerling or 2 Yukon Gold potatoes', 2, '12 fingerling or 2 Yukon Gold potatoes', '“2 Yukon Gold” is as first written.'],
+  ['1 tbsp rosemary (or one teaspoon dried)', 2, '2 tbsp rosemary (or one teaspoon dried)', '“one teaspoon dried” is as first written.'],
   ['Juice of a lemon', 2, 'Juice of a lemon', notScaled],
   ['1 heaping cup flour', 2, '1 heaping cup flour', notScaled],
   ['2 cans (28 ounces) tomatoes', 2, '2 cans (28 ounces) tomatoes', notScaled],
   ['1 cup or 8 oz cream cheese', 2, '1 cup or 8 oz cream cheese', notScaled],
 ])('%s, times %f, is flagged', (line, by, text, flag) => expect(scaled(line, by)).toEqual([text, flag]))
 
+test.each(['One and a half cups flour', 'one to two cups milk', '4 (to 5) cups flour', '1,25 cups butter or margarine', '1-½ cups milk or water', 'quarter cup sugar', 'couple of eggs', 'large egg', '2 1/2 inch cinnamon sticks', '1-inch piece ginger', 'one-third cup sugar'])(
+  'an amount that was not understood stays as written: %s',
+  (line) => expect(scaled(line, 2)).toEqual([line, notScaled]),
+)
+
+test.each(['1,5 kg flour', '1-½ cups flour', '1 heaping cup flour', '2 eggs + 1 yolk'])('"No weight" in the checker does not hide a doubt: %s', (line) => {
+  const [row] = makeRecipe({ title: 'Test', ingredients: line }).ingredients
+  expect(scaleLine(leaveOut(row), 2)).toMatchObject({ before: line, flag: notScaled })
+})
+
+test.each([
+  ['1 onion, 2 carrots, 1 celery stalk', '“2 carrots” and “1 celery stalk” are as first written.'],
+  ['1 cup butter (2 sticks)', '“2 sticks” is as first written.'],
+  ['2 lbs potatoes, about 4', '“4” is as first written.'],
+  ['1/2 cup egg whites (4)', '“4” is as first written.'],
+  ['1 pork shoulder, 4 to 5 lbs', '“4 to 5 lbs” is as first written.'],
+  ['1 cup sugar, 1/2 for dough', '“1/2 for dough” is as first written.'],
+])('another number on the line is named: %s', (line, flag) => expect(scaled(line, 2)[1]).toBe(flag))
+
+test.each(['2 cups 2% milk', '1 onion, cut into 8 wedges', '1 lb beef, cut into 1 x 2 inch pieces', '1 can (14 oz) tomatoes', '2 chicken breasts (6 oz each)', '1 cup half and half'])(
+  'numbers that stay true are not flagged: %s',
+  (line) => expect(scaled(line, 2)[1]).toBe(''),
+)
+
+test.each([
+  ['half an onion', 2, '1 onion'],
+  ['1 L water', 3, '3 L [3005 g] water'],
+  ['2 racks baby back ribs', 0.5, '1 rack baby back ribs'],
+  ['1 cube bouillon', 2, '2 cubes bouillon'],
+  ['1 tub whipped topping', 2, '2 tubs whipped topping'],
+  ['12 oz pkg chocolate chips', 2, '2 × 12 oz pkg [680 g] chocolate chips'],
+  ['10 mg vitamin c', 2, '20 mg vitamin c'],
+  ['2 1/4 tsp zest', 0.5, '1 tsp + ⅛ tsp zest'],
+])('wording: %s, times %f', (line, by, text) => expect(scaled(line, by)).toEqual([text, '']))
+
 test('other countries’ cups and spoons', () => {
   expect(measure(1, 'tablespoon', 'australian').text).toBe('1 tbsp')
   expect(measure(0.5, 'tablespoon', 'australian').text).toBe('2 tsp')
   expect(measure(0.5, 'tablespoon').text).toBe('1½ tsp')
+  expect(measure(3, 'teaspoon', 'australian')).toEqual({ text: '3 tsp', rough: false })
 })
 
 test('whatever the size of the batch, spoons are within 5% or say that they are not', () => {

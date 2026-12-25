@@ -5,6 +5,7 @@
 // - The batch size is never saved: the recipe opens as written.
 import { useState } from 'preact/hooks'
 import { batchLine, batchName, batchNote, batchYield, withFractions } from '../book/pages.js'
+import { parseLine } from '../engine/parse-line.js'
 import { newId, settleNotes } from '../engine/recipe.js'
 import { linkTo } from './app.jsx'
 import { remembered } from './book.jsx'
@@ -14,7 +15,8 @@ import { PdfButton } from './pdf-button.jsx'
 // The x keeps them in this order: an object puts plain numbers first.
 const sizes = { 'x0.5': '½×', x1: 'As written', 'x1.5': '1½×', x2: '2×', x3: '3×', other: 'Other' }
 function readSize(text) {
-  const n = Number(text.trim().replace(',', '.'))
+  if (!/^[\d\s.,/½⅓⅔¼¾]+$/.test(text)) return null
+  const n = parseLine(`${text.trim().replace(',', '.')} x`).quantity
   return n >= 0.1 && n <= 20 ? n : null
 }
 const kinds = { story: 'Story', tip: 'Tip', warning: 'Warning' }
@@ -98,7 +100,7 @@ export function Recipe({ book, start, onType, onNotes }) {
             {size === 'other' && <input type="text" class="times" inputMode="decimal" aria-label="How many times the recipe" placeholder="1.25" value={typedSize} onInput={(e) => setTypedSize(e.target.value)} />}
           </div>
         </div>
-        {size === 'other' && own === null && <p class={typedSize.trim() ? 'wrong' : 'soft'}>Type a number from 0.1 to 20, such as 1.25.</p>}
+        {size === 'other' && own === null && <p class={typedSize.trim() ? 'wrong' : 'soft'}>Type a number from 0.1 to 20, such as 1.25 or 1 1/4.</p>}
         {batch !== 1 && <p class="soft">{batchNote} Your saved recipe stays the same.</p>}
         <PdfButton
           key={JSON.stringify([batch, book])}
