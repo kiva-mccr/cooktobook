@@ -15,6 +15,7 @@ test.each([
   ['2-3 tbsp olive oil', '2-3 tbsp', '27–41 g', ' olive oil'],
   ['1 tsp. vanilla extract', '1 tsp.', '4.2 g', ' vanilla extract'],
   ['1 cup (8 oz) cream cheese', '1 cup (8 oz)', '227 g', ' cream cheese'],
+  ['honey (1/2 c)', 'honey (½ c)', '170 g', ''],
   ['1 cup (120 g) flour', '1 cup (120 g) flour', null, ''],
   ['2 cups flour, sifted (250 g)', '2 cups flour, sifted (250 g)', null, ''],
   ['8 oz cream cheese (225 g)', '8 oz cream cheese (225 g)', null, ''],

@@ -10,6 +10,9 @@
 //   doubt must not get a weight.
 // - `marks` point into the original line, never into the tidied copy. Always
 //   go through `span()` to translate.
+// - An amount at the end, "tahini (1 c)", is read by moving it to the front, so
+//   that every rule and doubt applies to it as well. Then the quantity and unit
+//   marks come after the ingredient: do not assume the amount comes first.
 // - Order matters in the word lists: longer phrases come before shorter ones.
 import { convertUnit, extractMeasurements, parseIngredient, unitsOfMeasure } from 'parse-ingredient'
 
@@ -48,12 +51,17 @@ const unitNames = Object.entries(allUnits)
   .filter(([id]) => !['large', 'medium', 'small'].includes(id))
   .flatMap(([id, unit]) => [id, unit.short, unit.plural, ...unit.alternates].map((name) => [name, id]))
   .sort((a, b) => b[0].length - a[0].length)
+const measuredWord = `(?:${unitNames.filter(([, id]) => ['volume', 'mass'].includes(allUnits[id].type)).map(([name]) => escape(name)).join('|')})(?![\\p{L}-])`
+const oneUnit = '(?:cup|tablespoon|teaspoon|pint|quart|gallon|lit(?:er|re)|gram|ounce|pound)\\b'
 const unitWord = `(?:${unitNames.map(([name]) => escape(name)).join('|')})(?![\\p{L}])`
 
 const number = String.raw`(?:\d+\s+\d+\s*[/⁄]\s*\d+|\d+\s*[/⁄]\s*\d+|\d*\s?[¼-¾⅐-⅞]|\d+(?:\.\d+)?|\.\d+)`
 const range = `${number}(?:\\s*(?:-|–|—|to|or)\\s*${number})?`
 
 const words = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 }
+const measured = new RegExp(`(?<!\\p{L})(?:${measuredWord}|sticks?(?!\\p{L}))`, 'iu')
+// An amount somewhere in the line: "2 cups", "one and a half cups", "2 sifted cups".
+const unplaced = new RegExp(`(?:[\\d¼-¾⅐-⅞]|(?<!\\p{L})(?:half|${Object.keys(words).join('|')}))\\s*(?:(?<=\\s)[\\p{L}.]+\\s+)?(?<!\\p{L})${measuredWord}`, 'iu')
 const start = String.raw`(?<=^[\s•*·▢☐-]*(?:(?:about|approximately|around)\s+)?)`
 const loose = /heaping|heaped|scant|generous|rounded|overflowing|good(?!-)/i
 const between = 'heaping|heaped|scant|generous|rounded|overflowing|good|level|full|firmly packed|lightly packed|loosely packed|tightly packed|well-packed|packed|extra-large|large|medium-size|good-size|medium|small|lg\\.?|med\\.?|sm\\.?|thick|thin|big|fat'
@@ -77,6 +85,8 @@ function tidy(line) {
   replace(/[\u00a0\u2009\u202f\t]/g, () => ' ')
   // The library misses units typed without a space, such as "180g".
   replace(new RegExp(`[\\d¼-¾⅐-⅞](?=${unitWord})`, 'giu'), (digit) => `${digit} `)
+  // "2. c. flour": a stray dot. "3. cup sugar" is more likely line 3 of a list.
+  replace(new RegExp(`(?<=^[\\s•*·▢☐-]*${range})\\.\\s*(?!${oneUnit})(?=${measuredWord}(?! of ))`, 'giu'), () => ' ')
   replace(new RegExp(`${start}one[ -]half(?=\\s)`, 'giu'), () => '1/2')
   replace(/(?<=^\s*\d+)\s?[x×]\s?(?=\d)/giu, () => ' ')
   replace(new RegExp(`${start}half (?:an? )?(?=\\p{L})`, 'giu'), () => '1/2 ')
@@ -114,7 +124,42 @@ const otherChoice = new RegExp(
 
 const convertible = (a, b) => allUnits[a]?.conversionFactor && allUnits[b]?.conversionFactor && allUnits[a].type === allUnits[b].type
 
-export function parseLine(original) {
+// What may stand between an ingredient and an amount at the end. Anything else
+// can be another kind or a second food: "sugar - brown, 1 cup".
+const settled = new RegExp(`^(?:[\\s,()]*(?:${adverbs}|and|${done}|divided|optional|(?:or )?to taste|at room temperature|room temperature)(?!\\p{L}))*(?: for [^,;(]+)?[\\s,()]*$`, 'iu')
+const startsAmount = new RegExp(`^(?:(?:about|approximately|around) )?(?:[\\d.¼-¾⅐-⅞]|(?:an?|half|${Object.keys(words).join('|')}) )`, 'i')
+
+// "tahini (1 c)" or "flour, 2 cups", read as "1 c tahini" and "2 cups flour".
+// Null when the end of the line is not an amount and nothing else.
+function amountLast(original) {
+  const from = original.match(/^[\s•*·▢☐-]*/)[0].length
+  for (const cut of original.matchAll(/\s*(?:(\()|(?<!\d),|,(?=\s)|\s[–—-](?=\s))\s*/g)) {
+    const at = cut.index + cut[0].length
+    const front = original.slice(from, cut.index)
+    if (/[\d¼-¾⅐-⅞]/.test(front)) return null
+    if (!front || original.length - at > 40 || !startsAmount.test(original.slice(at))) continue
+    const [, amount, unsure] = original.slice(at).match(cut[1] ? /^(.*?)\s*(\?)?\s*\)[\s.]*$/ : /^(.*?)\s*(\?)?\s*$/) ?? []
+    if (!amount) continue
+    const read = parseLine(`${amount} ${front}`, { moved: true })
+    const isAmount = (m) => m.start < amount.length
+    // The amount holds nothing but numbers and units, and maybe the writer's own
+    // second measure: "2 cups (240 g)", not "1 cup (brown)".
+    const whole = read.marks.every((m) => ['quantity', 'unit'].includes(m.part) === isAmount(m) && (!isAmount(m) || m.end <= amount.length))
+    const extra = amount.slice(read.marks.findLast(isAmount)?.end)
+    if (read.quantity === null || !read.unit || !read.ingredient || !whole || !(read.also || read.size ? /^\.?(?:\s*\([^)]*\))?$/ : /^\.?$/).test(extra)) continue
+    if (unsure && !read.doubts.includes('inexact measure')) read.doubts.push('inexact measure')
+    const named = read.marks.find((m) => m.part === 'ingredient')
+    if (!read.doubts.length && !settled.test(`${amount} ${front}`.slice(named.end))) read.doubts.push('more than one ingredient')
+    const move = (m) => {
+      const by = isAmount(m) ? at : from - amount.length - 1
+      return { ...m, start: m.start + by, end: m.end + by }
+    }
+    return { ...read, original, marks: read.marks.map(move).sort((a, b) => a.start - b.start) }
+  }
+  return null
+}
+
+export function parseLine(original, { moved = false } = {}) {
   const { text, chars, between: loosened } = tidy(original)
   const result = {
     original,
@@ -186,6 +231,9 @@ export function parseLine(original) {
     result.quantityMax = parsed.quantity2
     mark('quantity', at, at + bare[0].length)
     at += bare[0].length
+    // Line 3 of a list, or three cups: "3. cup of sugar", "1. flour, 2 cups". Or
+    // "2% milk, 1 cup".
+    if (/^\s*[.)%]/.test(text.slice(at)) && measured.test(text.slice(at))) doubt('two readings of the number')
   } else if (lonely) {
     result.unit = unitNames.find(([name]) => name === lonely[1])?.[1] ?? unitNames.find(([name]) => name.toLowerCase() === lonely[1].toLowerCase())[1]
     mark('unit', at + lonely[0].length - lonely[1].length, at + lonely[0].length)
@@ -199,6 +247,11 @@ export function parseLine(original) {
     result.preparation = mark('preparation', at, numberAt)
     mark('quantity', numberAt, at + fromSome[0].length)
     at += fromSome[0].length
+  }
+  if (result.quantity === null && !result.unit) {
+    const last = !moved && amountLast(original)
+    if (last) return last
+    if (unplaced.test(text)) doubt('number left over')
   }
   at = skip(at, /^\s+or (?:more|less|so)\b/i)
   if (loose.test(loosened)) doubt('inexact measure')

@@ -93,6 +93,8 @@ test('suggestions put the likeliest first', () => {
 
 test('picks are kept under the words before the ingredient too', () => {
   expect(pickKey(read('1 cup chopped pecans, divided'))).toBe('chopped pecans')
+  expect(pickKey(read('chopped pecans, divided (about 1 cup)'))).toBe('chopped pecans')
+  expect(pickKey(read('pecans, 1 cup'))).toBe('pecans')
 })
 
 test.each([
