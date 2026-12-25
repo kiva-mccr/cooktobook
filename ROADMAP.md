@@ -33,4 +33,5 @@ Later, maybe: nutrition, baker's percentages.
 
 ## Known problems
 
-None yet.
+- The book prints emoji, and Chinese, Japanese, Hebrew and Arabic letters, as empty boxes.
+- Ingredient lines read wrongly: "1 000 g flour" (space inside the number), "0 cups flour" (prints 0.1 g), "8 fl. oz. milk" and "1 cup (warm) water" (no weight).

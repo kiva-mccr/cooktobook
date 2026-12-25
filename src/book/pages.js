@@ -4,7 +4,8 @@
 // Rules and pitfalls:
 // - The original line is printed as typed, with the weight added after the
 //   amount. The only change is that "1/2" becomes "½".
-// - Grams typed by the cook are already in the line, so nothing is added there.
+// - Grams typed by the cook are already in the line, so nothing is added there,
+//   unless they are for one of several: "2 (400 g) cans" gets 800 g.
 //   Ounces do get grams: "1 cup (8 oz) cream cheese".
 // - The index uses the cook's own words, because one table entry covers several
 //   foods: "active dry yeast" is weighed as "instant yeast".
@@ -24,18 +25,29 @@ const Options = v.strictObject({
 })
 
 const signs = { '1/2': '½', '1/3': '⅓', '2/3': '⅔', '1/4': '¼', '3/4': '¾', '1/5': '⅕', '2/5': '⅖', '3/5': '⅗', '4/5': '⅘', '1/6': '⅙', '5/6': '⅚', '1/8': '⅛', '3/8': '⅜', '5/8': '⅝', '7/8': '⅞' }
-/** "1 1/2 cups" becomes "1½ cups". Dates and other fractions stay as typed. */
+const signed = (typed, a, b) => signs[`${a}/${b}`] ?? typed
+/**
+ * "1 1/2 cups" becomes "1½ cups". Dates and other fractions stay as typed. The
+ * space stays in "2 1/2-inch pieces", which can mean two pieces of half an inch.
+ */
 export const withFractions = (line) =>
-  line.replace(/(?<![\d/⁄.,])(?:(\d+)(?:\s+|-))?(\d)[/⁄](\d)(?![\d/⁄]|[.,]\d)/g, (typed, whole = '', a, b) => (signs[`${a}/${b}`] ? whole + signs[`${a}/${b}`] : typed))
+  line
+    .replace(/(?<![\d/⁄.,])(\d)[/⁄](\d)(?![\d/⁄]|[.,]\d)/g, signed)
+    .replace(/(?<![\d/⁄.,-])(\d\d?)-(?=[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞])/g, '$1')
+    .replace(/(?<![\d/⁄.,-])(\d\d?)[ \t]+(?=[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞](?!\s*-|\s*(?:oz|ounces?|lbs?|pounds?|inch|inches|in|cm|["”″])(?![a-z])))/gi, '$1')
 
 const byName = (a, b) => a.localeCompare(b, 'en', { sensitivity: 'base', numeric: true })
 
-function printedLine({ id, section, original, marks, status, grams, gramsMax, also }) {
+const typedGrams = /\d\s*(?:g|gr|gm|gms|grams?|kg|kilos?|kilograms?)(?![\p{L}\d])/iu
+// What belongs to the amount after its unit: "tsp.", "/240 ml", "(8 oz)".
+const rest = /^\.?(?:\s*\/\s*[\d.,/⁄\s½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞]+[a-z]+\.?)?(\s*\([^)]*\))?/i
+
+function printedLine({ id, section, original, marks, status, quantity, grams, gramsMax, size, also }) {
   const line = { id, section, before: withFractions(original), grams: null, after: '' }
   const amount = marks.filter((m) => m.part === 'unit').at(-1) ?? marks.filter((m) => m.part === 'quantity').at(-1)
-  if (!amount) return line
+  if (!amount || grams === null || (typedGrams.test(original) && !(size && quantity > 1))) return line
   // Keep "tsp." and "1 cup (8 oz)" in one piece.
-  const aside = original.slice(amount.end).match(/^\.?(\s*\([^)]*\))?/)
+  const aside = original.slice(amount.end).match(rest)
   const end = amount.end + aside[0].length
   const givenInOunces = status === 'given' && aside[1] && ['ounce', 'pound'].includes(also?.unit)
   if (status !== 'weighed' && !givenInOunces) return line
@@ -86,12 +98,14 @@ export function bookPages(book, options = {}) {
   if (!book.recipes.length) throw new Error('There are no recipes to print.')
   const { notes: kinds, ...settings } = parsed.output
 
-  const names = [...new Set(book.recipes.map((r) => r.category.trim()))]
+  const others = book.recipes.some((r) => r.category.trim()) ? 'Other recipes' : ''
+  const chapterOf = (r) => r.category.trim() || others
+  const names = [...new Set(book.recipes.map(chapterOf))]
   const rows = (list, id) => list.filter((row) => row.recipeId === id).sort((a, b) => a.order - b.order)
-  const chapters = [...names.filter(Boolean), ...names.filter((name) => !name)].map((name) => ({
-    name: name || (names.length > 1 ? 'Other recipes' : ''),
+  const chapters = [...names.filter((name) => name !== others), ...names.filter((name) => name === others)].map((name) => ({
+    name,
     recipes: book.recipes
-      .filter((r) => r.category.trim() === name)
+      .filter((r) => chapterOf(r) === name)
       .sort((a, b) => byName(a.title, b.title))
       .map((r) => ({
         id: r.id,

@@ -73,3 +73,17 @@ test('awkward recipes print whole', async () => {
   expect(all).toContain('9″ pan')
   expect(all).toContain('1⁄2 cup at a time')
 })
+
+test('long notes on ingredients, and notes of many short lines, print whole', async () => {
+  const list = (name, n, join) => Array.from({ length: n }, (_, i) => `${name}${i}x`).join(join)
+  const book = sampleBook([
+    { title: 'A title so long that it needs two lines at the top of the next page, because the cook wrote down everything there was to say about it', ingredients: `1 cup milk\n${list('salt', 700, ' ')}`, steps: 'Stir.', notes: [['ingredient', 0, 'warning', list('care', 800, ' ')], ['step', 0, 'warning', list('step', 90, '\n')], ['recipe', 0, 'warning', list('note', 90, '\n')]] },
+  ])
+  const all = (await print({}, book)).map((p) => p.text).join(' ')
+  for (const [name, n] of [['salt', 700], ['care', 800], ['step', 90], ['note', 90]]) for (let i = 0; i < n; i++) expect(all.includes(`${name}${i}x`), `${name} ${i}`).toBe(true)
+})
+
+test('a section name used twice keeps its place', async () => {
+  const pages = await print({}, sampleBook([{ title: 'Pie', ingredients: 'Crust:\n1 cup flour\nFilling:\n3 apples\nCrust:\n1 egg white' }]))
+  expect(pages[3].text).toMatch(/Crust.*flour.*Filling.*apples.*Crust.*egg white/)
+})

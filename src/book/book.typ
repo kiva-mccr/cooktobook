@@ -9,7 +9,7 @@
 //   Never pass it to eval().
 // - The book fonts have no thirds or eighths, so all fractions are built here.
 // - A block with `breakable: false` that is taller than a page loses its end.
-//   Use `whole-if-short` for anything a cook can type at length.
+//   Use `keep-together` for anything a cook can type at length.
 
 #let data = json("/book.json")
 #let opt = data.settings
@@ -47,7 +47,10 @@
 }
 
 #let label(body, fill: ink, size: s.labelSize * 1pt) = text(font: label-font, size: size, weight: s.bold, tracking: s.labelSpacing * 1em, fill: fill, upper(body))
-#let whole-if-short(length, ..args) = block(breakable: length > 1200, ..args)
+#let keep-together(width: 100%, below: auto, body, ..box) = block(width: width, below: below, layout(area => {
+  let long = measure(block(width: area.width, body)).height > 350pt
+  block(width: 100%, breakable: long, body, ..box)
+}))
 
 // Notes
 
@@ -62,12 +65,11 @@
   if n.kind == "story" { text(style: "italic", fill: luma(20%), n.text) }
   if n.kind == "tip" { named("Tip") }
   if n.kind == "warning" {
-    whole-if-short(n.text.len(), width: 100%, stroke: rule, inset: (x: 7.5pt, y: 6pt),
+    keep-together(stroke: rule, inset: (x: 7.5pt, y: 6pt),
       grid(columns: (auto, 1fr), gutter: 7pt, warning-sign, named("Warning")))
   }
 }
 #let notes-on(r, id) = r.notes.filter(n => n.on == id)
-#let length-of(notes) = notes.map(n => n.text.len()).sum(default: 0)
 
 // Page numbers, footer, and the name on a continued page
 
@@ -83,7 +85,7 @@
   header: context {
     let start = current(here().page())
     if start == none or start.value == none or start.location().page() == here().page() { return }
-    place(top + left, dy: 0.42in, text(font: label-font, size: 10pt)[#strong(recipes.at(start.value).title), continued])
+    place(bottom + left, dy: 2pt, text(font: label-font, size: 10pt)[#strong(recipes.at(start.value).title), continued])
   },
   footer-descent: 0.28in,
   footer: context {
@@ -115,7 +117,7 @@
     let weight = i.grams.replace(" ", "\u{a0}")
     if s.grams == "bold" [ #strong(weight)] else [ (#weight)]
   }
-  block(breakable: false, below: 0.68em, {
+  keep-together(below: 0.68em, {
     par(hanging-indent: 0.9em, i.before + grams + i.after)
     for n in notes-on(r, i.id) { block(above: 0.5em, inset: (left: 0.9em), note(n)) }
   })
@@ -150,9 +152,14 @@
     text(font: label-font, size: s.stripSize * 1pt, r.facts.map(((name, value)) => box[#strong(name) #value]).join([ #h(14pt) ])))
 
   if r.ingredients.len() > 0 { heading-line("Ingredients") }
-  for section in r.ingredients.map(i => i.section).dedup() {
-    section-line(section)
-    two-columns(r.ingredients.filter(i => i.section == section).map(i => ingredient(r, i)))
+  // A section name used twice stays in both places.
+  let groups = ()
+  for i in r.ingredients {
+    if groups.len() > 0 and groups.last().first().section == i.section { groups.last().push(i) } else { groups.push((i,)) }
+  }
+  for lines in groups {
+    section-line(lines.first().section)
+    two-columns(lines.map(i => ingredient(r, i)))
   }
 
   if r.steps.len() > 0 { heading-line("Method") }
@@ -161,7 +168,7 @@
     if step.section != section { section-line(step.section) }
     section = step.section
     let notes = notes-on(r, step.id)
-    whole-if-short(step.text.len() + length-of(notes), width: reading-width, below: 1.02em,
+    keep-together(width: reading-width, below: 1.02em,
       grid(columns: (if s.steps == "circles" { 24pt } else { 20pt }, 1fr), step-number(n), {
         step.text
         for n in notes { block(above: 0.68em, note(n)) }
@@ -172,7 +179,7 @@
   if notes.len() > 0 { heading-line("Notes") }
   for n in notes {
     // The heading already says what a tip about the whole recipe is.
-    whole-if-short(n.text.len(), width: reading-width, below: 0.8em, if n.kind == "tip" { n.text } else { note(n) })
+    keep-together(width: reading-width, below: 0.8em, if n.kind == "tip" { n.text } else { note(n) })
   }
   if r.source != "" { block(above: 1.3em, text(font: label-font, size: 9.5pt, fill: soft)[From #r.source]) }
 }
