@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Purpose: checks the "Make a book" screen, with a stand-in for the typesetter.
+// Purpose: checks the "Print this book" screen, with a stand-in for the typesetter.
 // The real PDF is checked in book-pdf.test.js.
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact'
 import userEvent from '@testing-library/user-event'

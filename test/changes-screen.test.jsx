@@ -33,7 +33,7 @@ beforeEach(async () => {
   makePdf.mockReset().mockImplementation(async (book, options) => (bookPages(book, options), new Uint8Array([1])))
   URL.createObjectURL = vi.fn(() => 'blob:book')
   URL.revokeObjectURL = vi.fn()
-  await save({ gone: (await load()).records.map((r) => r.key), records: [make('Buns', 'Breads'), make('Soup', 'Soups')], choices: noChoices, binder: null })
+  await save({ gone: (await load()).records.map((r) => r.key), records: [make('Buns', 'Breads'), make('Soup', 'Soups')], choices: noChoices, binders: { first: null } })
 })
 afterEach(() => act(cleanup))
 
@@ -70,11 +70,11 @@ test('the question about the last PDF outlives a reload, and can be dismissed', 
   open('#book')
   await press('Make the PDF')
   await screen.findByRole('button', { name: 'They’re in my binder' })
-  await waitFor(async () => expect((await load()).binder?.made).toBeTruthy())
+  await waitFor(async () => expect((await load()).binders.first?.made).toBeTruthy())
   open()
   await press('No, forget that PDF')
   await waitFor(() => expect(screen.queryByText(/binder/)).toBe(null))
-  expect((await load()).binder.now).toBe(null)
+  expect((await load()).binders.first.now).toBe(null)
 })
 
 test('an unticked recipe is left for later', async () => {
@@ -93,7 +93,7 @@ test('only something to take out needs no PDF', async () => {
   const soup = (await load()).records.find((r) => r.book.recipes[0].id === 'soup')
   await save({ gone: [soup.key] })
   open('#changes')
-  await screen.findByText('Deleted. Take its sheet out of Soups.')
+  await screen.findByText('No longer in this book. Take its sheet out of Soups.')
   await screen.findByText('Contents: Soups')
   await press('I’ve taken it out')
   await screen.findByText('Your binder is up to date, except its indexes.')
@@ -116,7 +116,7 @@ test('a booklet of a few recipes leaves the binder alone', async () => {
   await press('Make the PDF')
   await screen.findByRole('link', { name: 'Download PDF' })
   expect(screen.queryByRole('button', { name: 'They’re in my binder' })).toBe(null)
-  expect((await load()).binder.made).toBe(null)
+  expect((await load()).binders.first.made).toBe(null)
 })
 
 test('a change made elsewhere takes the finished PDF away', async () => {
@@ -139,12 +139,12 @@ test('what another tab did with its PDF does not lose the binder', async () => {
   open('#changes')
   await press('Make the PDF')
   await screen.findByRole('link', { name: 'Download PDF' })
-  await waitFor(async () => expect((await load()).binder.made).toBeTruthy())
-  const { binder } = await load()
-  await save({ binder: { ...binder, made: null } })
+  await waitFor(async () => expect((await load()).binders.first.made).toBeTruthy())
+  const { first: binder } = (await load()).binders
+  await save({ binders: { first: { ...binder, made: null } } })
   await press('They’re in my binder')
   await screen.findByText('Your binder is up to date, except its indexes.')
-  expect(Object.keys((await load()).binder.now.sheets)).toHaveLength(3)
+  expect(Object.keys((await load()).binders.first.now.sheets)).toHaveLength(3)
 })
 
 test('a binder that leaves out a recipe can be printed again', async () => {
@@ -160,7 +160,7 @@ test('a binder that leaves out a recipe can be printed again', async () => {
   await tick('Editorial')
   await press('Make the PDF')
   await press('They’re in my binder')
-  await waitFor(async () => expect((await load()).binder.now.look.style).toBe('editorial'))
+  await waitFor(async () => expect((await load()).binders.first.now.look.style).toBe('editorial'))
 })
 
 test('a copy also brings the matches to lines waiting here, so the binder stays right', async () => {

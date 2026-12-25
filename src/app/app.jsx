@@ -4,6 +4,8 @@
 // - The address after # is the screen: "#recipe/banana-bread".
 // - Change the screen only after a save has worked. When it fails, whatever the
 //   user typed must still be there.
+// - Which book is open is not in the address. `mine` are its recipes, `records`
+//   all of them: ids and names must be unique in all books.
 // - Two tabs may be open. A draft is saved onto the latest records, keeping the
 //   notes and picks made in the other tab.
 // - What is being typed is kept in localStorage until it is saved, because
@@ -13,12 +15,13 @@ import { addPicks, noChoices, pickFor, reweigh } from '../engine/check.js'
 import { freeId, makeRecipe, reviseRecipe, settleNotes, typedText } from '../engine/recipe.js'
 import { makeCopy, mergeCopy, readCopy, rename } from './backup.js'
 import { wholeBinder } from './binder.js'
+import { all, isIn, shelfOf, withBook } from './books.js'
 import { Book } from './book.jsx'
 import { Changes } from './changes.jsx'
 import { Checker } from './checker.jsx'
 import { Form } from './form.jsx'
 import { Recipe } from './recipe.jsx'
-import { Recipes } from './recipes.jsx'
+import { ChooseRecipes, NewBook, Recipes } from './recipes.jsx'
 import { changedRecord, load, newRecord, onOtherTab, save, wholeBook } from './store.js'
 
 // One slot for each recipe being typed, so they never replace each other. This
@@ -89,10 +92,19 @@ export function App() {
   const [trouble, setTrouble] = useState('')
   const [typing] = useState(typingStore)
   const main = useRef()
-  const { records = [], choices = noChoices, binder } = data ?? {}
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem('open book')
+    } catch {}
+  })
+  const { records = [], choices = noChoices, books = [], binders = {} } = data ?? {}
+  const shelf = shelfOf(books, records)
+  const here = shelf.find((b) => b.id === open) ?? shelf[0]
+  const mine = records.filter((r) => isIn(r, here.id))
+  const binder = binders[here.id]
   // A recipe deleted in another tab can still be saved from the form open here.
   const editing = at.screen === 'edit' && typing.read(typing.read('last'))
-  const record = records.find((r) => idOf(r) === at.id) ?? (editing?.start && idOf({ book: editing.start }) === at.id ? { key: typing.read('last'), book: editing.start } : undefined)
+  const record = records.find((r) => idOf(r) === at.id) ?? (editing?.start && idOf({ book: editing.start }) === at.id ? { key: typing.read('last'), books: editing.books, book: editing.start } : undefined)
 
   const refresh = () =>
     load().then(
@@ -144,7 +156,7 @@ export function App() {
   }
 
   // `from` is what the draft started as, to see later what was changed in it.
-  const draftOf = (r) => ({ key: r.key, book: r.book, choices, from: { book: r.book, choices } })
+  const draftOf = (r) => ({ key: r.key, books: r.books, book: r.book, choices, from: { book: r.book, choices } })
 
   // The text in the form belongs to the recipe as it was when typing began. That
   // only matters if its text has changed since.
@@ -153,29 +165,34 @@ export function App() {
     return text(start) !== text(r.book) ? { ...draftOf(r), book: start, from: { book: start, choices } } : draftOf(r)
   }
 
+  // The books the recipe belongs to when it is saved: for a new one, the book
+  // that was open when typing began.
+  const placeOf = (slot) => typing.read(slot)?.books ?? (at.screen === 'edit' ? record.books : here.id === all.id ? [] : [here.id])
+
   function next(typed, start) {
     const key = at.screen === 'edit' ? record.key : null
     // Back from the checker: what was corrected there still counts.
     const base = draft && draft.key === key ? draft : key ? editOf(record, start) : { key, choices, from: { choices } }
     const book = base.book ? reviseRecipe(base.book, typed, base) : makeRecipe(typed, { taken: records.map(idOf), choices })
-    setDraft({ ...base, book, typed: true })
+    setDraft({ ...base, books: placeOf(slotOf(key)), book, typed: true })
     go('check')
   }
-  async function saveChecked({ key, book, choices: picked, from, typed }) {
+  async function saveChecked({ key, books: into, book, choices: picked, from, typed }) {
     const old = records.find((r) => r.key === key)
     // Notes are never changed in a draft, so the saved ones count.
     const notes = settleNotes(old ? old.book.notes : book.notes, book)
-    let saved = old ? changedRecord(old, { ...book, notes }) : { ...newRecord({ ...book, notes }), ...(key && { key }) }
+    let saved = old ? changedRecord(old, { ...book, notes }) : { ...newRecord({ ...book, notes }, into), ...(key && { key }) }
     // Another tab may have taken the name meanwhile.
     const others = records.filter((r) => r.key !== key)
     saved = rename(saved, freeId(idOf(saved), others.map(idOf)))
-    const all = addPicks(choices, from.choices, picked)
-    const { changed, lines } = picked === from.choices ? { changed: [], lines: 0 } : fillIn(others, all)
+    const picks = addPicks(choices, from.choices, picked)
+    const { changed, lines } = picked === from.choices ? { changed: [], lines: 0 } : fillIn(others, picks)
     const moved = old ? notes.filter((n, i) => n.on !== old.book.notes[i].on).length : 0
     const text = ({ notes: _, ...rest }) => JSON.stringify(rest)
     const replaced = old && text(old.book) !== text(from.book)
-    const said = ['Saved on this device.', replaced && 'This replaced a change made in the meantime.', lines > 0 && `${plural(lines, 'line', 'lines')} in other recipes got a weight too.`, moved > 0 && `${plural(moved, 'note', 'notes')} moved to the end, because the line is gone.`]
-    if (!(await keep({ records: [saved, ...changed], choices: all }, said.filter(Boolean).join(' '), replaced ? () => keep({ records: [old] }, 'The other change is back.') : undefined))) return
+    const place = shelf.find((b) => isIn(saved, b.id))
+    const said = ['Saved on this device.', !old && !isIn(saved, here.id) && `It is in “${place.name}”.`, replaced && 'This replaced a change made in the meantime.', lines > 0 && `${plural(lines, 'line', 'lines')} in other recipes got a weight too.`, moved > 0 && `${plural(moved, 'note', 'notes')} moved to the end, because the line is gone.`]
+    if (!(await keep({ records: [saved, ...changed], choices: picks }, said.filter(Boolean).join(' '), replaced ? () => keep({ records: [old] }, 'The other change is back.') : undefined))) return
     if (typed) typing.write(slotOf(key), null)
     setDraft(null)
     go('recipe', idOf(saved))
@@ -187,37 +204,80 @@ export function App() {
     setDraft(null)
     go('recipes')
   }
+  function openBook(id) {
+    setOpen(id)
+    try {
+      localStorage.setItem('open book', id)
+    } catch {}
+  }
+  // Changes to books are made one after the other, and to what is saved by then:
+  // another tab, or a quick second tap, may have changed it.
+  const line = useRef(Promise.resolve())
+  const inTurn = (work) => (line.current = line.current.then(work))
+  const keepBooks = (change, said, { binders, undo } = {}) =>
+    inTurn(async () => {
+      const latest = await load().catch(() => ({ books }))
+      return keep({ books: change(latest.books), binders }, said, undo)
+    })
+  /** Puts recipes in a book or takes them out. `moves` are pairs of a key and whether it is in. */
+  const sortRecipes = (moves, id, said) =>
+    inTurn(async () => {
+      const latest = await load().catch(() => ({ records }))
+      const changed = moves.flatMap(([key, on]) => latest.records.filter((r) => r.key === key && isIn(r, id) !== on).map((r) => withBook(r, id, on)))
+      return keep({ records: changed }, said, () => sortRecipes(moves.map(([key, on]) => [key, !on]), id, 'Undone.'))
+    })
+  async function startBook(name) {
+    const book = { id: crypto.randomUUID(), name, changed: new Date().toISOString() }
+    if (!(await keepBooks((list) => [...list, book], `Started “${name}”.`))) return
+    openBook(book.id)
+    go('recipes')
+  }
+  const nameBook = (name) => keepBooks((list) => list.map((b) => (b.id === here.id ? { ...b, name, changed: new Date().toISOString() } : b)))
+  async function deleteBook() {
+    const at = books.findIndex((b) => b.id === here.id)
+    const back = async () => {
+      if (!(await keepBooks((list) => list.toSpliced(at, 0, here), 'Put back.', { binders: { [here.id]: binder } }))) return
+      openBook(here.id)
+      main.current.focus({ preventScroll: true })
+    }
+    if (!(await keepBooks((list) => list.filter((b) => b.id !== here.id), `Deleted the book “${here.name}”, but not its recipes.`, { binders: { [here.id]: null }, undo: back }))) return
+    openBook(all.id)
+    main.current.focus({ preventScroll: true }) // The button is gone.
+  }
+  async function chooseRecipes(moves) {
+    if (!moves.length || (await sortRecipes(moves, here.id, 'Saved on this device.'))) go('recipes')
+  }
   const byId = (ids) => records.filter((r) => ids.includes(idOf(r)))
   // Reads it again first: making a PDF takes a while, and another tab may have
   // changed it meanwhile.
   async function setBinder(parts, said, undo) {
-    const { binder: latest } = await load().catch(() => ({ binder }))
-    return keep({ binder: { now: null, made: null, changed: new Date().toISOString(), ...latest, ...parts } }, said, undo)
+    const { binders: latest } = await load().catch(() => ({ binders }))
+    return keep({ binders: { [here.id]: { now: null, made: null, changed: new Date().toISOString(), ...latest[here.id], ...parts } } }, said, undo)
   }
   const madePdf = (pages) => (setBinder({ made: pages }), pages)
   async function filed(pages) {
     if (!pages) return
-    const back = () => keep({ binder: binder ?? null }, 'Undone.')
+    const back = () => keep({ binders: { [here.id]: binder } }, 'Undone.')
     if (await setBinder({ now: pages, made: null, changed: new Date().toISOString() }, 'Noted: the sheets are in your binder.', back)) go('recipes')
   }
   async function openCopy(file) {
     try {
-      const { count, ...changes } = mergeCopy(readCopy(await file.text()), { records, choices, binder })
+      const { count, ...changes } = mergeCopy(readCopy(await file.text()), { records, choices, books, binders })
       // Lines waiting here may have got their match from the copy.
       const others = records.filter((r) => !changes.records.some((c) => c.key === r.key))
       const { changed, lines } = fillIn(others, changes.choices)
       changes.records.push(...changed)
       const before = records.filter((r) => changes.records.some((c) => c.key === r.key))
       const added = changes.records.filter((c) => !records.some((r) => r.key === c.key)).map((c) => c.key)
-      const said = [count.added && `${count.added} added`, count.updated && `${count.updated} updated`, count.kept && `${count.kept} left alone because yours is newer`, lines > 0 && `${plural(lines, 'more line', 'more lines')} got a weight`, changes.binder && 'what is in your printed binder', count.unread && `${count.unread} could not be read`].filter(Boolean)
-      await keep(changes, said.length ? `Copy opened: ${said.join(', ')}.` : 'Copy opened. You already had everything in it.', said.length ? () => keep({ records: before, gone: added, choices, binder: binder ?? null }, 'Undone.') : undefined)
+      const said = [count.added && `${count.added} added`, count.updated && `${count.updated} updated`, count.kept && `${count.kept} left alone because yours is newer`, lines > 0 && `${plural(lines, 'more line', 'more lines')} got a weight`, changes.books && 'your list of books', changes.binders && 'what is in your printed binders', count.unread && `${count.unread} could not be read`].filter(Boolean)
+      await keep(changes, said.length ? `Copy opened: ${said.join(', ')}.` : 'Copy opened. You already had everything in it.', said.length ? async () => keep({ records: before, gone: added, choices, ...(changes.books && { books: [...books, ...(await load()).books.filter((b) => ![...books, ...changes.books].some((known) => known.id === b.id))] }), binders: Object.fromEntries(Object.keys(changes.binders ?? {}).map((id) => [id, binders[id]])) }, 'Undone.') : undefined)
     } catch (error) {
       setTrouble(error.message)
     }
   }
   function saveCopy() {
     const link = document.createElement('a')
-    link.href = URL.createObjectURL(new Blob([makeCopy({ records, choices, binder })], { type: 'application/json' }))
+    link.href = URL.createObjectURL(new Blob([makeCopy({ records, choices, books, binders })], { type: 'application/json' }))
     const now = new Date()
     link.download = `cooktobook-${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}.json`
     link.click()
@@ -233,8 +293,8 @@ export function App() {
           key={key ?? 'new'}
           book={typing.read(slotOf(key))?.start ?? (key ? record.book : undefined)}
           start={typing.read(slotOf(key))?.text ?? (draft?.key === key ? typedText(draft.book) : key ? typedText(record.book) : undefined)}
-          categories={[...new Set(records.map((r) => r.book.recipes[0].category).filter(Boolean))]}
-          onType={(text, start) => (typing.write(slotOf(key), { text, start }), typing.write('last', slotOf(key)))}
+          categories={[...new Set(mine.map((r) => r.book.recipes[0].category).filter(Boolean))]}
+          onType={(text, start) => (typing.write(slotOf(key), { text, start, books: placeOf(slotOf(key)) }), typing.write('last', slotOf(key)))}
           onNext={next}
           onCancel={() => (typing.write(slotOf(key), null), setDraft(null), go(key ? 'recipe' : 'recipes', at.id))}
           onDelete={key ? () => remove(record) : undefined}
@@ -248,18 +308,24 @@ export function App() {
     }
     if (at.screen === 'recipe' && record) {
       const slot = `note ${record.key}`
-      return <Recipe key={record.key} book={record.book} start={typing.read(slot)} onType={(note) => typing.write(slot, note)} onNotes={(notes, said) => keep({ records: [changedRecord(record, { ...record.book, notes })] }, said, said && (() => keep({ records: [record] })))} />
+      const setBooks = (ids) => {
+        const flip = books.find((b) => isIn(record, b.id) !== ids.includes(b.id))
+        return sortRecipes([[record.key, ids.includes(flip.id)]], flip.id)
+      }
+      return <Recipe key={record.key} book={record.book} look={here.id} books={shelf.length > 1 && books.length > 0 ? Object.fromEntries(books.map((b) => [b.id, b.name])) : undefined} inBooks={books.filter((b) => isIn(record, b.id)).map((b) => b.id)} onBooks={setBooks} start={typing.read(slot)} onType={(note) => typing.write(slot, note)} onNotes={(notes, said) => keep({ records: [changedRecord(record, { ...record.book, notes })] }, said, said && (() => keep({ records: [record] })))} />
     }
-    if (at.screen === 'book' && records.length) return <Book book={wholeBook(records)} binder={binder} inBinder={records.filter((r) => binder?.now?.sheets[r.key]).map(idOf)} onMade={(ids, look) => madePdf(wholeBinder(byId(ids), look))} onFiled={filed} onHave={(ids, look) => filed({ ...wholeBinder(byId(ids), look), contents: false })} />
-    if (at.screen === 'changes' && binder?.now) return <Changes records={records} binder={binder} onMade={madePdf} onFiled={filed} />
-    return <Recipes book={wholeBook(records)} records={records} binder={binder} onFiled={() => filed(binder.made)} onForget={() => setBinder({ made: null })} onSaveCopy={saveCopy} onOpenCopy={openCopy} />
+    if (at.screen === 'book' && mine.length) return <Book key={here.id} id={here.id} name={here.id === all.id ? undefined : here.name} onName={here.id === all.id ? undefined : nameBook} book={wholeBook(mine)} binder={binder} inBinder={mine.filter((r) => binder?.now?.sheets[r.key]).map(idOf)} onMade={(ids, look) => madePdf(wholeBinder(byId(ids), look))} onFiled={filed} onHave={(ids, look) => filed({ ...wholeBinder(byId(ids), look), contents: false })} />
+    if (at.screen === 'changes' && binder?.now) return <Changes key={here.id} records={mine} binder={binder} onMade={madePdf} onFiled={filed} />
+    if (at.screen === 'new') return <NewBook onStart={startBook} />
+    if (at.screen === 'choose' && here.id !== all.id && records.length) return <ChooseRecipes key={here.id} here={here} everything={records} onSave={chooseRecipes} />
+    return <Recipes shelf={shelf} here={here} everything={records} onOpen={openBook} onDeleteBook={deleteBook} records={mine} binder={binder} onFiled={() => filed(binder.made)} onForget={() => setBinder({ made: null })} onSaveCopy={saveCopy} onOpenCopy={openCopy} />
   }
 
   return (
     <>
       <header>
         <a class="brand" href="#recipes">CookToBook</a>
-        {records.length > 0 && at.screen !== 'book' && <a class="btn" href="#book">Make a book</a>}
+        {mine.length > 0 && at.screen !== 'book' && <a class="btn" href="#book">Print this book</a>}
       </header>
       <main ref={main} tabIndex={-1}>
         {screen()}

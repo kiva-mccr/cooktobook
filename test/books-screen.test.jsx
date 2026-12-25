@@ -1,0 +1,196 @@
+// @vitest-environment jsdom
+// Purpose: keeps several books the way a person does, with a stand-in for the
+// typesetter.
+import 'fake-indexeddb/auto'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact'
+import userEvent from '@testing-library/user-event'
+import { openDB } from 'idb'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { App } from '../src/app/app.jsx'
+import { load, newRecord, save } from '../src/app/store.js'
+import { bookPages } from '../src/book/pages.js'
+import { makePdf } from '../src/book/pdf.js'
+import { noChoices } from '../src/engine/check.js'
+import { makeRecipe } from '../src/engine/recipe.js'
+
+vi.mock('../src/book/pdf.js', () => ({ makePdf: vi.fn() }))
+
+const user = userEvent.setup()
+const press = async (name) => user.click(await screen.findByRole('button', { name }))
+const follow = async (name) => user.click(await screen.findByRole('link', { name }))
+const tick = async (name) => user.click(await screen.findByLabelText(name))
+const type = async (label, text) => fireEvent.input(await screen.findByLabelText(label), { target: { value: text } })
+const make = (title, books) => newRecord(makeRecipe({ title, ingredients: '1 cup milk' }), books)
+const open = (hash = '') => {
+  cleanup()
+  location.hash = hash
+  render(<App />)
+}
+const titles = () => [...document.querySelectorAll('.chapter a span:first-child')].map((el) => el.textContent)
+const shows = (...list) => waitFor(() => expect(titles()).toEqual(list))
+const switchTo = async (from, to) => (await press(from), await press(to))
+const drinks = { id: 'x', name: 'Cocktails', changed: '2026-01-01T00:00:00.000Z' }
+const family = { id: 'first', name: 'Family', changed: '2026-01-01T00:00:00.000Z' }
+const two = () => save({ records: [make('Cider', ['first', 'x']), make('Negroni', ['x']), make('Soup', ['first'])], books: [family, drinks] })
+
+beforeEach(async () => {
+  vi.stubGlobal('scrollTo', () => {})
+  localStorage.clear()
+  makePdf.mockReset().mockImplementation(async (book, options) => (bookPages(book, options), new Uint8Array([1])))
+  URL.createObjectURL = vi.fn(() => 'blob:book')
+  URL.revokeObjectURL = vi.fn()
+  await save({ gone: (await load()).records.map((r) => r.key), choices: noChoices, binders: { first: null, x: null, all: null } })
+  const db = await openDB('cooktobook')
+  await db.delete('settings', 'books')
+  db.close()
+})
+afterEach(() => act(cleanup))
+
+test('one book looks as it always did; a second one starts empty', async () => {
+  localStorage.setItem('book', JSON.stringify({ title: 'Family' }))
+  const { books, ...old } = make('Soup')
+  await save({ records: [old] })
+  open()
+  await screen.findByRole('heading', { name: 'Recipes' })
+  await follow('Start another book')
+  await type(/^Name/, 'Cocktails')
+  await press('Start this book')
+  await screen.findByText(/Nothing in this book yet/)
+  await follow('Add a recipe')
+  await type(/^Title/, 'Negroni')
+  await type(/^Ingredients/, '1 oz gin')
+  await press('Next: check the weights')
+  await press('Save recipe')
+  await screen.findByText('Batch size') // The saved recipe opens by itself.
+  await follow('CookToBook')
+  await shows('Negroni')
+  await switchTo('Cocktails', /^Family 1 recipe$/)
+  await shows('Soup')
+  await switchTo('Family', /^All recipes 2 recipes$/)
+  await shows('Negroni', 'Soup')
+  open()
+  await screen.findByRole('button', { name: 'All recipes' })
+})
+
+test('a recipe can be in two books, and a change shows in both', async () => {
+  await two()
+  open('#recipe/soup')
+  await tick('Cocktails')
+  await waitFor(async () => expect((await load()).records.find((r) => r.book.recipes[0].id === 'soup').books).toEqual(['first', 'x']))
+  await follow('Edit')
+  await type(/^Title/, 'Broth')
+  await press('Next: check the weights')
+  await press('Save recipe')
+  await screen.findByText('Batch size') // The saved recipe opens by itself.
+  await follow('CookToBook')
+  await shows('Broth', 'Cider')
+  await switchTo('Family', /^Cocktails/)
+  await shows('Broth', 'Cider', 'Negroni')
+})
+
+test('choosing the recipes of a book, and undoing it', async () => {
+  await two()
+  open('#choose')
+  await tick('Negroni')
+  await tick('Soup')
+  await press('Save')
+  await shows('Cider', 'Negroni')
+  await press('Undo')
+  await shows('Cider', 'Soup')
+})
+
+test('deleting a book keeps its recipes, and it can be put back', async () => {
+  await two()
+  open()
+  await switchTo('Family', /^Cocktails/)
+  await press('Delete this book')
+  await screen.findByRole('button', { name: 'All recipes' })
+  await shows('Cider', 'Negroni', 'Soup')
+  await press('Undo')
+  await screen.findByRole('button', { name: 'Cocktails' })
+  await shows('Cider', 'Negroni')
+})
+
+test('each book has its own name, look and binder', async () => {
+  await two()
+  open('#book')
+  await tick('Editorial')
+  await press('Make the PDF')
+  await press('They’re in my binder')
+  await screen.findByText('Your binder is up to date.')
+  localStorage.setItem('book x', JSON.stringify({ style: 'kitchen-legible' }))
+  await switchTo('Family', /^Cocktails/)
+  await waitFor(() => expect(screen.queryByText(/binder is up to date/)).toBe(null))
+  await follow('Print this book')
+  expect((await screen.findByLabelText('Kitchen legible')).checked).toBe(true)
+  const title = await screen.findByLabelText('Title')
+  await user.clear(title)
+  await user.type(title, 'Drinks')
+  await press('Make the PDF')
+  await screen.findByRole('link', { name: 'Download PDF' })
+  expect(makePdf.mock.lastCall[1].title).toBe('Drinks')
+  expect(makePdf.mock.lastCall[0].recipes.map((r) => r.title)).toEqual(['Cider', 'Negroni'])
+  await waitFor(async () => expect((await load()).books.map((b) => b.name)).toEqual(['Family', 'Drinks']))
+  const { binders } = await load()
+  expect(Object.keys(binders.first.now.sheets)).toHaveLength(2)
+})
+
+test('all books print as one, with a shared recipe once', async () => {
+  await two()
+  localStorage.setItem('open book', 'all')
+  open('#book')
+  await type('Title', 'Everything')
+  await press('Make the PDF')
+  await screen.findByRole('link', { name: 'Download PDF' })
+  expect(makePdf.mock.lastCall[0].recipes.map((r) => r.title)).toEqual(['Cider', 'Negroni', 'Soup'])
+  expect((await load()).books.map((b) => b.name)).toEqual(['Family', 'Cocktails'])
+})
+
+test('two quick ticks both count', async () => {
+  await two()
+  await save({ books: [family, drinks, { ...drinks, id: 'y', name: 'Gifts' }] })
+  open('#recipe/soup')
+  const [a, b] = [await screen.findByLabelText('Cocktails'), await screen.findByLabelText('Gifts')]
+  a.click()
+  b.click()
+  await waitFor(async () => expect((await load()).records.find((r) => r.book.recipes[0].id === 'soup').books).toEqual(['first', 'x', 'y']))
+})
+
+test('a recipe added in another tab stays in the book after choosing', async () => {
+  await two()
+  open('#choose')
+  await tick('Negroni')
+  await save({ records: [make('Loaf', ['first'])] })
+  await press('Save')
+  await shows('Cider', 'Loaf', 'Negroni', 'Soup')
+})
+
+test('a new recipe goes in the book where typing began', async () => {
+  await two()
+  localStorage.setItem('open book', 'x')
+  open('#add')
+  await type(/^Title/, 'Daiquiri')
+  localStorage.setItem('open book', 'first')
+  open('#add')
+  await press('Next: check the weights')
+  await press('Save recipe')
+  await screen.findByText(/It is in “Cocktails”/)
+  expect((await load()).records.find((r) => r.book.recipes[0].id === 'daiquiri').books).toEqual(['x'])
+})
+
+test('the list of books closes with Escape and when the focus leaves it', async () => {
+  await two()
+  open()
+  await press('Family')
+  await user.keyboard('{Escape}')
+  expect(screen.queryByRole('link', { name: 'Start another book' })).toBe(null)
+  expect(document.activeElement.textContent).toBe('Family')
+  await press('Family')
+  await user.tab()
+  await user.tab()
+  await user.tab()
+  await user.tab()
+  expect(screen.queryByRole('link', { name: 'Start another book' })).toBeTruthy()
+  await user.tab()
+  await waitFor(() => expect(screen.queryByRole('link', { name: 'Start another book' })).toBe(null))
+})
