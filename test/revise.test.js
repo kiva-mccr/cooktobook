@@ -75,3 +75,17 @@ test('a heading with nothing under it is kept', () => {
   expect(typedText(book).ingredients).toBe(ingredients)
   expect(edit(book, () => ({}))).toEqual(book)
 })
+
+test.each([
+  ['1 cup flour', '1 cup all-purpose flour'],
+  ['1 cup butter', '1 cup unsalted butter, melted'],
+])('a note stays when "%s" becomes "%s"', (before, after) => {
+  const book = makeRecipe({ title: 'X', ingredients: before, steps: 'Bake.' })
+  book.notes = [book.ingredients[0], book.steps[0]].map((row, i) => ({ id: `n${i}`, recipeId: 'x', on: row.id, kind: 'tip', text: 'Hm' }))
+  expect(edit(book, () => ({ ingredients: after, steps: 'Bake until golden brown.' })).notes).toEqual(book.notes)
+})
+
+test('a heading repeated after an empty one comes back', () => {
+  const ingredients = 'Dough:\n1 cup flour\nIcing:\nDough:\n1 egg'
+  expect(typedText(makeRecipe({ title: 'X', ingredients })).ingredients).toBe(ingredients)
+})

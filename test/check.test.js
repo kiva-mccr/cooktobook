@@ -59,7 +59,8 @@ test('a picked match is used for the same words only', () => {
   const line = read('1/2 cup chopped black walnuts')
   const choices = pick(noChoices, line, 'walnuts, chopped')
   expect(formatGrams(read('1 cup chopped black walnuts', choices).grams)).toBe('113 g')
-  expect(read('1 cup Chopped  Black Walnuts, toasted', choices).status).toBe('weighed')
+  expect(read('1 cup Chopped  Black Walnuts, for the top', choices).status).toBe('weighed')
+  expect(read('1 cup chopped black walnuts, ground', choices).status).toBe('flagged')
   expect(read('1 cup black walnuts', choices).status).toBe('flagged')
   expect(read('2 black walnuts', choices).reason).toBe('counted')
 })
@@ -91,7 +92,7 @@ test('suggestions put the likeliest first', () => {
 })
 
 test('picks are kept under the words before the ingredient too', () => {
-  expect(pickKey(read('1 cup chopped pecans, toasted'))).toBe('chopped pecans')
+  expect(pickKey(read('1 cup chopped pecans, divided'))).toBe('chopped pecans')
 })
 
 test.each([
@@ -108,6 +109,8 @@ test.each([
   ['1 cup brown sugar, loosely packed', '1 cup brown sugar, packed'],
   ['1 cup zzz, cooked', '1 cup zzz'],
   ['1 cup zzz', '1 cup zzz, packed'],
+  ['1 cup butternut squash, mashed', '1 cup butternut squash, cubed'],
+  ['1 cup graham crackers, crushed', '1 cup graham crackers'],
 ])('your own weight for "%s" is not used for "%s"', (typed, other) => {
   const choices = addOwn(noChoices, read(typed), 50)
   expect(read(typed, choices).grams).toBe(50)
@@ -130,4 +133,9 @@ test('picks made in two places are put together', () => {
   const [salt, jam] = [read('1 tsp salt'), read('1 cup cherry jam')]
   const latest = pick(noChoices, salt, 'table salt')
   expect(addPicks(latest, noChoices, addOwn(noChoices, jam, 300))).toMatchObject({ picks: { salt: 'table salt', 'cherry jam': 'cherry jam (my own weight)' }, own: [{ grams: 300 }] })
+})
+
+test('a word called "none of these" still tells two ingredients apart', () => {
+  const line = say(read('1 cup cooked zzz'), 'cooked', 'none')
+  expect(read('1 cup zzz', pick(noChoices, line, 'rice')).status).toBe('flagged')
 })

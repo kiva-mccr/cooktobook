@@ -208,13 +208,85 @@ test('a change made in another tab is kept, or can be put back', async () => {
   await new Promise((done) => setTimeout(done, 50))
   await press('Table Salt')
   await press('Save recipe')
-  await screen.findByText(/replaced a change made in another tab/)
+  await screen.findByText(/replaced a change made in the meantime/)
   const now = await load()
   expect(now.records[0].book.notes).toEqual([note])
   expect(now.choices.picks).toEqual({ flour: 'bread flour', salt: 'table salt' })
   await press('Undo')
   await screen.findByText('2 loaves')
   tab.close()
+})
+
+// Another tab saves, and this one hears of it.
+async function elsewhere(change) {
+  await change()
+  const tab = new BroadcastChannel('cooktobook')
+  tab.postMessage('saved')
+  await new Promise((done) => setTimeout(done, 50))
+  tab.close()
+}
+
+test('a form left open while another tab saves says what it replaced', async () => {
+  await add('Bread', '1 cup flour')
+  open('#edit/bread')
+  await screen.findByLabelText(/^Makes/)
+  const [record] = (await load()).records
+  await elsewhere(() => save({ records: [{ ...record, book: { ...makeRecipe({ title: 'Bread', ingredients: '1 cup flour\n2 eggs' }) } }] }))
+  await type(/^Makes/, '1 loaf')
+  await press('Next: check the weights')
+  await press('Save recipe')
+  await screen.findByText(/replaced a change made in the meantime/)
+  await press('Undo')
+  await screen.findByText('2 eggs')
+})
+
+test('typing goes on when the recipe is deleted in another tab', async () => {
+  await add('Bread', '1 cup flour')
+  open('#edit/bread')
+  await type(/^Makes/, '1 loaf')
+  const [{ key }] = (await load()).records
+  await elsewhere(() => (localStorage.clear(), save({ gone: [key] })))
+  await press('Next: check the weights')
+  await press('Save recipe')
+  await screen.findByText('1 loaf')
+  expect((await load()).records).toHaveLength(1)
+})
+
+test('two tabs adding a recipe do not mix up their text', async () => {
+  open('#add')
+  await type('Title', 'Mine')
+  await press('Next: check the weights')
+  localStorage.setItem('typing new', JSON.stringify({ text: { title: 'Theirs' } }))
+  await follow('Back')
+  expect((await screen.findByLabelText('Title')).value).toBe('Mine')
+})
+
+test('saving weights keeps an edit that was not saved yet, and stays on the recipe', async () => {
+  await add('Bread', '1 tsp salt')
+  open('#edit/bread')
+  await type(/^Ingredients/, '1 tsp salt\n2 eggs')
+  location.hash = '#check/bread'
+  await press('Table Salt')
+  await press('Save recipe')
+  await follow('Edit')
+  expect((await screen.findByLabelText(/^Ingredients/)).value).toBe('1 tsp salt\n2 eggs')
+  await press('Next: check the weights')
+  await screen.findByText('Nothing needs you.')
+  await press('Save recipe')
+  await screen.findByText('Saved on this device.')
+  await screen.findByRole('link', { name: 'Edit' })
+})
+
+test('a restored note on the whole recipe can be seen', async () => {
+  await add('Bread', '1 cup flour')
+  const { unmount } = open('#recipe/bread')
+  await press('Add a note')
+  await press('Add a note to: the whole recipe')
+  await type('Note', 'It is')
+  unmount()
+  open('#recipe/bread')
+  await screen.findByLabelText('Note')
+  await press('Cancel')
 })
 
 test('two new recipes with one name both stay reachable', async () => {

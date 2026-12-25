@@ -113,7 +113,7 @@ export function makeRecipe({ title, ingredients = '', steps = '', ...details }, 
 export function typedText({ recipes: [recipe], ingredients, steps }) {
   const { id, photo, ...details } = recipe
   const inOrder = (rows) => [...rows].sort((a, b) => a.order - b.order)
-  const typed = inOrder(ingredients).flatMap((line, i, all) => (line.section && line.section !== all[i - 1]?.section ? [`${line.section}:`, line.original] : [line.original]))
+  const typed = inOrder(ingredients).flatMap((line, i, all) => (line.section && (line.section !== all[i - 1]?.section || all[i - 1].reason === 'heading') ? [`${line.section}:`, line.original] : [line.original]))
   return { ...details, ingredients: typed.join('\n'), steps: inOrder(steps).map((step) => step.text).join('\n') }
 }
 
@@ -122,7 +122,10 @@ const common = new Set('a an the and or for at to in on of it with until then mi
 const wordsOf = (text) => new Set((text.toLowerCase().match(/\p{L}+/gu) ?? []).filter((word) => !common.has(word)))
 function likeness(a, b) {
   const [x, y] = [wordsOf(a), wordsOf(b)]
-  return [...x].filter((word) => y.has(word)).length / new Set([...x, ...y]).size || 0
+  const shared = [...x].filter((word) => y.has(word)).length
+  // "flour" is still the same line as "all-purpose flour, sifted".
+  if (shared && shared === Math.min(x.size, y.size)) return 0.9
+  return shared / new Set([...x, ...y]).size || 0
 }
 // Finds the old row for each new one: the same text in the same section, then
 // the same text, then the most alike.

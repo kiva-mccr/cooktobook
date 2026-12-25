@@ -115,7 +115,7 @@ export function Recipe({ book, start, onType, onNotes }) {
               </li>
             ))}
           </ol>
-          {(adding || notes.some((n) => n.on === null)) && (
+          {(adding || note?.on === null || notes.some((n) => n.on === null)) && (
             <div class="whole">
               <div class="line-row">
                 <h2>About the whole recipe</h2>

@@ -31,23 +31,18 @@ const said = (line, test) =>
 const saidAs = (line, part) => said(line, (m) => m.part === part)
 const amountOf = (line) => said(line, (m) => ['quantity', 'unit'].includes(m.part))
 
-// Words after the ingredient that change what a cup of it weighs.
-const denser = /\b(?:cooked|packed|loose|loosely|lightly|drained|dry|dried|canned|frozen|powdered|sifted)\b/i
+// What may follow an ingredient without changing what a cup of it weighs.
+const harmless = /^(?:divided|optional|as needed|to taste|or to taste|softened|cold|warm|chilled|(?:at )?room temperature|(?:plus|or) (?:more|extra)\b.*|(?:for|preferably|such as)\b.*)$/i
 
 /** What a pick is remembered under, such as "chopped black walnuts". */
 export function pickKey(line) {
   const named = line.marks.filter((m) => m.part === 'ingredient')
-  const [at, end] = [named[0]?.start ?? 0, named.at(-1)?.end ?? line.original.length]
-  const name = `${said(line, (m) => m.part === 'preparation' && m.start < at)} ${line.ingredient}`
+  if (!named.length) return ''
+  const amount = line.marks.filter((m) => ['quantity', 'unit'].includes(m.part) && m.end <= named[0].start).at(-1)
+  const end = named.at(-1).end
+  const name = line.original.slice(amount?.end ?? named[0].start, end).replace(/^[\s.,]*(?:\([^)]*\)\s*)?(?:of\s+)?/i, '')
   const tail = line.original.slice(end).replace(/^[\s,;(]+|[\s).]+$/g, '')
-  const tidy = (text) => text.trim().toLowerCase().replace(/\s+/g, ' ')
-  if (!tail) return tidy(name)
-  const outcome = (l) => {
-    const { reason, match } = weigh({ ...l, kind: 'ingredient', doubts: [] })
-    return reason + match
-  }
-  const bare = { ...line, original: line.original.slice(0, end), marks: line.marks.filter((m) => m.end <= end) }
-  return tidy(denser.test(tail) || outcome(line) !== outcome(bare) ? `${name}, ${tail}` : name)
+  return `${name}${tail && !harmless.test(tail) ? `, ${tail}` : ''}`.toLowerCase().replace(/\s+/g, ' ')
 }
 export const pickFor = (line, { picks }) => (Object.hasOwn(picks, pickKey(line)) ? picks[pickKey(line)] : undefined)
 

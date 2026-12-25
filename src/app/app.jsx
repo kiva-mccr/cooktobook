@@ -18,21 +18,27 @@ import { Recipe } from './recipe.jsx'
 import { Recipes } from './recipes.jsx'
 import { changedRecord, load, newRecord, onOtherTab, save, wholeBook } from './store.js'
 
-// One slot for each recipe being typed, so they never replace each other.
-const typing = {
-  read(slot) {
-    try {
-      return JSON.parse(localStorage.getItem(`typing ${slot}`))
-    } catch {
-      return null
-    }
-  },
-  write(slot, value) {
-    try {
-      if (value) localStorage.setItem(`typing ${slot}`, JSON.stringify(value))
-      else localStorage.removeItem(`typing ${slot}`)
-    } catch {}
-  },
+// One slot for each recipe being typed, so they never replace each other. This
+// tab's own copy comes first: another tab may be using the same slot.
+function typingStore() {
+  const mine = {}
+  return {
+    read(slot) {
+      if (mine[slot]) return mine[slot]
+      try {
+        return JSON.parse(localStorage.getItem(`typing ${slot}`))
+      } catch {
+        return null
+      }
+    },
+    write(slot, value) {
+      mine[slot] = value
+      try {
+        if (value) localStorage.setItem(`typing ${slot}`, JSON.stringify(value))
+        else localStorage.removeItem(`typing ${slot}`)
+      } catch {}
+    },
+  }
 }
 const slotOf = (key) => key ?? 'new'
 
@@ -78,9 +84,12 @@ export function App() {
   const [draft, setDraft] = useState(null) // { key, book, choices, from } being checked
   const [toast, setToast] = useState(null) // { text, undo }
   const [trouble, setTrouble] = useState('')
+  const [typing] = useState(typingStore)
   const main = useRef()
   const { records = [], choices = noChoices } = data ?? {}
-  const record = records.find((r) => idOf(r) === at.id)
+  // A recipe deleted in another tab can still be saved from the form open here.
+  const editing = at.screen === 'edit' && typing.read(typing.read('last'))
+  const record = records.find((r) => idOf(r) === at.id) ?? (editing?.start && idOf({ book: editing.start }) === at.id ? { key: typing.read('last'), book: editing.start } : undefined)
 
   const refresh = () =>
     load().then(
@@ -100,13 +109,16 @@ export function App() {
     addEventListener('hashchange', move)
     return () => removeEventListener('hashchange', move)
   }, [])
-  // The checker was reloaded: go back to the typed text, which is still there.
+  // Reloaded in the checker: go back to the typed text, which is still there.
+  const started = useRef(false)
   useEffect(() => {
-    if (!data || draft || at.screen !== 'check' || at.id) return
+    if (!data || started.current) return
+    started.current = true
+    if (at.screen !== 'check' || at.id) return
     const last = typing.read('last')
     const of = records.find((r) => r.key === last)
     if (last && typing.read(last)) of ? go('edit', idOf(of)) : go('add')
-  }, [data, draft, at])
+  }, [data])
   useEffect(() => {
     if (!toast) return
     const timer = setTimeout(() => setToast(null), toast.undo ? 10000 : 5000)
@@ -130,15 +142,22 @@ export function App() {
   // `from` is what the draft started as, to see later what was changed in it.
   const draftOf = (r) => ({ key: r.key, book: r.book, choices, from: { book: r.book, choices } })
 
-  function next(typed) {
+  // The text in the form belongs to the recipe as it was when typing began. That
+  // only matters if its text has changed since.
+  function editOf(r, start) {
+    const text = (book) => JSON.stringify(typedText(book))
+    return text(start) !== text(r.book) ? { ...draftOf(r), book: start, from: { book: start, choices } } : draftOf(r)
+  }
+
+  function next(typed, start) {
     const key = at.screen === 'edit' ? record.key : null
     // Back from the checker: what was corrected there still counts.
-    const base = draft && draft.key === key ? draft : key ? draftOf(record) : { key, choices, from: { choices } }
+    const base = draft && draft.key === key ? draft : key ? editOf(record, start) : { key, choices, from: { choices } }
     const book = base.book ? reviseRecipe(base.book, typed, base) : makeRecipe(typed, { taken: records.map(idOf), choices })
-    setDraft({ ...base, book })
+    setDraft({ ...base, book, typed: true })
     go('check')
   }
-  async function saveChecked({ key, book, choices: picked, from }) {
+  async function saveChecked({ key, book, choices: picked, from, typed }) {
     const old = records.find((r) => r.key === key)
     // Notes are never changed in a draft, so the saved ones count.
     const notes = settleNotes(old ? old.book.notes : book.notes, book)
@@ -151,9 +170,9 @@ export function App() {
     const moved = old ? notes.filter((n, i) => n.on !== old.book.notes[i].on).length : 0
     const text = ({ notes: _, ...rest }) => JSON.stringify(rest)
     const replaced = old && text(old.book) !== text(from.book)
-    const said = ['Saved on this device.', replaced && 'This replaced a change made in another tab.', lines > 0 && `${plural(lines, 'line', 'lines')} in other recipes got a weight too.`, moved > 0 && `${plural(moved, 'note', 'notes')} moved to the end, because the line is gone.`]
+    const said = ['Saved on this device.', replaced && 'This replaced a change made in the meantime.', lines > 0 && `${plural(lines, 'line', 'lines')} in other recipes got a weight too.`, moved > 0 && `${plural(moved, 'note', 'notes')} moved to the end, because the line is gone.`]
     if (!(await keep({ records: [saved, ...changed], choices: all }, said.filter(Boolean).join(' '), replaced ? () => keep({ records: [old] }, 'The other change is back.') : undefined))) return
-    typing.write(slotOf(key), null)
+    if (typed) typing.write(slotOf(key), null)
     setDraft(null)
     go('recipe', idOf(saved))
   }
@@ -191,9 +210,10 @@ export function App() {
       return (
         <Form
           key={key ?? 'new'}
-          start={typing.read(slotOf(key)) ?? (draft?.key === key ? typedText(draft.book) : key ? typedText(record.book) : undefined)}
+          book={typing.read(slotOf(key))?.start ?? (key ? record.book : undefined)}
+          start={typing.read(slotOf(key))?.text ?? (draft?.key === key ? typedText(draft.book) : key ? typedText(record.book) : undefined)}
           categories={[...new Set(records.map((r) => r.book.recipes[0].category).filter(Boolean))]}
-          onType={(text) => (typing.write(slotOf(key), text), typing.write('last', slotOf(key)))}
+          onType={(text, start) => (typing.write(slotOf(key), { text, start }), typing.write('last', slotOf(key)))}
           onNext={next}
           onCancel={() => (typing.write(slotOf(key), null), setDraft(null), go(key ? 'recipe' : 'recipes', at.id))}
           onDelete={key ? () => remove(record) : undefined}
