@@ -250,17 +250,19 @@ export function App() {
     if (!moves.length || (await sortRecipes(moves, here.id, 'Saved on this device.'))) go('recipes')
   }
   const byId = (ids) => records.filter((r) => ids.includes(idOf(r)))
-  // Reads it again first: making a PDF takes a while, and another tab may have
-  // changed it meanwhile.
-  async function setBinder(parts, said, undo) {
-    const { binders: latest } = await load().catch(() => ({ binders }))
-    return keep({ binders: { [here.id]: { now: null, made: null, changed: new Date().toISOString(), ...latest[here.id], ...parts } } }, said, undo)
-  }
+  // In turn, and read again first: making a PDF takes a while, another tab may
+  // have changed it, and Undo must bring back what was saved by then.
+  const setBinder = (parts, said) =>
+    inTurn(async () => {
+      const { binders: latest } = await load().catch(() => ({ binders }))
+      const before = latest[here.id]
+      const back = () => keep({ binders: { [here.id]: before } }, 'Undone.')
+      return keep({ binders: { [here.id]: { now: null, made: null, changed: new Date().toISOString(), ...before, ...parts } } }, said, said && back)
+    })
   const madePdf = (pages) => (setBinder({ made: pages }), pages)
   async function filed(pages) {
     if (!pages) return
-    const back = () => keep({ binders: { [here.id]: binder } }, 'Undone.')
-    if (await setBinder({ now: pages, made: null, changed: new Date().toISOString() }, 'Noted: the sheets are in your binder.', back)) go('recipes')
+    if (await setBinder({ now: pages, made: null, changed: new Date().toISOString() }, 'Noted: the sheets are in your binder.')) go('recipes')
   }
   async function openCopy(file) {
     try {
