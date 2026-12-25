@@ -44,6 +44,9 @@ const plain = (text) =>
 const extras = /\b(?:fresh squeezed|fresh|good quality|best quality|high quality|low sodium|reduced sodium|no salt added|cold|warm|hot|boiling|lukewarm|tepid|organic|soft|very|unbleached|bleached|ripe|large|medium|small|raw)\b/g
 const neutral = new Set('finely coarsely roughly thinly thickly very freshly well firmly tightly gently diagonally cooled not too and or but peeled seeded pitted cored trimmed squeezed beaten drained rinsed cleaned washed dried shelled shucked defrosted thawed hulled stemmed chilled skinned husked unpeeled unsifted softened toasted'.split(' '))
 
+const harmless =
+  /^(?:(?:about|approximately|as|at|for|in|if|or|plus|preferably|room|see|such|to|with|and|optional|divided|separated|more|cut|your|any|homemade|store-bought|warm|cold|hot|chilled|melted|chopped|sliced|slivered|diced|cubed|minced|grated|shredded|flaked|crumbled|mashed|ground|sifted|packed|broken|torn|crushed|cooked|cooled|lightly|loosely|not|halved|quartered)\b|(?:finely|coarsely|roughly|thinly|very|well|freshly)\s)|^(?:peeled|seeded|pitted|cored|trimmed|beaten|drained|rinsed|washed|thawed|hulled|softened|toasted|scalded|unsifted|firmly packed)\b|\d/i
+
 function preparations(text) {
   const words = text.toLowerCase().replace(/(?:loosely|lightly) packed/g, 'loose').match(/[\p{L}-]+/gu) ?? []
   return words.filter((word) => !neutral.has(word))
@@ -56,21 +59,34 @@ function findEntry(parsed, entries) {
   const full = plain(parsed.ingredient)
   const short = full.replace(extras, ' ').replace(/\s+/g, ' ').trim()
   const named = [full, short].map((name) => entries.filter((e) => e.names.some((n) => plain(n) === name))).find((list) => list.length)
+  // "sugar, powdered" is powdered sugar.
+  const first = parsed.marks.findIndex((m) => m.part === 'ingredient')
+  const tail = parsed.original.slice(parsed.marks[first]?.end ?? parsed.original.length).match(/^\s*[,(]\s*([^,;()]+)/)?.[1].trim() ?? ''
+  const turned = tail && plain(`${tail} ${parsed.ingredient}`)
+  const inverted = turned && entries.find((e) => e.names.some((n) => plain(n) === turned))
+  if (inverted && !(inverted.prep && !inverted.prep.includes(''))) return { entry: inverted }
   if (!named) return { reason: /\bsalt$/.test(short) ? 'which salt?' : 'not in the table' }
 
-  const at = parsed.marks.find((m) => m.part === 'ingredient')?.start ?? 0
+  // "fresh currants" are not the dried ones the table means.
+  if (/^fresh\b/.test(full) && named[0].names.some((n) => n.startsWith('dried '))) return { reason: 'not in the table' }
+  // One or two unknown words after the name may make it another food: "mustard, dry".
+  if (/^\S+(?:\s\S+)?$/.test(tail) && !harmless.test(tail)) return { reason: 'no figure for this kind' }
+
+  const at = parsed.marks[first]?.start ?? 0
   const said = (test) => preparations(parsed.marks.filter((m) => m.part === 'preparation' && test(m)).map((m) => parsed.original.slice(m.start, m.end)).join(' '))
   const before = said((m) => m.start < at)
+  const after = said((m) => m.start > at)
+  if (/\bnot packed\b/i.test(tail) || after.some((prep) => ['cooked', 'loose'].includes(prep))) return { reason: 'no figure for this preparation' }
   const takes = (entry, prep) => (entry.prep ?? ['']).includes(prep)
   if (before.length > 1) return { reason: 'no figure for this preparation' }
   let entry = named.find((e) => takes(e, before[0] ?? ''))
   // "1 cup cheddar, grated" can only have been measured grated.
-  if (!entry && !before.length) entry = named.find((e) => !e.onlyBefore && said((m) => m.start > at).some((prep) => takes(e, prep)))
+  if (!entry && !before.length) entry = named.find((e) => !e.onlyBefore && after.some((prep) => takes(e, prep)))
   return entry ? { entry } : { reason: 'no figure for this preparation' }
 }
 
 // An ounce of these may well be a fluid ounce.
-const pours = /\b(?:water|milk|cream|juice|broth|stock|wine|beer|ale|stout|cider|vinegar|oil|sauce|syrup|liqueur|rum|gin|vodka|whiske?y|bourbon|scotch|rye|tequila|mezcal|brandy|cognac|vermouth|sherry|port|soda|tonic|coffee|tea|espresso|champagne|prosecco|soup|extract|bitters|buttermilk|half and half|kirsch|campari|aperol)\b(?! (?:cheese|chocolate|sausage))/
+const pours = /\b(?:water|milk|cream|juice|broth|stock|wine|beer|ale|stout|cider|vinegar|oil|sauce|syrup|liqueur|rum|gin|vodka|whiske?y|bourbon|scotch|rye|tequila|mezcal|brandy|cognac|vermouth|sherry|port|soda|tonic|coffee|tea|espresso|champagne|prosecco|soup|extract|bitters|buttermilk|half and half|kirsch|campari|aperol|kefir|cola|coke|lemonade|limeade|seltzer|eggnog|nectar|schnapps|absinthe|amaretto|cointreau|triple sec|grand marnier|curacao|kahlua|chartreuse|calvados|armagnac|marsala|madeira|sake|mirin|liquor|spirits?|concentrate)\b(?! (?:cheese|chocolate|sausage))/
 
 /**
  * Weighs one line read by parseLine().
@@ -98,8 +114,13 @@ export function weigh(parsed, { measures = 'us', extra = [], pick } = {}) {
   const chosen = pick && entries.find((e) => entryName(e) === pick)
   const { entry, reason } = chosen ? { entry: chosen } : findEntry(parsed, entries)
 
+  // Spoons and cups were added up in US sizes, and a pint is not the same everywhere.
+  const foreign = measures !== 'us'
+  if (foreign && parsed.marks.filter((m) => m.part === 'unit').length > 1 && kindOf(unit) === 'volume') return result('flagged', 'two amounts')
+
+  const isMetric = (name) => ['gram', 'kilogram', 'milligram'].includes(name)
   // The writer already gave the weight: "1 cup (120 g) flour".
-  if (kindOf(also?.unit) === 'mass' && !(also.unit === 'ounce' && isPoured())) {
+  if (kindOf(also?.unit) === 'mass' && !isMetric(unit) && !(also.unit === 'ounce' && isPoured())) {
     if (parsed.quantityMax !== null) return result('flagged', 'two amounts')
     return result('given', '', () => inGrams(also.quantity, also.unit), entry)
   }
@@ -108,7 +129,7 @@ export function weigh(parsed, { measures = 'us', extra = [], pick } = {}) {
   const measured = size && unit ? { each: size.quantity, unit: size.unit } : { each: 1, unit }
   if (kindOf(measured.unit) === 'mass') {
     if (measured.unit === 'ounce' && isPoured()) return result('flagged', 'ounces or fluid ounces?')
-    const metric = !size && ['gram', 'kilogram', 'milligram'].includes(unit)
+    const metric = !size && isMetric(unit)
     return result(metric ? 'given' : 'weighed', '', (n) => inGrams(n * measured.each, measured.unit), entry)
   }
 
@@ -118,6 +139,10 @@ export function weigh(parsed, { measures = 'us', extra = [], pick } = {}) {
   }
   if (kindOf(measured.unit) !== 'volume') return result('skipped', 'counted')
   if (!entry) return result('flagged', reason)
+  if (foreign && ['pint', 'quart', 'gallon', 'fluid ounce', 'fluidounce'].includes(measured.unit)) {
+    if (!['milliliter', 'liter'].includes(also?.unit)) return result('flagged', 'which country\'s measure?')
+    return result('weighed', '', () => gramsPerMl(entry) * millilitres(also.quantity, also.unit), entry)
+  }
   return result('weighed', '', (n) => gramsPerMl(entry) * millilitres(n * measured.each, measured.unit, measures), entry)
 
   function isPoured() {

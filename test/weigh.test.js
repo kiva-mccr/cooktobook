@@ -30,6 +30,27 @@ test.each([
   ['1 cup (125 g) flour', '125 g'],
   ['1 cup cheddar, grated', '113 g'],
   ['1 cup crème fraîche', null],
+  // Found by the review of pull request 3.
+  ['1 t. baking soda', '6 g'],
+  ['1 T. honey', '21 g'],
+  ['2 sticks (4 oz each) butter', '226 g'],
+  ['2 sticks (1 cup) butter', '226 g'],
+  ['4 fillets (6 oz each) salmon', '680 g'],
+  ['3 cups (125 g each) flour', '375 g'],
+  ['2 x 400g tins tomatoes', '800 g'],
+  ['1 cup sugar, powdered', '113 g'],
+  ['1 cup cream, sour', '227 g'],
+  ['1 cup flour, all-purpose', '120 g'],
+  ['1 cup (cooked) rice', '158 g'],
+  ['1 cup (sliced) almonds', '86 g'],
+  ['1 cup (packed) brown sugar', '213 g'],
+  ['2 cups flour (300g)', '300 g'],
+  ['75g/2½oz caster sugar', '75 g'],
+  ['one half cup sugar', '99 g'],
+  ['1 litre milk', '1031 g'],
+  ['1 1/4 pounds canned beans', '567 g'],
+  ['1/2 cup (one stick) unsalted butter', '113 g'],
+  ['1 cup milk, scalded', '244 g'],
 ])('%s weighs %s', (line, expected) => expect(grams(line)).toBe(expected))
 
 test('chopped before and after the ingredient are different amounts', () => {
@@ -52,6 +73,23 @@ test.each([
   ['2 ounces limoncello liqueur', 'ounces or fluid ounces?'],
   ['2 cans (28 ounces) tomatoes', 'each or in total'],
   ['1 stick cinnamon', 'not in the table'],
+  // Found by the review of pull request 3.
+  ['2-14 oz cans tomatoes', 'two readings of the number'],
+  ['1-8 oz pkg cream cheese', 'two readings of the number'],
+  ['2 1/4 oz packages yeast', 'two readings of the number'],
+  ['11/2 cups sugar', 'two readings of the number'],
+  ['1 tbsp mustard, dry', 'no figure for this kind'],
+  ['2 tsp coffee (instant)', 'no figure for this kind'],
+  ['1 cup brown sugar, loosely packed', 'no figure for this preparation'],
+  ['1 cup brown sugar, not packed', 'no figure for this preparation'],
+  ['1 cup rice (cooked)', 'no figure for this preparation'],
+  ['1 cup (lightly packed) brown sugar', 'no figure for this preparation'],
+  ['1 cup flour, minus 2 tbsp', 'two amounts'],
+  ['1 cup butter, softened, plus 2 tbsp', 'two amounts'],
+  ['1 cup flour, 1/2 cup sugar', 'two amounts'],
+  ['1 cup flour, heaping', 'inexact measure'],
+  ['1 cup fresh currants', 'not in the table'],
+  ['12 oz cola', 'ounces or fluid ounces?'],
 ])('%s is flagged: %s', (line, reason) => {
   expect(weigh(parseLine(line))).toMatchObject({ status: 'flagged', reason, grams: null })
 })
@@ -70,6 +108,9 @@ test('the measure system changes the cup and the spoon', () => {
   expect(grams('1 cup flour', { measures: 'metric' })).toBe('127 g')
   expect(grams('1 tablespoon honey', { measures: 'australian' })).toBe('29 g')
   expect(grams('1 stick butter', { measures: 'metric' })).toBe('113 g')
+  expect(grams('1 pint milk', { measures: 'metric' })).toBe(null)
+  expect(grams('1 pint/568ml milk', { measures: 'metric' })).toBe('586 g')
+  expect(grams('1 tbsp plus 1 tsp sugar', { measures: 'australian' })).toBe(null)
 })
 
 test("the user's own figures and picks win", () => {

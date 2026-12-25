@@ -40,9 +40,20 @@ test.each([
   ['the same id twice', (b) => (b.steps[1].id = b.steps[0].id), /used twice/],
   ['a missing title', (b) => (b.recipes[0].title = ' '), /recipes\.0\.title/],
   ['marks past the end of the line', (b) => (b.ingredients[1].original = '3'), /do not fit/],
+  ['a weight on a flagged line', (b) => (b.ingredients[0].status = 'flagged'), /but has a weight/],
+  ['two lines in the same place', (b) => (b.steps[1].order = 1), /same place/],
+  ['a range upside down', (b) => (b.ingredients[0].quantityMax = 1), /upside down/],
   ['text where a number belongs', (b) => (b.ingredients[0].grams = '180'), /ingredients\.0\.grams/],
 ])('catches %s', (_, spoil, problem) => {
   const book = banana()
   spoil(book)
   expect(checkBook(book).join('\n')).toMatch(problem)
+})
+
+test('a second recipe with the same title gets its own id', () => {
+  expect(makeRecipe({ title: 'Banana Bread' }, { taken: ['banana-bread'] }).recipes[0].id).toBe('banana-bread-2')
+})
+
+test('unknown measures are refused with a clear message', () => {
+  expect(() => makeRecipe({ title: 'X', measures: 'imperial' })).toThrow(/Unknown measures/)
 })

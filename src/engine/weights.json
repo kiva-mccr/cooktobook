@@ -165,7 +165,7 @@
   {"names": ["balsamic vinegar"], "liquid": true, "grams": 255, "amount": 1, "unit": "cup", "source": "USDA", "fdcId": 172241},
   {"names": ["soy sauce"], "liquid": true, "grams": 255, "amount": 1, "unit": "cup", "source": "USDA", "fdcId": 174277},
   {"names": ["worcestershire sauce"], "liquid": true, "grams": 275, "amount": 1, "unit": "cup", "source": "USDA", "fdcId": 171610},
-  {"names": ["chicken stock", "chicken broth", "chicken stock or broth", "low-sodium chicken broth", "low-sodium chicken stock"], "liquid": true, "grams": 240, "amount": 1, "unit": "cup", "source": "USDA", "fdcId": 172884},
+  {"names": ["chicken stock", "chicken broth", "low-sodium chicken broth", "low-sodium chicken stock"], "liquid": true, "grams": 240, "amount": 1, "unit": "cup", "source": "USDA", "fdcId": 172884},
   {"names": ["beef stock", "beef broth"], "liquid": true, "grams": 240, "amount": 1, "unit": "cup", "source": "USDA", "fdcId": 172883},
   {"names": ["red wine", "dry red wine"], "liquid": true, "grams": 29.4, "amount": 1, "unit": "fluid ounce", "source": "USDA", "fdcId": 173190},
   {"names": ["white wine", "dry white wine"], "liquid": true, "grams": 29.4, "amount": 1, "unit": "fluid ounce", "source": "USDA", "fdcId": 174837},

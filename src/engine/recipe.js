@@ -15,7 +15,7 @@ const text = v.string()
 const filled = v.pipe(text, v.trim(), v.nonEmpty('must not be empty'))
 const amount = v.nullable(v.pipe(v.number(), v.finite(), v.minValue(0)))
 const order = v.pipe(v.number(), v.integer(), v.minValue(1))
-const measure = v.nullable(v.strictObject({ quantity: v.number(), unit: filled }))
+const measure = v.nullable(v.strictObject({ quantity: v.pipe(v.number(), v.finite(), v.gtValue(0)), unit: filled }))
 
 const Recipe = v.strictObject({
   id: filled,
@@ -43,7 +43,7 @@ const Ingredient = v.strictObject({
   also: measure,
   ingredient: text,
   preparation: text,
-  marks: v.array(v.strictObject({ part: v.picklist(['quantity', 'unit', 'ingredient', 'preparation']), start: v.number(), end: v.number() })),
+  marks: v.array(v.strictObject({ part: v.picklist(['quantity', 'unit', 'ingredient', 'preparation']), start: v.pipe(v.number(), v.integer()), end: v.pipe(v.number(), v.integer()) })),
   match: v.nullable(filled), // the table entry it was weighed with
   grams: amount,
   gramsMax: amount,
@@ -74,15 +74,22 @@ const slug = (title) =>
 
 const lines = (value) => value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
 
-/** Turns typed text into rows. `options` are those of weigh(). */
+/**
+ * Turns typed text into rows. `options` are those of weigh(), plus `taken`: the
+ * recipe ids already in use.
+ */
 export function makeRecipe({ title, ingredients = '', steps = '', ...details }, options = {}) {
-  const recipe = { id: slug(title), title, intro: '', category: '', yield: '', prepTime: '', cookTime: '', source: '', measures: 'us', photo: '', ...details }
+  const { taken = [], ...weighing } = options
+  let id = slug(title)
+  for (let n = 2; taken.includes(id); n++) id = `${slug(title)}-${n}`
+  const recipe = { id, title, intro: '', category: '', yield: '', prepTime: '', cookTime: '', source: '', measures: 'us', photo: '', ...details }
+  if (!measureNames.includes(recipe.measures)) throw new Error(`Unknown measures "${recipe.measures}". Use one of: ${measureNames.join(', ')}.`)
   const rows = []
   let section = ''
   for (const line of lines(ingredients)) {
     const { kind, doubts, ...parts } = parseLine(line)
     if (kind === 'section') section = parts.ingredient
-    else rows.push({ id: newId(), recipeId: recipe.id, order: rows.length + 1, section, ...parts, ...weigh({ kind, doubts, ...parts }, { ...options, measures: recipe.measures }) })
+    else rows.push({ id: newId(), recipeId: recipe.id, order: rows.length + 1, section, ...parts, ...weigh({ kind, doubts, ...parts }, { ...weighing, measures: recipe.measures }) })
   }
   return {
     recipes: [recipe],
@@ -111,8 +118,15 @@ export function checkBook(book) {
   for (const note of book.notes) {
     if (note.on !== null && lineOf.get(note.on) !== note.recipeId) problems.push(`The note "${note.text}" points at a line that is not in its recipe.`)
   }
-  for (const { original, marks } of book.ingredients) {
-    if (marks.some((m) => m.start < 0 || m.end <= m.start || m.end > original.length)) problems.push(`The marks on "${original}" do not fit the line.`)
+  for (const { original, marks, status, grams, gramsMax, quantity, quantityMax } of book.ingredients) {
+    const inOrder = marks.every((m, i) => m.start >= (marks[i - 1]?.end ?? 0) && m.end > m.start && m.end <= original.length)
+    if (!inOrder) problems.push(`The marks on "${original}" do not fit the line.`)
+    if (['weighed', 'given'].includes(status) !== (grams !== null)) problems.push(`"${original}" is ${status} but ${grams === null ? 'has no' : 'has a'} weight.`)
+    if ((gramsMax !== null && !(gramsMax >= grams)) || (quantityMax !== null && !(quantityMax >= quantity))) problems.push(`The range on "${original}" is upside down.`)
+  }
+  for (const list of [book.ingredients, book.steps]) {
+    const places = list.map((row) => `${row.recipeId} ${row.order}`)
+    for (const row of list.filter((_, i) => places.indexOf(places[i]) !== i)) problems.push(`"${row.original ?? row.text}" has the same place as another line.`)
   }
   return problems
 }
