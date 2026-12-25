@@ -143,3 +143,16 @@ textarea { line-height: 1.6; resize: vertical; display: block; }
   .bar span { display: none; }
   .three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Making a book */
+.make { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 36px; align-items: start; }
+.make .choices { font-weight: 400; }
+.make figure { position: sticky; top: 16px; margin: 0; display: grid; gap: 10px; font-size: 15px; }
+.page { background: #fff 0 0 / 100% 800%; border: 1px solid var(--line); box-shadow: 0 3px 14px #0002; }
+.choices [type='checkbox'] + span::before { content: ''; width: 18px; height: 18px; flex: none; margin-right: 8px; border: 1.5px solid var(--edge); border-radius: 3px; font: 600 14px/15px sans-serif; text-align: center; }
+.choices [type='checkbox']:checked + span::before { content: '✓' / ''; background: var(--go); border-color: var(--go); color: var(--on-go); }
+progress { width: 100%; height: 12px; accent-color: var(--go); }
+@media (max-width: 700px) {
+  .make { grid-template-columns: minmax(0, 1fr); }
+  .make figure { position: static; }
+}

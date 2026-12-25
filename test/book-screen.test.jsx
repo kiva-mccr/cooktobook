@@ -1,0 +1,122 @@
+// @vitest-environment jsdom
+// Purpose: checks the "Make a book" screen, with a stand-in for the typesetter.
+// The real PDF is checked in book-pdf.test.js.
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact'
+import userEvent from '@testing-library/user-event'
+import { readFile } from 'node:fs/promises'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { Book } from '../src/app/book.jsx'
+import { bookPages } from '../src/book/pages.js'
+import { makePdf } from '../src/book/pdf.js'
+import { download } from '../src/book/typesetter.js'
+import { designHash } from '../tools/previews.js'
+import { sampleBook } from './data/sample-book.js'
+
+vi.mock('../src/book/pdf.js', () => ({ makePdf: vi.fn() }))
+
+const user = userEvent.setup()
+const press = async (name) => user.click(await screen.findByRole('button', { name }))
+const tick = async (name) => user.click(await screen.findByLabelText(name))
+const picture = () => screen.getByRole('img').style
+
+beforeEach(() => {
+  localStorage.clear()
+  makePdf.mockReset().mockImplementation(async (book, options) => (bookPages(book, options), new Uint8Array([1])))
+  URL.createObjectURL = vi.fn(() => 'blob:book')
+  URL.revokeObjectURL = vi.fn()
+})
+afterEach(cleanup)
+
+test('makes the book as chosen, and offers it for download', async () => {
+  render(<Book book={sampleBook()} />)
+  fireEvent.input(await screen.findByLabelText('Title'), { target: { value: 'Mum & Dad’s book' } })
+  await tick('Choose')
+  await tick('Banana bread')
+  await tick('Editorial')
+  await tick('A4')
+  await tick('A bound book')
+  await tick('Stories')
+  await press('Make the PDF')
+  const link = await screen.findByRole('link', { name: 'Download PDF' })
+  expect([link.getAttribute('href'), link.download]).toEqual(['blob:book', 'Mum-Dad-s-book.pdf'])
+  const [book, options] = makePdf.mock.calls[0]
+  expect(options).toMatchObject({ title: 'Mum & Dad’s book', style: 'editorial', paper: 'a4', binding: 'bound', notes: ['tip', 'warning'] })
+  expect(book.recipes.map((r) => r.title)).toEqual(['Overnight cinnamon rolls', 'Buttermilk pancakes', 'Oatmeal raisin cookies'])
+  expect(new Set(book.ingredients.map((i) => i.recipeId)).size).toBe(3)
+})
+
+test('a changed setting takes the old PDF away', async () => {
+  render(<Book book={sampleBook()} />)
+  await press('Make the PDF')
+  await screen.findByRole('link', { name: 'Download PDF' })
+  await tick('A4')
+  expect(screen.queryByRole('link')).toBe(null)
+  await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:book'))
+})
+
+test('a book that finishes after a change is not offered', async () => {
+  let finish
+  makePdf.mockImplementation(() => new Promise((done) => (finish = done)))
+  render(<Book book={sampleBook()} />)
+  await press('Make the PDF')
+  await waitFor(() => expect(finish).toBeTruthy())
+  await tick('A4')
+  finish(new Uint8Array([1]))
+  await new Promise((done) => setTimeout(done, 20))
+  expect(screen.queryByRole('link')).toBe(null)
+  await screen.findByRole('button', { name: 'Make the PDF' })
+})
+
+test('the first download is announced and shows how far it is', async () => {
+  makePdf.mockImplementation((book, options, onProgress) => (onProgress(0.427), new Promise(() => {})))
+  render(<Book book={sampleBook()} />)
+  await screen.findByText(/downloads 11 MB, once/)
+  await press('Make the PDF')
+  await screen.findByText('Getting the typesetter, 11 MB: 42%')
+})
+
+test('a failure says what to do, and can be tried again', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  makePdf.mockRejectedValueOnce(new Error('offline'))
+  render(<Book book={sampleBook()} />)
+  await press('Make the PDF')
+  await screen.findByText(/could not be made/)
+  await press('Make the PDF')
+  await screen.findByText('Your book is ready.')
+})
+
+test('an empty title and an empty choice are caught', async () => {
+  render(<Book book={sampleBook([{ title: 'Only one', ingredients: '1 tsp salt' }])} />)
+  await screen.findByText(/1 line is still waiting/)
+  fireEvent.input(await screen.findByLabelText('Title'), { target: { value: '  ' } })
+  await press('Make the PDF')
+  await screen.findByText('Your book is ready.')
+  await tick('Choose')
+  await tick('Only one')
+  expect((await screen.findByRole('button', { name: 'Make the PDF' })).disabled).toBe(true)
+})
+
+test('settings are remembered, and the sample page follows them', async () => {
+  render(<Book book={sampleBook()} />)
+  expect(picture().backgroundImage).toContain('kitchen-legible-us-letter-binder')
+  await tick('Editorial')
+  await tick('Tips')
+  cleanup()
+  render(<Book book={sampleBook()} />)
+  expect(picture().backgroundImage).toContain('editorial-us-letter-binder')
+  expect(parseFloat(picture().backgroundPosition.split(' ')[1])).toBeCloseTo((5 / 7) * 100)
+})
+
+test('a download reports its bytes and comes back whole', async () => {
+  vi.stubGlobal('fetch', async () => new Response(new Uint8Array([1, 2, 3])))
+  const seen = []
+  expect([...(await download('/x', (n) => seen.push(n)))]).toEqual([1, 2, 3])
+  expect(seen.at(-1)).toBe(3)
+  vi.stubGlobal('fetch', async () => new Response('', { status: 404 }))
+  await expect(download('/x')).rejects.toThrow('404')
+  vi.unstubAllGlobals()
+})
+
+test('the sample pages match the design. If this fails, run: npm run previews', async () => {
+  expect((await readFile('src/app/previews/design.txt', 'utf8')).trim()).toBe(await designHash())
+})

@@ -5,12 +5,20 @@
 //   from /cooktobook/. If it is wrong, the page loads without its styles.
 // - A new version is fetched in the background and shown the next time the app
 //   is opened. It never reloads the page, because someone may be typing.
+// - What only the book needs is large, so it is kept from its first use on.
+import { statSync } from 'node:fs'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
+const jsx = { runtime: 'automatic', importSource: 'preact' }
+const typst = 'node_modules/@myriaddreamin/typst-ts-web-compiler/pkg/typst_ts_web_compiler_bg.wasm'
+const keep = (cacheName, urlPattern, maxEntries) => ({ urlPattern, handler: 'CacheFirst', options: { cacheName, expiration: { maxEntries }, cacheableResponse: { statuses: [200] } } })
+
 export default defineConfig({
   base: '/cooktobook/',
-  oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },
+  define: { __TYPST_BYTES__: statSync(new URL(typst, import.meta.url)).size },
+  oxc: { jsx },
+  optimizeDeps: { rolldownOptions: { transform: { jsx } } },
   plugins: [
     VitePWA({
       registerType: 'autoUpdate',
@@ -27,7 +35,13 @@ export default defineConfig({
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
-      workbox: { globPatterns: ['**/*.{html,js,css,woff2,svg,png}'] },
+      workbox: {
+        // From the first visit on, or the first book would not be kept.
+        clientsClaim: true,
+        skipWaiting: true,
+        globPatterns: ['**/*.{html,js,css,woff2,svg,png}'],
+        runtimeCaching: [keep('typst', /\/assets\/.*\.wasm$/, 1), keep('book', /\/assets\/.*\.(?:ttf|webp)$/, 30)],
+      },
     }),
   ],
 })
