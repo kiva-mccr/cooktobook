@@ -1,0 +1,129 @@
+// Purpose: turns saved recipes into what the book prints: chapters, lines with
+// their weights, indexes and the measuring page. No typesetting here.
+//
+// Rules and pitfalls:
+// - The original line is printed as typed, with the weight added after the
+//   amount. The only change is that "1/2" becomes "½".
+// - Grams typed by the cook are already in the line, so nothing is added there,
+//   unless they are for one of several: "2 (400 g) cans" gets 800 g.
+//   Ounces do get grams: "1 cup (8 oz) cream cheese".
+// - The index uses the cook's own words, because one table entry covers several
+//   foods: "active dry yeast" is weighed as "instant yeast".
+import * as v from 'valibot'
+import { formatGrams } from '../engine/weigh.js'
+
+const text = v.optional(v.string(), '')
+const Options = v.strictObject({
+  title: v.optional(v.pipe(v.string(), v.trim(), v.nonEmpty('must not be empty')), 'Recipes'),
+  subtitle: text,
+  date: text,
+  style: v.optional(v.picklist(['kitchen-legible', 'editorial']), 'kitchen-legible'),
+  paper: v.optional(v.picklist(['us-letter', 'a4']), 'us-letter'),
+  // A binder has no page numbers, because its pages are added and swapped.
+  binding: v.optional(v.picklist(['bound', 'binder']), 'bound'),
+  notes: v.optional(v.array(v.picklist(['story', 'tip', 'warning'])), ['story', 'tip', 'warning']),
+})
+
+const signs = { '1/2': '½', '1/3': '⅓', '2/3': '⅔', '1/4': '¼', '3/4': '¾', '1/5': '⅕', '2/5': '⅖', '3/5': '⅗', '4/5': '⅘', '1/6': '⅙', '5/6': '⅚', '1/8': '⅛', '3/8': '⅜', '5/8': '⅝', '7/8': '⅞' }
+const signed = (typed, a, b) => signs[`${a}/${b}`] ?? typed
+/**
+ * "1 1/2 cups" becomes "1½ cups". Dates and other fractions stay as typed. The
+ * space stays in "2 1/2-inch pieces", which can mean two pieces of half an inch.
+ */
+export const withFractions = (line) =>
+  line
+    .replace(/(?<![\d/⁄.,])(\d)[/⁄](\d)(?![\d/⁄]|[.,]\d)/g, signed)
+    .replace(/(?<![\d/⁄.,-])(\d\d?)-(?=[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞])/g, '$1')
+    .replace(/(?<![\d/⁄.,-])(\d\d?)[ \t]+(?=[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞](?!\s*-|\s*(?:oz|ounces?|lbs?|pounds?|inch|inches|in|cm|["”″])(?![a-z])))/gi, '$1')
+
+const byName = (a, b) => a.localeCompare(b, 'en', { sensitivity: 'base', numeric: true })
+
+const typedGrams = /\d\s*(?:g|gr|gm|gms|grams?|kg|kilos?|kilograms?)(?![\p{L}\d])/iu
+// What belongs to the amount after its unit: "tsp.", "/240 ml", "(8 oz)".
+const rest = /^\.?(?:\s*\/\s*[\d.,/⁄\s½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞]+[a-z]+\.?)?(\s*\([^)]*\))?/i
+
+function printedLine({ id, section, original, marks, status, quantity, grams, gramsMax, size, also }) {
+  const line = { id, section, before: withFractions(original), grams: null, after: '' }
+  const amount = marks.filter((m) => m.part === 'unit').at(-1) ?? marks.filter((m) => m.part === 'quantity').at(-1)
+  if (!amount || grams === null || (typedGrams.test(original) && !(size && quantity > 1))) return line
+  // Keep "tsp." and "1 cup (8 oz)" in one piece.
+  const aside = original.slice(amount.end).match(rest)
+  const end = amount.end + aside[0].length
+  const givenInOunces = status === 'given' && aside[1] && ['ounce', 'pound'].includes(also?.unit)
+  if (status !== 'weighed' && !givenInOunces) return line
+  const range = gramsMax === null || formatGrams(gramsMax) === formatGrams(grams) ? '' : `${formatGrams(grams).replace(' g', '')}–`
+  return { ...line, before: withFractions(original.slice(0, end)), grams: range + formatGrams(gramsMax ?? grams), after: withFractions(original.slice(end)) }
+}
+
+const describing = /^(?:(?:about|very|extra-large|large|medium-size|medium|small|tiny|ripe|fresh|freshly|whole|cold|warm|hot)\s+)+/i
+const foodName = (ingredient) => ingredient.trim().replace(describing, '').toLowerCase()
+const key = (name) => name.replace(/(?<=[a-z]{2}[^s\s])s$/, '')
+
+function ingredientIndex(recipes, ingredients) {
+  const order = new Map(recipes.map((r, i) => [r.id, i]))
+  const entries = new Map()
+  for (const { recipeId, ingredient } of ingredients) {
+    const name = foodName(ingredient)
+    if (!name || !order.has(recipeId)) continue
+    if (!entries.has(key(name))) entries.set(key(name), { name, ids: new Set() })
+    entries.get(key(name)).ids.add(recipeId)
+  }
+  return [...entries.values()]
+    .sort((a, b) => byName(a.name, b.name))
+    .map(({ name, ids }) => ({ name: name[0].toUpperCase() + name.slice(1), recipes: [...ids].sort((a, b) => order.get(a) - order.get(b)) }))
+}
+
+const cups = {
+  us: 'A cup is the US cup of 237 mL, a tablespoon is 15 mL and a teaspoon is 5 mL.',
+  metric: 'A cup is the metric cup of 250 mL, a tablespoon is 15 mL and a teaspoon is 5 mL.',
+  australian: 'A cup is 250 mL, a tablespoon is the Australian one of 20 mL and a teaspoon is 5 mL.',
+}
+function measuring(recipes) {
+  const used = [...new Set(recipes.map((r) => r.measures))]
+  const cupText = used.length === 1 ? [cups[used[0]]] : used.map((m) => `${cups[m]} Used in: ${recipes.filter((r) => r.measures === m).map((r) => r.title).join(', ')}.`)
+  const together = (text) => text.replace(/(?<=\d) (?=mL|g\b)/g, '\u00a0')
+  return [
+    { title: 'Weights', text: ['The weight beside a cup or spoon measure is in grams. Use either one. A line without a weight is measured as written.'] },
+    { title: 'Cups and spoons', text: used.length === 1 ? [`${cupText[0]} All are level.`] : [...cupText, 'All are level.'] },
+    ...(used.includes('us') ? [{ title: 'Flour', text: ['A cup of all-purpose flour is 120 g: fluffed up, spooned into the cup and leveled off. Scooping straight from the bag packs in more.'] }] : []),
+    { title: 'Liquids', text: ['Liquids are given in grams too, so everything can go in one bowl on the scale.'] },
+    { title: 'Sources', text: ['Dry ingredients mostly follow the King Arthur Baking ingredient weight chart, and liquids USDA FoodData Central.'] },
+  ].map((m) => ({ ...m, text: m.text.map(together) }))
+}
+
+/** Everything the template needs. `book` is the four lists of recipe.js. */
+export function bookPages(book, options = {}) {
+  const parsed = v.safeParse(Options, options)
+  if (!parsed.success) throw new Error(`Book settings: ${parsed.issues.map((issue) => `${v.getDotPath(issue)}: ${issue.message}`).join('; ')}`)
+  if (!book.recipes.length) throw new Error('There are no recipes to print.')
+  const { notes: kinds, ...settings } = parsed.output
+
+  const others = book.recipes.some((r) => r.category.trim()) ? 'Other recipes' : ''
+  const chapterOf = (r) => r.category.trim() || others
+  const names = [...new Set(book.recipes.map(chapterOf))]
+  const rows = (list, id) => list.filter((row) => row.recipeId === id).sort((a, b) => a.order - b.order)
+  const chapters = [...names.filter((name) => name !== others), ...names.filter((name) => name === others)].map((name) => ({
+    name,
+    recipes: book.recipes
+      .filter((r) => chapterOf(r) === name)
+      .sort((a, b) => byName(a.title, b.title))
+      .map((r) => ({
+        id: r.id,
+        title: r.title,
+        intro: r.intro,
+        source: r.source,
+        facts: [['Makes', r.yield], ['Prep', r.prepTime], ['Cook', r.cookTime]].filter(([, value]) => value),
+        ingredients: rows(book.ingredients, r.id).map(printedLine),
+        steps: rows(book.steps, r.id).map(({ id, section, text }) => ({ id, section, text: withFractions(text) })),
+        notes: book.notes.filter((n) => n.recipeId === r.id && kinds.includes(n.kind)).map(({ on, kind, text }) => ({ on, kind, text: withFractions(text) })),
+      })),
+  }))
+  const recipes = chapters.flatMap((c) => c.recipes)
+  return {
+    settings,
+    measuring: measuring(book.recipes),
+    chapters,
+    titles: [...recipes].sort((a, b) => byName(a.title, b.title)).map((r) => r.id),
+    index: ingredientIndex(recipes, book.ingredients),
+  }
+}

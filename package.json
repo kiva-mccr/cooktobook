@@ -14,10 +14,13 @@
     "score": "node test/score.js"
   },
   "devDependencies": {
+    "pdfjs-dist": "^6.5.438",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@myriaddreamin/typst-ts-web-compiler": "^0.7.0",
+    "@myriaddreamin/typst.ts": "^0.7.0",
     "parse-ingredient": "^3.2.1",
     "valibot": "^1.6.0"
   }

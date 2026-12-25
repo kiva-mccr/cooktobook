@@ -1,0 +1,18 @@
+{
+  "files": ["Newsreader-400", "Newsreader-400i", "Newsreader-600", "IBMPlexSans-400", "IBMPlexSans-600"],
+  "body": "Newsreader",
+  "label": "IBM Plex Sans",
+  "size": 12,
+  "bold": 600,
+  "titleSize": 34,
+  "titleWeight": 600,
+  "introItalic": true,
+  "labelSize": 9.5,
+  "labelSpacing": 0.08,
+  "stripSize": 10.5,
+  "noteSize": 11,
+  "rule": 0.75,
+  "ruleBelow": true,
+  "grams": "brackets",
+  "steps": "plain"
+}

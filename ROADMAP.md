@@ -7,7 +7,7 @@ Each step should leave something usable on its own.
 - [x] Repository and first page
 - [x] **Engine:** recipe format, ingredient parser, density table and conversion rules, with tests. No screens.
 - [x] **Measure the parser** on 300 real ingredient lines. First blind run: amount and unit right on 98.7%, ingredient name on 93.3%.
-- [ ] **PDF book:** one template, the standard layout, two type styles, letter and A4.
+- [x] **PDF book:** one template, the standard layout, two type styles, letter and A4, bound or binder. No screen yet.
 - [ ] **App:** add, edit and browse recipes, check ingredients, build a book. Stored on the device.
 - [ ] **Scaled printing:** half, double and so on.
 - [ ] **Google Drive sync,** optional.
@@ -19,8 +19,8 @@ Later, maybe: nutrition, baker's percentages.
 ## Not yet verified
 
 - How well the parser reads home cooks' own shorthand. It was measured on newspaper recipes.
-- Typst (the typesetting tool) running in the browser, and its download size.
-- Licences of the fonts we want to put in the PDF.
+- Making the PDF in Safari, Firefox and on phones. It works in Chromium.
+- Whether GitHub Pages compresses the typesetting tool: 11 MB if it does, 28 MB if not.
 - Google sign-in from a static page, and Google's review before going public.
 - Reading text from phone photos in the browser.
 - The export formats of Paprika and Recipe Keeper.
@@ -28,10 +28,10 @@ Later, maybe: nutrition, baker's percentages.
 ## Still open
 
 - Finer styling of the book.
-- What happens when a recipe runs past one page.
 - Which figure to use for baking soda, yeast and dried cranberries, where the two sources differ most.
 - The project name.
 
 ## Known problems
 
-None yet.
+- The book prints emoji, and Chinese, Japanese, Hebrew and Arabic letters, as empty boxes.
+- Ingredient lines read wrongly: "1 000 g flour" (space inside the number), "0 cups flour" (prints 0.1 g), "8 fl. oz. milk" and "1 cup (warm) water" (no weight).
