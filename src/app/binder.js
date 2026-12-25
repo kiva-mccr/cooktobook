@@ -65,7 +65,10 @@ export function binderChanges(now, records, { off = [], indexes = false } = {}) 
   const print = []
   for (const [key, sheet] of Object.entries(current)) {
     const was = now.sheets[key]
-    if (was?.print === sheet.print) continue
+    if (was?.print === sheet.print) {
+      after[key] = sheet // the cup size may differ, which only "How to measure" shows
+      continue
+    }
     const on = !off.includes(key)
     print.push({ key, was, on, title: sheet.title, chapter: sheet.chapter })
     if (on) after[key] = sheet

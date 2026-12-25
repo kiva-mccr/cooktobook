@@ -73,3 +73,10 @@ test('a binder from before gets all its contents sheets', () => {
   const { contents, contentsOut, next } = binderChanges({ ...now, contents: false }, all)
   expect([contents, contentsOut, next.contents]).toEqual([['Breads', 'Soups'], [], true])
 })
+
+test('another cup size changes only the measuring sheet, if no line has a weight', () => {
+  const dust = record('Dust', 'Breads', { ingredients: '1 cup unicorn dust' })
+  const changes = binderChanges(wholeBinder([buns, dust], look), [buns, edit(dust, { measures: 'metric' })])
+  expect(brief(changes)).toEqual({ ...nothing, measuring: true })
+  expect(changes.next.sheets[dust.key].measures).toBe('metric')
+})

@@ -29,7 +29,7 @@ export function BinderLine({ binder, records, onFiled, onForget }) {
   if (binder?.made) {
     return (
       <div class="binder row split">
-        <p><strong>Are the sheets from your last PDF in the binder?</strong></p>
+        <p><strong>Are the sheets from your last binder PDF in the binder?</strong></p>
         <Filed onFiled={onFiled} onForget={onForget} />
       </div>
     )
@@ -91,9 +91,15 @@ export function Changes({ records, binder, onMade, onFiled }) {
   const { print, out, contents, contentsOut, measuring, next, only } = binderChanges(now, records, { off, indexes })
   const chosen = print.filter((item) => item.on)
   const waiting = wholeBook(records.filter((r) => chosen.some((item) => item.key === r.key))).ingredients.filter((line) => line.status === 'flagged').length
-  const something = chosen.length > 0 || contents.length > 0 || measuring || indexes
+  const something = chosen.length > 0 || contents.length > 0 || measuring || only.index.length > 0
   const ready = maker.state.step === 'ready'
-  const make = async () => (await maker.make(wholeBook(records), { ...now.look, binding: 'binder', only })) && onMade(next)
+  // What this PDF holds. Another tab may have made a different one since.
+  const made = useRef()
+  async function make() {
+    if (!(await maker.make(wholeBook(records), { ...now.look, binding: 'binder', only }))) return
+    made.current = next
+    onMade(next)
+  }
   const flip = (key) => (setOff(off.includes(key) ? off.filter((k) => k !== key) : [...off, key]), maker.again())
 
   return (
@@ -125,9 +131,9 @@ export function Changes({ records, binder, onMade, onFiled }) {
           )}
           {contentsOut.map((name) => <Item key={name} take name={name ? `Contents: ${name}` : 'Contents'}>This list is no longer needed. Take it out.</Item>)}
           {measuring && <Item name="How to measure">Swap for the old sheet.</Item>}
-          <Tick name="Both indexes" checked={indexes} onChange={() => (setIndexes(!indexes), maker.again())}>
+          {Object.keys(next.sheets).length > 0 && <Tick name="Both indexes" checked={indexes} onChange={() => (setIndexes(!indexes), maker.again())}>
             {now.indexes && nothingElse ? 'They are up to date.' : 'They go out of date with most changes. Print them now and then.'}
-          </Tick>
+          </Tick>}
         </ul>
       </section>
       <div class="field" role="status">
@@ -136,7 +142,7 @@ export function Changes({ records, binder, onMade, onFiled }) {
             <p><strong>{maker.state.sheets === 1 ? '1 sheet is ready.' : `${maker.state.sheets ?? 'Your'} sheets are ready.`}</strong></p>
             <div class="row">
               <a class="btn go" href={maker.state.url} download="binder-changes.pdf">Download PDF</a>
-              <Filed onFiled={() => onFiled()} />
+              <Filed onFiled={() => onFiled(made.current)} />
             </div>
             <small>Tap the second button once the sheets are printed and in place. Until then, this list stays as it is.</small>
           </>

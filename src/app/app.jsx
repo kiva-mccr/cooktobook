@@ -194,17 +194,22 @@ export function App() {
     const { binder: latest } = await load().catch(() => ({ binder }))
     return keep({ binder: { now: null, made: null, changed: new Date().toISOString(), ...latest, ...parts } }, said, undo)
   }
-  const madePdf = (pages) => setBinder({ made: pages })
+  const madePdf = (pages) => (setBinder({ made: pages }), pages)
   async function filed(pages) {
+    if (!pages) return
     const back = () => keep({ binder: binder ?? null }, 'Undone.')
     if (await setBinder({ now: pages, made: null, changed: new Date().toISOString() }, 'Noted: the sheets are in your binder.', back)) go('recipes')
   }
   async function openCopy(file) {
     try {
       const { count, ...changes } = mergeCopy(readCopy(await file.text()), { records, choices, binder })
+      // Lines waiting here may have got their match from the copy.
+      const others = records.filter((r) => !changes.records.some((c) => c.key === r.key))
+      const { changed, lines } = fillIn(others, changes.choices)
+      changes.records.push(...changed)
       const before = records.filter((r) => changes.records.some((c) => c.key === r.key))
       const added = changes.records.filter((c) => !records.some((r) => r.key === c.key)).map((c) => c.key)
-      const said = [count.added && `${count.added} added`, count.updated && `${count.updated} updated`, count.kept && `${count.kept} left alone because yours is newer`, count.unread && `${count.unread} could not be read`].filter(Boolean)
+      const said = [count.added && `${count.added} added`, count.updated && `${count.updated} updated`, count.kept && `${count.kept} left alone because yours is newer`, lines > 0 && `${plural(lines, 'more line', 'more lines')} got a weight`, changes.binder && 'what is in your printed binder', count.unread && `${count.unread} could not be read`].filter(Boolean)
       await keep(changes, said.length ? `Copy opened: ${said.join(', ')}.` : 'Copy opened. You already had everything in it.', said.length ? () => keep({ records: before, gone: added, choices, binder: binder ?? null }, 'Undone.') : undefined)
     } catch (error) {
       setTrouble(error.message)
@@ -245,8 +250,8 @@ export function App() {
       const slot = `note ${record.key}`
       return <Recipe key={record.key} book={record.book} start={typing.read(slot)} onType={(note) => typing.write(slot, note)} onNotes={(notes, said) => keep({ records: [changedRecord(record, { ...record.book, notes })] }, said, said && (() => keep({ records: [record] })))} />
     }
-    if (at.screen === 'book' && records.length) return <Book book={wholeBook(records)} binder={binder} onMade={(ids, look) => madePdf(wholeBinder(byId(ids), look))} onFiled={() => filed(binder.made)} onHave={(ids, look) => filed({ ...wholeBinder(byId(ids), look), contents: false })} />
-    if (at.screen === 'changes' && binder?.now) return <Changes records={records} binder={binder} onMade={madePdf} onFiled={(pages) => filed(pages ?? binder.made)} />
+    if (at.screen === 'book' && records.length) return <Book book={wholeBook(records)} binder={binder} inBinder={records.filter((r) => binder?.now?.sheets[r.key]).map(idOf)} onMade={(ids, look) => madePdf(wholeBinder(byId(ids), look))} onFiled={filed} onHave={(ids, look) => filed({ ...wholeBinder(byId(ids), look), contents: false })} />
+    if (at.screen === 'changes' && binder?.now) return <Changes records={records} binder={binder} onMade={madePdf} onFiled={filed} />
     return <Recipes book={wholeBook(records)} records={records} binder={binder} onFiled={() => filed(binder.made)} onForget={() => setBinder({ made: null })} onSaveCopy={saveCopy} onOpenCopy={openCopy} />
   }
 

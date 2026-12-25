@@ -68,7 +68,7 @@ export function mergeCopy(copy, { records, choices, binder }) {
     } else if (record.changed !== own.changed) count.kept++
   }
   const names = new Set(choices.own.map((entry) => entry.names[0]))
-  const newer = copy.binder && (!binder || Date.parse(copy.binder.changed) > Date.parse(binder.changed))
+  const newer = copy.binder?.now && (!binder?.now || Date.parse(copy.binder.changed) > Date.parse(binder.changed))
   return {
     records: changes,
     ...(newer && { binder: copy.binder }),

@@ -5,7 +5,7 @@
 //   the real one needs the 11 MB typesetter. Make the pictures again with
 //   `npm run previews` when the book's design changes; a test reminds you.
 // - Each picture file holds eight pages, one for each set of notes.
-import { useState } from 'preact/hooks'
+import { useRef, useState } from 'preact/hooks'
 import { byName } from '../book/pages.js'
 import { Filed } from './changes.jsx'
 import { Choice } from './choice.jsx'
@@ -23,7 +23,8 @@ function remembered() {
   }
 }
 
-export function Book({ book, binder, onMade, onFiled, onHave }) {
+// `inBinder` are the ids of the recipes in the printed binder.
+export function Book({ book, binder, inBinder = [], onMade, onFiled, onHave }) {
   const [look, setLook] = useState(remembered)
   const [choosing, setChoosing] = useState(false)
   const [without, setWithout] = useState([])
@@ -46,14 +47,15 @@ export function Book({ book, binder, onMade, onFiled, onHave }) {
   const ids = new Set(chosen.map((r) => r.id))
   const waiting = book.ingredients.filter((line) => ids.has(line.recipeId) && line.status === 'flagged').length
 
-  // A binder of a few recipes beside the usual one is something else, so it
-  // never replaces what is known about that.
-  const isBinder = look.binding === 'binder' && Boolean(onMade) && (!binder?.now || chosen.length === recipes.length)
+  // A PDF without some of the sheets in the binder is something else, such as a
+  // gift booklet, so it never replaces what is known about the binder.
+  const isBinder = look.binding === 'binder' && Boolean(onMade) && (!binder?.now || inBinder.every((id) => ids.has(id)))
+  const made = useRef() // what this PDF holds
   async function make() {
     const date = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
     const part = (list) => list.filter((row) => ids.has(row.recipeId))
     const pages = { recipes: chosen, ingredients: part(book.ingredients), steps: part(book.steps), notes: part(book.notes) }
-    if ((await maker.make(pages, { ...look, title: look.title.trim() || usual.title, date })) && isBinder) onMade([...ids], look)
+    if ((await maker.make(pages, { ...look, title: look.title.trim() || usual.title, date })) && isBinder) made.current = onMade([...ids], look)
   }
 
   const page = kinds.reduce((sum, kind, i) => sum + (look.notes.includes(kind) ? 2 ** i : 0), 0)
@@ -93,7 +95,7 @@ export function Book({ book, binder, onMade, onFiled, onHave }) {
                 <p><strong>Your book is ready.</strong></p>
                 <div class="row">
                   <a class="btn go" href={maker.state.url} download={file}>Download PDF</a>
-                  {isBinder && <Filed onFiled={onFiled} />}
+                  {isBinder && <Filed onFiled={() => onFiled(made.current)} />}
                 </div>
                 {isBinder && <small>Tap the second button once it is printed. After that, you can print only what changes.</small>}
               </>

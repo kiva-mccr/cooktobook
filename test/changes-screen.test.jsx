@@ -6,6 +6,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/preact'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../src/app/app.jsx'
+import { makeCopy } from '../src/app/backup.js'
 import { changedRecord, load, newRecord, save } from '../src/app/store.js'
 import { bookPages } from '../src/book/pages.js'
 import { makePdf } from '../src/book/pdf.js'
@@ -62,7 +63,7 @@ test('after printing the binder, a new recipe is printed alone', async () => {
   expect(printed().index).toHaveLength(3)
   await screen.findByText('Your binder is up to date.')
   await press('Undo')
-  await screen.findByText(/last PDF in the binder/)
+  await screen.findByText(/last binder PDF in the binder/)
 })
 
 test('the question about the last PDF outlives a reload, and can be dismissed', async () => {
@@ -130,4 +131,45 @@ test('a change made elsewhere takes the finished PDF away', async () => {
   other.postMessage('saved')
   await waitFor(() => expect(screen.queryByRole('link', { name: 'Download PDF' })).toBe(null))
   other.close()
+})
+
+test('what another tab did with its PDF does not lose the binder', async () => {
+  await printBinder()
+  await save({ records: [make('Loaf', 'Breads')] })
+  open('#changes')
+  await press('Make the PDF')
+  await screen.findByRole('link', { name: 'Download PDF' })
+  await waitFor(async () => expect((await load()).binder.made).toBeTruthy())
+  const { binder } = await load()
+  await save({ binder: { ...binder, made: null } })
+  await press('They’re in my binder')
+  await screen.findByText('Your binder is up to date, except its indexes.')
+  expect(Object.keys((await load()).binder.now.sheets)).toHaveLength(3)
+})
+
+test('a binder that leaves out a recipe can be printed again', async () => {
+  open('#book')
+  await tick('Choose')
+  await tick('Soup')
+  await press('Make the PDF')
+  await press('They’re in my binder')
+  await screen.findByText('1 recipe has changed since you last printed your binder.')
+  open('#book')
+  await tick('Choose')
+  await tick('Soup')
+  await tick('Editorial')
+  await press('Make the PDF')
+  await press('They’re in my binder')
+  await waitFor(async () => expect((await load()).binder.now.look.style).toBe('editorial'))
+})
+
+test('a copy also brings the matches to lines waiting here, so the binder stays right', async () => {
+  const salty = newRecord(makeRecipe({ title: 'Salty', ingredients: '1 tsp salt' }))
+  await save({ records: [salty] })
+  const copy = makeCopy({ records: [salty], choices: { ...noChoices, picks: { salt: 'table salt' } } })
+  open()
+  await user.upload(await screen.findByLabelText('Open a copy'), new File([copy], 'copy.json', { type: 'application/json' }))
+  await waitFor(async () => expect((await load()).records.find((r) => r.key === salty.key).book.ingredients[0].status).toBe('weighed'))
+  await press('Undo')
+  await waitFor(async () => expect((await load()).records.find((r) => r.key === salty.key).book.ingredients[0].status).toBe('flagged'))
 })

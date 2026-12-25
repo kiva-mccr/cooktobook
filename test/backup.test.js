@@ -85,6 +85,8 @@ test('the printed binder goes along, and the latest one wins', () => {
   expect(mergeCopy(copy, { records: [], choices: noChoices, binder: old }).binder).toEqual(newer)
   expect('binder' in mergeCopy(copy, { records: [], choices: noChoices, binder: newer })).toBe(false)
   expect('binder' in mergeCopy(copyOf(records), { records: [], choices: noChoices, binder: old })).toBe(false)
+  const unprinted = { now: null, made: pages, changed: '2026-03-01T00:00:00.000Z' }
+  expect(mergeCopy(copy, { records: [], choices: noChoices, binder: unprinted }).binder).toEqual(newer)
   const damaged = readCopy(makeCopy({ records, choices: noChoices, binder: { now: 5 } }))
   expect([damaged.records.length, damaged.binder]).toEqual([1, undefined])
 })
