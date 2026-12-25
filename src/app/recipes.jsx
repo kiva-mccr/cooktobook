@@ -21,12 +21,13 @@ function Switcher({ shelf, here, everything, onOpen }) {
     document.addEventListener('keydown', escape)
     return () => (document.removeEventListener('pointerdown', outside), document.removeEventListener('keydown', escape))
   }, [open])
+  const left = (e) => e.relatedTarget && !box.current.contains(e.relatedTarget) && setOpen(false)
   const count = (id) => {
     const n = everything.filter((r) => isIn(r, id)).length
     return n === 1 ? '1 recipe' : `${n} recipes`
   }
   return (
-    <div class="switch" ref={box}>
+    <div class="switch" ref={box} onFocusOut={left}>
       <h1>
         <button class="name" ref={button} aria-expanded={open} onClick={() => setOpen(!open)}>
           {here.name}
@@ -74,16 +75,22 @@ export function NewBook({ onStart }) {
 
 /** Ticking which recipes are in the open book. */
 export function ChooseRecipes({ here, everything, onSave }) {
-  const [on, setOn] = useState(everything.filter((r) => isIn(r, here.id)).map((r) => r.key))
+  // Only what is ticked or unticked here is saved: another tab may add more.
+  const [flipped, setFlipped] = useState([])
+  const on = everything.filter((r) => isIn(r, here.id) !== flipped.includes(r.key)).map((r) => r.key)
+  const flip = (next) => {
+    const key = [...on, ...next].find((k) => on.includes(k) !== next.includes(k))
+    setFlipped(flipped.includes(key) ? flipped.filter((k) => k !== key) : [...flipped, key])
+  }
   const title = (r) => r.book.recipes[0].title
   const options = Object.fromEntries([...everything].sort((a, b) => byName(title(a), title(b))).map((r) => [r.key, title(r)]))
   return (
     <>
       <h1>Recipes in {here.name}</h1>
       <div class="form">
-        <Choice many label="Recipes" options={options} value={on} onChange={setOn} />
+        <Choice many label="Recipes" options={options} value={on} onChange={flip} />
         <div class="bar row">
-          <button class="btn go" onClick={() => onSave(on)}>Save</button>
+          <button class="btn go" onClick={() => onSave(flipped.map((key) => [key, on.includes(key)]))}>Save</button>
           <a class="btn plain" href="#recipes">Cancel</a>
         </div>
       </div>

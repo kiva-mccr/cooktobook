@@ -17,13 +17,17 @@ const kinds = ['story', 'tip', 'warning']
 
 const usual = { title: usualName, subtitle: '', style: 'kitchen-legible', paper: 'us-letter', binding: 'binder', notes: kinds }
 const slot = (id) => (id === first ? 'book' : `book ${id}`)
-/** How this book looked last time. */
-export function remembered(id = first) {
+const saved = (id) => {
   try {
-    return { ...usual, ...JSON.parse(localStorage.getItem(slot(id))) }
+    return JSON.parse(localStorage.getItem(slot(id))) ?? {}
   } catch {
-    return usual
+    return {}
   }
+}
+/** How this book looked last time. A new one starts in the first book's style. */
+export function remembered(id = first) {
+  const { style = usual.style, paper = usual.paper } = saved(first)
+  return { ...usual, style, paper, ...saved(id) }
 }
 
 // `inBinder` are the ids of the recipes in the printed binder. The title of a
@@ -33,6 +37,12 @@ export function Book({ id = first, name, onName, book, binder, inBinder = [], on
   const [choosing, setChoosing] = useState(false)
   const [without, setWithout] = useState([])
   const maker = useMaker()
+  // Not at every key, and also when this screen closes meanwhile.
+  const timer = useRef()
+  function rename(name) {
+    clearTimeout(timer.current)
+    if (name && onName) timer.current = setTimeout(() => onName(name), 400)
+  }
 
   // A changed setting makes the finished PDF out of date.
   const { again } = maker
@@ -44,7 +54,7 @@ export function Book({ id = first, name, onName, book, binder, inBinder = [], on
       localStorage.setItem(slot(id), JSON.stringify(next))
     } catch {}
   }
-  const field = (part) => ({ value: look[part], onInput: (e) => change({ [part]: e.target.value }) })
+  const field = (part) => ({ value: look[part], onInput: (e) => (change({ [part]: e.target.value }), part === 'title' && rename(e.target.value.trim())) })
   const title = look.title.trim() || name || usual.title
 
   const recipes = [...book.recipes].sort((a, b) => !a.category.trim() - !b.category.trim() || byName(a.category.trim(), b.category.trim()) || byName(a.title, b.title))
@@ -70,7 +80,7 @@ export function Book({ id = first, name, onName, book, binder, inBinder = [], on
       {id === all.id && <p class="narrow">Every recipe from all your books, as one book. A recipe that is in two books prints once.</p>}
       <div class="make">
         <div class="form">
-          <label class="field">Title<input type="text" {...field('title')} onChange={() => look.title.trim() && onName?.(look.title.trim())} /></label>
+          <label class="field">Title<input type="text" {...field('title')} /></label>
           <label class="field">Line under the title<input type="text" placeholder="Recipes from our family" {...field('subtitle')} /></label>
           <div class="field">
             Recipes

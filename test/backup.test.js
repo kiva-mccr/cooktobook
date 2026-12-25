@@ -125,5 +125,33 @@ test('a recipe saved before there were several books is in the first one', async
   const loaded = (await load()).records.find((r) => r.key === old.key)
   expect([isIn(loaded, first), isIn(loaded, 'x'), isIn(loaded, all.id)]).toEqual([true, false, true])
   expect(withBook(loaded, 'x', true).books).toEqual([first, 'x'])
-  expect(changedRecord(withBook(loaded, first, false), loaded.book).books).toEqual([])
+  expect(withBook(loaded, first, false)).toMatchObject({ books: [], changed: loaded.changed })
+})
+
+test('text and books each have their own date', () => {
+  const family = { id: first, name: 'Family', changed: january }
+  const [drinks, mine] = ['x', 'mine'].map((id) => ({ id, name: id, changed: january }))
+  const old = { ...at(record('Cider'), january), books: [first, 'mine'] }
+  const edited = { ...old, changed: february, book: { ...old.book, recipes: [{ ...old.book.recipes[0], intro: 'New' }] } }
+  const ticked = { ...old, books: [first, 'x'], sorted: march }
+  const opened = (theirs, own) => mergeCopy(readCopy(makeCopy({ records: [theirs], choices: noChoices, books: [family, drinks] })), { records: [own], choices: noChoices, books: [family, mine] })
+  // Ticking a book elsewhere never brings an older text, nor leaves a book the copy does not know.
+  expect(opened(ticked, edited).records).toEqual([{ ...edited, books: [first, 'x', 'mine'], sorted: march }])
+  expect(opened({ ...edited, books: [first] }, ticked).records).toEqual([{ ...edited, books: [first, 'x'], sorted: march }])
+  expect(opened({ ...edited, books: [first] }, old).records).toEqual([edited])
+  expect(opened(old, old).records).toEqual([])
+})
+
+test('on an empty device, a copy without the first book does not leave an empty one', () => {
+  const books = [{ id: 'x', name: 'Cocktails', changed: january }]
+  const negroni = newRecord(record('Negroni').book, ['x'])
+  const copy = readCopy(makeCopy({ records: [negroni], choices: noChoices, books }))
+  expect(mergeCopy(copy, { records: [], choices: noChoices, books: shelf }).books).toEqual(books)
+  expect(mergeCopy(copy, { records: [record('Bread')], choices: noChoices, books: shelf }).books).toEqual([...shelf, ...books])
+})
+
+test('damage to the books never holds back a recipe', () => {
+  const x = { id: 'x', name: 'Cocktails', changed: january }
+  const copy = readCopy(makeCopy({ records: [{ ...record('Bread'), books: null }], choices: noChoices, books: [{ id: 5 }, x] }))
+  expect([copy.records.length, copy.books]).toEqual([1, [x]])
 })
