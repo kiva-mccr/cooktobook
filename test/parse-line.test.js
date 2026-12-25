@@ -46,6 +46,20 @@ test.each([
   ['1,000 g flour', 1000, null, 'gram', 'flour', ''],
   ['1 lg. can evaporated milk', 1, null, 'can', 'evaporated milk', ''],
   ['12 oz. bag chocolate chips', 12, null, 'ounce', 'chocolate chips', ''],
+  // A stray dot, and the amount at the end.
+  ['3. c. sugar', 3, null, 'cup', 'sugar', ''],
+  ['1/2. tsp. vanilla', 0.5, null, 'teaspoon', 'vanilla', ''],
+  ['2. lb beef', 2, null, 'pound', 'beef', ''],
+  ['honey (½ c)', 0.5, null, 'cup', 'honey', ''],
+  ['• Honey, 2 tbsp', 2, null, 'tablespoon', 'Honey', ''],
+  ['Flour - 2 cups', 2, null, 'cup', 'Flour', ''],
+  ['Flour, 1 - 2 cups', 1, 2, 'cup', 'Flour', ''],
+  ['milk (about 1/4 to 1/2 c.)', 0.25, 0.5, 'cup', 'milk', ''],
+  ['chopped walnuts (1 c)', 1, null, 'cup', 'walnuts', 'chopped'],
+  ['butter for the pan (1 tbsp)', 1, null, 'tablespoon', 'butter', 'for the pan'],
+  ['garlic (3 cloves)', 3, null, 'clove', 'garlic', ''],
+  ['1. T-bone steak', 1, null, null, 'T-bone steak', ''],
+  ['eggs (2)', null, null, null, 'eggs', '(2)'],
   ['1 cup 2% milk', 1, null, 'cup', '2% milk', ''],
 ])('%s', (line, quantity, quantityMax, unit, ingredient, preparation) => {
   expect(parseLine(line)).toMatchObject({ kind: 'ingredient', quantity, quantityMax, unit, ingredient, preparation, doubts: [] })
@@ -78,6 +92,16 @@ test.each([
   '4 1/2-ounce slices ham',
   '5 ounces plus 1 tablespoon butter',
   '1 cup salt and pepper',
+  '3. cup of sugar',
+  '3. stick butter',
+  'milk (1 c?)',
+  'flour (1 heaping cup)',
+  'Flour, 1,5 cups',
+  'butter or margarine (1 c)',
+  'butter and sugar (1 c)',
+  'cumin, cloves (1 t. each)',
+  'water (1 cup) and sugar',
+  'sugar, 1 cup, divided',
 ])('in doubt: %s', (line) => {
   expect(parseLine(line).doubts).not.toEqual([])
 })
@@ -101,6 +125,17 @@ test('marks show where each part sits in the original line', () => {
   ])
 })
 
+test('marks of an amount at the end stay in the order of the line', () => {
+  const line = '• chopped pecans, toasted (about 1 c)'
+  expect(parseLine(line).marks.map((m) => [m.part, line.slice(m.start, m.end)])).toEqual([
+    ['preparation', 'chopped'],
+    ['ingredient', 'pecans'],
+    ['preparation', 'toasted'],
+    ['quantity', '1'],
+    ['unit', 'c'],
+  ])
+})
+
 test.each(['', '   ', '-', '1', '1 cup', '(', '½'])('odd input does not crash: "%s"', (line) => {
   expect(parseLine(line).original).toBe(line)
 })
@@ -121,6 +156,6 @@ test('300 real lines: the score holds, and marks never overlap', () => {
 
 test('long junk does not freeze the page', () => {
   const started = performance.now()
-  for (const junk of [' ', '1 ', 'a ', '1/', ', ', '(', 'chopped ']) parseLine(`1 cup ${junk.repeat(5000 / junk.length)}x`)
+  for (const junk of [', 1 c', '(1 c) ', ' ', '1 ', 'a ', '1/', ', ', '(', 'chopped ']) parseLine(`1 cup ${junk.repeat(5000 / junk.length)}x`)
   expect(performance.now() - started).toBeLessThan(3000)
 })

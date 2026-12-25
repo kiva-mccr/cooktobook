@@ -52,6 +52,13 @@ function preparations(text) {
   return words.filter((word) => !neutral.has(word))
 }
 
+/** What follows the ingredient, up to an amount at the end: "tahini (1 c)". */
+export function afterIngredient({ original, marks }) {
+  const end = marks.findLast((m) => m.part === 'ingredient')?.end ?? original.length
+  const amount = marks.find((m) => m.start >= end && ['quantity', 'unit'].includes(m.part))
+  return amount ? original.slice(end, amount.start).replace(/[\s,(–—-]*(?:about|approximately|around)?\s*$/i, '') : original.slice(end)
+}
+
 /** The name a table entry goes by, such as "pecans, chopped". */
 export const entryName = (entry) => (entry.prep && !entry.prep.includes('') ? `${entry.names[0]}, ${entry.prep[0]}` : entry.names[0])
 
@@ -61,7 +68,7 @@ function findEntry(parsed, entries) {
   const named = [full, short].map((name) => entries.filter((e) => e.names.some((n) => plain(n) === name))).find((list) => list.length)
   // "sugar, powdered" is powdered sugar.
   const first = parsed.marks.findIndex((m) => m.part === 'ingredient')
-  const tail = parsed.original.slice(parsed.marks[first]?.end ?? parsed.original.length).match(/^\s*[,(]\s*([^,;()]+)/)?.[1].trim() ?? ''
+  const tail = afterIngredient(parsed).match(/^\s*[,(]\s*([^,;()]+)/)?.[1].trim() ?? ''
   const turned = tail && plain(`${tail} ${parsed.ingredient}`)
   const inverted = turned && entries.find((e) => e.names.some((n) => plain(n) === turned))
   if (inverted && !(inverted.prep && !inverted.prep.includes(''))) return { entry: inverted }
@@ -70,7 +77,10 @@ function findEntry(parsed, entries) {
   // "fresh currants" are not the dried ones the table means.
   if (/^fresh\b/.test(full) && named[0].names.some((n) => n.startsWith('dried '))) return { reason: 'not in the table' }
   // One or two unknown words after the name may make it another food: "mustard, dry".
-  if (/^\S+(?:\s\S+)?$/.test(tail) && !harmless.test(tail)) return { reason: 'no figure for this kind' }
+  // Before an amount at the end it can be a whole second food: "butter, light
+  // brown sugar (1 cup)".
+  const amountLast = parsed.marks.some((m, i) => i > first && m.part === 'quantity')
+  if ((amountLast || /^\S+(?:\s\S+)?$/.test(tail)) && tail && !harmless.test(tail)) return { reason: 'no figure for this kind' }
 
   const at = parsed.marks[first]?.start ?? 0
   const said = (test) => preparations(parsed.marks.filter((m) => m.part === 'preparation' && test(m)).map((m) => parsed.original.slice(m.start, m.end)).join(' '))

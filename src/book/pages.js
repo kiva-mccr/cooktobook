@@ -39,8 +39,9 @@ export const withFractions = (line) =>
 const byName = (a, b) => a.localeCompare(b, 'en', { sensitivity: 'base', numeric: true })
 
 const typedGrams = /\d\s*(?:g|gr|gm|gms|grams?|kg|kilos?|kilograms?)(?![\p{L}\d])/iu
-// What belongs to the amount after its unit: "tsp.", "/240 ml", "(8 oz)".
-const rest = /^\.?(?:\s*\/\s*[\d.,/⁄\s½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞]+[a-z]+\.?)?(\s*\([^)]*\))?/i
+// What belongs to the amount after its unit: "tsp.", "/240 ml", "(8 oz)", and
+// the bracket that closes "tahini (1 c)".
+const rest = /^\.?(?:\s*\/\s*[\d.,/⁄\s½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞]+[a-z]+\.?)?(\s*\([^)]*\))?\)?/i
 
 export function printedLine({ id, section, original, marks, status, quantity, grams, gramsMax, size, also }) {
   const line = { id, section, before: withFractions(original), grams: null, after: '' }

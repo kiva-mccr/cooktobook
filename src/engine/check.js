@@ -11,7 +11,7 @@
 //   marked and never equal one in the table. They count as liquids, so "8 oz" of
 //   them is asked about and never taken for a weight.
 import { parseLine } from './parse-line.js'
-import { entryName, weigh } from './weigh.js'
+import { afterIngredient, entryName, weigh } from './weigh.js'
 import table from './weights.json' with { type: 'json' }
 
 export const partNames = ['quantity', 'unit', 'ingredient', 'preparation']
@@ -40,8 +40,8 @@ export function pickKey(line) {
   if (!named.length) return ''
   const amount = line.marks.filter((m) => ['quantity', 'unit'].includes(m.part) && m.end <= named[0].start).at(-1)
   const end = named.at(-1).end
-  const name = line.original.slice(amount?.end ?? named[0].start, end).replace(/^[\s.,]*(?:\([^)]*\)\s*)?(?:of\s+)?/i, '')
-  const tail = line.original.slice(end).replace(/^[\s,;(]+|[\s).]+$/g, '')
+  const name = line.original.slice(amount?.end ?? line.marks[0].start, end).replace(/^[\s.,]*(?:\([^)]*\)\s*)?(?:of\s+)?/i, '')
+  const tail = afterIngredient(line).replace(/^[\s,;(]+|[\s(),.–—-]+$/g, '')
   return `${name}${tail && !harmless.test(tail) ? `, ${tail}` : ''}`.toLowerCase().replace(/\s+/g, ' ')
 }
 export const pickFor = (line, { picks }) => (Object.hasOwn(picks, pickKey(line)) ? picks[pickKey(line)] : undefined)
