@@ -1,0 +1,107 @@
+// Purpose: knows which sheets are in the printed binder, and which of them are
+// new, changed or gone since. No screen and no typesetting here.
+//
+// Rules and pitfalls:
+// - `print` is everything on a recipe's sheet, as text. A sheet is out of date
+//   when that text differs, so an edit that prints the same asks for nothing.
+//   Row ids are left out, because they can change while the sheet does not.
+// - The contents sheets are worked out from the titles and chapters of the
+//   sheets in the binder, also when a recipe has changed since.
+// - Making a PDF only sets `made`. It becomes `now` when the user says that the
+//   sheets are in the binder, because a site cannot see the printer.
+import * as v from 'valibot'
+import { bookPages, byName, measuring } from '../book/pages.js'
+import { measureNames } from '../engine/weigh.js'
+import { wholeBook } from './store.js'
+
+const Pages = v.strictObject({
+  look: v.strictObject({ style: v.picklist(['kitchen-legible', 'editorial']), paper: v.picklist(['us-letter', 'a4']), notes: v.array(v.picklist(['story', 'tip', 'warning'])) }),
+  // One for each recipe, by the key of its record.
+  sheets: v.record(v.string(), v.strictObject({ title: v.string(), chapter: v.string(), measures: v.picklist(measureNames), print: v.string() })),
+  contents: v.boolean(), // false: printed before there was a contents sheet for each chapter
+  indexes: v.boolean(), // whether they are up to date
+})
+export const Binder = v.strictObject({ now: v.nullable(Pages), made: v.nullable(Pages), changed: v.pipe(v.string(), v.isoTimestamp()) })
+
+const idOf = (record) => record.book.recipes[0].id
+const lookOf = ({ style, paper, notes }) => ({ style, paper, notes })
+
+function sheetsOf(records, look) {
+  if (!records.length) return {}
+  const recordOf = new Map(records.map((record) => [idOf(record), record]))
+  const { chapters } = bookPages(wholeBook(records), { ...look, binding: 'binder' })
+  return Object.fromEntries(
+    chapters.flatMap(({ name, recipes }) =>
+      recipes.map(({ id, print, notes, ingredients, steps, ...rest }) => {
+        const place = new Map([...ingredients, ...steps].map((row, i) => [row.id, i]))
+        const plain = (rows) => rows.map(({ id, ...row }) => row)
+        const sheet = { chapter: name, ...rest, ingredients: plain(ingredients), steps: plain(steps), notes: notes.map((n) => ({ ...n, on: place.get(n.on) ?? null })) }
+        const { key, book } = recordOf.get(id)
+        return [key, { title: rest.title, chapter: name, measures: book.recipes[0].measures, print: JSON.stringify(sheet) }]
+      }),
+    ),
+  )
+}
+
+/** The binder when all of these recipes are printed as a whole book. */
+export const wholeBinder = (records, look) => ({ look: lookOf(look), sheets: sheetsOf(records, look), contents: true, indexes: true })
+
+function contentsOf(sheets) {
+  const chapters = new Map()
+  for (const { title, chapter } of Object.values(sheets)) chapters.set(chapter, [...(chapters.get(chapter) ?? []), title])
+  return new Map([...chapters].map(([name, titles]) => [name, titles.sort(byName)]))
+}
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+const measuresOf = (sheets) => Object.values(sheets).map(({ title, measures }) => ({ title, measures })).sort((a, b) => byName(a.title, b.title))
+
+/**
+ * What to print and take out so that the binder `now` holds these recipes. `off`
+ * are the keys of recipes to leave for later, and `indexes` whether to print
+ * those too. `next` is the binder afterwards, and `only` goes to makePdf().
+ */
+export function binderChanges(now, records, { off = [], indexes = false } = {}) {
+  const current = sheetsOf(records, now.look)
+  const after = { ...now.sheets }
+  const print = []
+  for (const [key, sheet] of Object.entries(current)) {
+    const was = now.sheets[key]
+    if (was?.print === sheet.print) {
+      after[key] = sheet // the cup size may differ, which only "How to measure" shows
+      continue
+    }
+    const on = !off.includes(key)
+    print.push({ key, was, on, title: sheet.title, chapter: sheet.chapter })
+    if (on) after[key] = sheet
+  }
+  const out = []
+  for (const [key, { title, chapter }] of Object.entries(now.sheets)) {
+    if (current[key]) continue
+    out.push({ key, title, chapter })
+    delete after[key]
+  }
+
+  const [before, lists] = [now.contents ? contentsOf(now.sheets) : new Map(), contentsOf(after)]
+  for (const item of print) {
+    const titles = contentsOf({ ...after, [item.key]: current[item.key] }).get(item.chapter)
+    item.follows = titles[titles.indexOf(item.title) - 1]
+  }
+  const contents = [...lists].filter(([name, titles]) => !same(titles, before.get(name))).map(([name, titles]) => ({ name, titles }))
+  const contentsOut = [...before.keys()].filter((name) => !lists.has(name))
+  const measures = same(measuring(measuresOf(now.sheets)), measuring(measuresOf(after))) ? [] : measuresOf(after)
+
+  const chosen = print.filter((item) => item.on)
+  const idFor = new Map(records.map((record) => [record.key, idOf(record)]))
+  // An index is made from the recipes as they are now, so it cannot be right
+  // while an older sheet stays in the binder.
+  const older = print.some((item) => item.was && !item.on)
+  const upToDate = indexes ? !older : now.indexes && !chosen.length && !out.length
+  return {
+    print,
+    out,
+    contents: contents.map((c) => c.name),
+    contentsOut,
+    measuring: measures.length > 0,
+    next: { look: now.look, sheets: after, contents: true, indexes: upToDate },
+    only: { recipes: chosen.map((item) => idFor.get(item.key)), contents, measuring: measures, index: indexes ? Object.keys(after).map((key) => idFor.get(key)) : [] },
+  }
+}

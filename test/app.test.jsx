@@ -3,9 +3,11 @@
 //
 // Rules and pitfalls:
 // - The simulated browser has no layout. How it looks is checked by eye.
+// - Clean up inside act(). Preact otherwise finishes unmounting later, which
+//   fails if the simulated browser is gone by then.
 // - Tests share one device storage, so each starts by emptying it.
 import 'fake-indexeddb/auto'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../src/app/app.jsx'
@@ -31,8 +33,8 @@ beforeEach(async () => {
   localStorage.clear()
   await save({ gone: (await load()).records.map((r) => r.key), choices: noChoices })
 })
-afterEach(() => {
-  cleanup()
+afterEach(async () => {
+  await act(cleanup)
   vi.restoreAllMocks()
 })
 

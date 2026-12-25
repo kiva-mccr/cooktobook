@@ -10,6 +10,8 @@
 // - The book fonts have no thirds or eighths, so all fractions are built here.
 // - A block with `breakable: false` that is taller than a page loses its end.
 //   Use `keep-together` for anything a cook can type at length.
+// - A PDF may hold only some sheets. Link to a recipe through `linked`, because
+//   Typst stops at a link to a page that is not there.
 
 #let data = json("/book.json")
 #let opt = data.settings
@@ -102,8 +104,9 @@
 
 // Where to find a recipe: its page, or its chapter in a binder.
 #let place-of(id) = if bound { context str(locate(anchor(id)).page()) } else { recipes.at(id).chapter }
-#let entry(id, place: true) = link(anchor(id), block(width: 100%, below: 0.85em, {
-  recipes.at(id).title
+#let linked(id, body) = if id != none and recipes.at(id).print { link(anchor(id), body) } else { body }
+#let entry(id, title, place: true) = linked(id, block(width: 100%, below: 0.85em, {
+  title
   if place [ #box(width: 1fr, inset: (x: 4pt), repeat(gap: 3pt, text(fill: soft)[.])) #place-of(id)]
 }))
 
@@ -192,7 +195,7 @@
   block(below: 2.2em, text(size: s.titleSize * 1pt, weight: s.titleWeight, title))
 }
 
-#page(margin: 1in, header: none, footer: none)[
+#if opt.whole { page(margin: 1in, header: none, footer: none)[
   #v(1fr)
   #block(width: 100%, stroke: (top: rule, bottom: rule), inset: (y: 26pt), {
     text(size: 46pt, weight: s.titleWeight, par(leading: 0.4em, opt.title))
@@ -200,9 +203,9 @@
   })
   #v(1.6fr)
   #text(font: label-font, size: 10pt, opt.date)
-]
+] }
 
-#part("How to measure")
+#if data.measuring.len() > 0 { part("How to measure") }
 #for m in data.measuring {
   block(width: reading-width, below: 1.7em, breakable: false, {
     block(below: 0.8em, label(m.title))
@@ -210,23 +213,25 @@
   })
 }
 
-#part("Contents")
-#for c in data.chapters {
+// In a binder each chapter's list is a sheet of its own, so that a new recipe
+// changes only one.
+#for (n, c) in data.contents.enumerate() {
+  if n == 0 or not bound { part("Contents") }
   if c.name != "" { block(above: 1.9em, below: 1em, sticky: true, label(c.name)) }
-  for r in c.recipes { entry(r.id, place: bound) }
+  for r in c.recipes { entry(r.id, r.title, place: bound) }
 }
 
-#for c in data.chapters { for r in c.recipes { recipe(r, c.name) } }
+#for c in data.chapters { for r in c.recipes { if r.print { recipe(r, c.name) } } }
 
-#part("Index by title")
-#for id in data.titles { entry(id) }
+#if data.titles.len() > 0 { part("Index by title") }
+#for id in data.titles { entry(id, recipes.at(id).title) }
 
-#part("Index by ingredient")
+#if data.titles.len() > 0 { part("Index by ingredient") }
 #set text(size: size - 1.5pt)
 #columns(2, gutter: 30pt, for i in data.index {
   block(above: 1.1em, below: 0.6em, sticky: true, strong(i.name))
   for id in i.recipes {
-    block(below: 0.6em, inset: (left: 0.9em), link(anchor(id), {
+    block(below: 0.6em, inset: (left: 0.9em), linked(id, {
       recipes.at(id).title
       if place-of(id) != "" [, #place-of(id)]
     }))

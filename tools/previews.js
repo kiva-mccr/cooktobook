@@ -33,7 +33,7 @@ async function makeAll() {
     for (let n = 0; n < 8; n++) {
       const notes = ['story', 'tip', 'warning'].filter((_, i) => n & (2 ** i))
       const doc = await getDocument({ data: await makePdf(sampleBook(), { style, paper, binding, notes }), verbosity: 0 }).promise
-      const page = await doc.getPage(4)
+      const page = await doc.getPage(binding === 'binder' ? 6 : 4) // the first recipe
       const width = 880
       const viewport = page.getViewport({ scale: width / page.getViewport({ scale: 1 }).width })
       const height = Math.round(viewport.height)

@@ -9,8 +9,11 @@
 //   Ounces do get grams: "1 cup (8 oz) cream cheese".
 // - The index uses the cook's own words, because one table entry covers several
 //   foods: "active dry yeast" is weighed as "instant yeast".
+// - `only` prints a few sheets of a binder (see src/app/binder.js). Its contents
+//   and measuring lists come from there, because the binder may still hold an
+//   older sheet of a recipe.
 import * as v from 'valibot'
-import { formatGrams } from '../engine/weigh.js'
+import { formatGrams, measureNames } from '../engine/weigh.js'
 
 const text = v.optional(v.string(), '')
 const Options = v.strictObject({
@@ -22,6 +25,15 @@ const Options = v.strictObject({
   // A binder has no page numbers, because its pages are added and swapped.
   binding: v.optional(v.picklist(['bound', 'binder']), 'bound'),
   notes: v.optional(v.array(v.picklist(['story', 'tip', 'warning'])), ['story', 'tip', 'warning']),
+  // Leave out for the whole book. An empty list leaves that part out.
+  only: v.optional(
+    v.strictObject({
+      recipes: v.array(v.string()), // ids
+      contents: v.array(v.strictObject({ name: v.string(), titles: v.array(v.string()) })),
+      measuring: v.array(v.object({ title: v.string(), measures: v.picklist(measureNames) })),
+      index: v.array(v.string()), // ids
+    }),
+  ),
 })
 
 const signs = { '1/2': '½', '1/3': '⅓', '2/3': '⅔', '1/4': '¼', '3/4': '¾', '1/5': '⅕', '2/5': '⅖', '3/5': '⅗', '4/5': '⅘', '1/6': '⅙', '5/6': '⅚', '1/8': '⅛', '3/8': '⅜', '5/8': '⅝', '7/8': '⅞' }
@@ -36,7 +48,7 @@ export const withFractions = (line) =>
     .replace(/(?<![\d/⁄.,-])(\d\d?)-(?=[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞])/g, '$1')
     .replace(/(?<![\d/⁄.,-])(\d\d?)[ \t]+(?=[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞](?!\s*-|\s*(?:oz|ounces?|lbs?|pounds?|inch|inches|in|cm|["”″])(?![a-z])))/gi, '$1')
 
-const byName = (a, b) => a.localeCompare(b, 'en', { sensitivity: 'base', numeric: true })
+export const byName = (a, b) => a.localeCompare(b, 'en', { sensitivity: 'base', numeric: true })
 
 const typedGrams = /\d\s*(?:g|gr|gm|gms|grams?|kg|kilos?|kilograms?)(?![\p{L}\d])/iu
 // What belongs to the amount after its unit: "tsp.", "/240 ml", "(8 oz)", and
@@ -79,7 +91,8 @@ const cups = {
   metric: 'A cup is the metric cup of 250 mL, a tablespoon is 15 mL and a teaspoon is 5 mL.',
   australian: 'A cup is 250 mL, a tablespoon is the Australian one of 20 mL and a teaspoon is 5 mL.',
 }
-function measuring(recipes) {
+export function measuring(recipes) {
+  if (!recipes.length) return []
   const used = [...new Set(recipes.map((r) => r.measures))]
   const cupText = used.length === 1 ? [cups[used[0]]] : used.map((m) => `${cups[m]} Used in: ${recipes.filter((r) => r.measures === m).map((r) => r.title).join(', ')}.`)
   const together = (text) => text.replace(/(?<=\d) (?=mL|g\b)/g, '\u00a0')
@@ -97,7 +110,7 @@ export function bookPages(book, options = {}) {
   const parsed = v.safeParse(Options, options)
   if (!parsed.success) throw new Error(`Book settings: ${parsed.issues.map((issue) => `${v.getDotPath(issue)}: ${issue.message}`).join('; ')}`)
   if (!book.recipes.length) throw new Error('There are no recipes to print.')
-  const { notes: kinds, ...settings } = parsed.output
+  const { notes: kinds, only, ...settings } = parsed.output
 
   const others = book.recipes.some((r) => r.category.trim()) ? 'Other recipes' : ''
   const chapterOf = (r) => r.category.trim() || others
@@ -110,6 +123,7 @@ export function bookPages(book, options = {}) {
       .sort((a, b) => byName(a.title, b.title))
       .map((r) => ({
         id: r.id,
+        print: !only || only.recipes.includes(r.id),
         title: r.title,
         intro: r.intro,
         source: r.source,
@@ -119,10 +133,11 @@ export function bookPages(book, options = {}) {
         notes: book.notes.filter((n) => n.recipeId === r.id && kinds.includes(n.kind)).map(({ on, kind, text }) => ({ on, kind, text: withFractions(text) })),
       })),
   }))
-  const recipes = chapters.flatMap((c) => c.recipes)
+  const recipes = chapters.flatMap((c) => c.recipes).filter((r) => !only || only.index.includes(r.id))
   return {
-    settings,
-    measuring: measuring(book.recipes),
+    settings: { ...settings, whole: !only },
+    measuring: measuring(only ? only.measuring : book.recipes),
+    contents: only ? only.contents.map(({ name, titles }) => ({ name, recipes: titles.map((title) => ({ id: null, title })) })) : chapters.map(({ name, recipes }) => ({ name, recipes: recipes.map(({ id, title }) => ({ id, title })) })),
     chapters,
     titles: [...recipes].sort((a, b) => byName(a.title, b.title)).map((r) => r.id),
     index: ingredientIndex(recipes, book.ingredients),

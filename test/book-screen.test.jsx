@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Purpose: checks the "Make a book" screen, with a stand-in for the typesetter.
 // The real PDF is checked in book-pdf.test.js.
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact'
 import userEvent from '@testing-library/user-event'
 import { readFile } from 'node:fs/promises'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -25,7 +25,7 @@ beforeEach(() => {
   URL.createObjectURL = vi.fn(() => 'blob:book')
   URL.revokeObjectURL = vi.fn()
 })
-afterEach(cleanup)
+afterEach(() => act(cleanup))
 
 test('makes the book as chosen, and offers it for download', async () => {
   render(<Book book={sampleBook()} />)

@@ -6,6 +6,7 @@
 import { readFile } from 'node:fs/promises'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { beforeAll, expect, test, vi } from 'vitest'
+import { sheetCount } from '../src/app/maker.jsx'
 import { makePdf } from '../src/book/pdf.js'
 import { sampleBook } from './data/sample-book.js'
 
@@ -31,7 +32,9 @@ test.each([
   ['editorial', 'us-letter', [612, 792], '(113 g) butter, melted'],
   ['editorial', 'a4', [595, 842], '(113 g) butter, melted'],
 ])('%s on %s', async (style, paper, size, butter) => {
-  const pages = await print({ style, paper, title: 'The Kitchen Binder' })
+  const pdf = await makePdf(sampleBook(), { style, paper, title: 'The Kitchen Binder' })
+  const pages = await read(pdf)
+  expect(sheetCount(pdf)).toBe(pages.length)
   expect(pages.every((p) => p.size.join() === size.join())).toBe(true)
   expect(pages[0].text).toContain('The Kitchen Binder')
   expect(pages[1].text).toContain('How to measure')
@@ -52,8 +55,21 @@ test('a long recipe continues on a second page, under its name', async () => {
 test('a binder has a contents list but no page numbers', async () => {
   const pages = await print({ binding: 'binder' })
   expect(pages[2].text.trim()).toMatch(/^Contents BREADS Banana bread Overnight cinnamon rolls/)
-  expect(pages[3].text).toMatch(/Breads\s*Banana bread\s*$/)
+  expect(pages[3].text.trim()).toBe('Contents BREAKFAST Buttermilk pancakes')
+  expect(pages[5].text).toMatch(/Breads\s*Banana bread\s*$/)
   expect(pages.at(-2).text).toMatch(/Index by title Banana bread[. ]*Breads/)
+})
+
+test('only the changed sheets print, the same as in the whole binder', async () => {
+  const whole = (await print({ binding: 'binder' })).map((p) => p.text)
+  const contents = [{ name: 'Cookies', titles: ['Oatmeal raisin cookies'] }]
+  const some = await print({ binding: 'binder', only: { recipes: ['oatmeal-raisin-cookies', 'overnight-cinnamon-rolls'], contents, measuring: [], index: [] } })
+  expect(some.map((p) => whole.indexOf(p.text))).toEqual([4, 6, 7, 9])
+  const index = await print({ binding: 'binder', only: { recipes: [], contents: [], measuring: [{ title: 'Buns', measures: 'metric' }], index: ['banana-bread'] } })
+  expect(index[0].text).toMatch(/How to measure.*250 mL/)
+  expect(index[1].text).toMatch(/Index by title Banana bread[. ]*Breads\s*$/)
+  expect(index[2].text).toMatch(/Index by ingredient.*Bananas? Banana bread, Breads/)
+  expect(index).toHaveLength(3)
 })
 
 test('awkward recipes print whole', async () => {

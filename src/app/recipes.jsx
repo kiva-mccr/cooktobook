@@ -1,10 +1,11 @@
 // Purpose: the list of recipes, laid out like the book's contents page.
 import { useState } from 'preact/hooks'
 import { linkTo } from './app.jsx'
+import { BinderLine } from './changes.jsx'
 
 const byName = (a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true })
 
-export function Recipes({ book, onSaveCopy, onOpenCopy }) {
+export function Recipes({ book, records, binder, onFiled, onForget, onSaveCopy, onOpenCopy }) {
   const [wanted, setWanted] = useState('')
   const open = (
     <label class="btn plain">
@@ -36,6 +37,7 @@ export function Recipes({ book, onSaveCopy, onOpenCopy }) {
         <h1>Recipes</h1>
         <a class="btn go" href="#add">Add a recipe</a>
       </div>
+      <BinderLine binder={binder} records={records} onFiled={onFiled} onForget={onForget} />
       <input type="search" placeholder="Search by title or ingredient" aria-label="Search recipes" value={wanted} onInput={(e) => setWanted(e.target.value)} />
       <div class="contents">
         {chapters.map((name) => (
