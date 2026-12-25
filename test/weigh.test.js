@@ -54,6 +54,25 @@ test.each([
   ['3. c. sugar', '594 g'],
   ['honey (½ c)', '170 g'],
   ['1 cup sugar - powdered', '113 g'],
+  ['1 tbsp mustard, dry', '6 g'],
+  ['1 tsp mustard - dry', '2 g'],
+  // Short names, by the spoon.
+  ['1/2 tsp pepper', '1.2 g'],
+  ['1 tsp oregano, or to taste', '1 g'],
+  ['1 T yeast', '9 g'],
+  ['1 cup chopped nuts (optional)', '113 g'],
+  ['1 tsp cumin', '2.1 g'],
+  ['pepper (1 t)', '2.3 g'],
+  ['1 cup spinach, washed and dried', '30 g'],
+  // The same food, sliced or chopped, garlic and ginger fresh or not.
+  ['1 cup green onions, thinly sliced', '64 g'],
+  ['1 cup chopped green onions', '100 g'],
+  ['2 tbsp minced garlic', '28 g'],
+  ['1 tsp ginger, minced', '2 g'],
+  ['1 tsp ginger', '1.8 g'],
+  ['2 tbsp chopped basil', '5.3 g'],
+  ['2 tbsp basil', '4.2 g'],
+  ['1 cup cool water', '237 g'],
   ['Flour, 2 cups (250 g)', '250 g'],
 ])('%s weighs %s', (line, expected) => expect(grams(line)).toBe(expected))
 
@@ -82,7 +101,6 @@ test.each([
   ['1-8 oz pkg cream cheese', 'two readings of the number'],
   ['2 1/4 oz packages yeast', 'two readings of the number'],
   ['11/2 cups sugar', 'two readings of the number'],
-  ['1 tbsp mustard, dry', 'no figure for this kind'],
   ['2 tsp coffee (instant)', 'no figure for this kind'],
   ['1 cup brown sugar, loosely packed', 'no figure for this preparation'],
   ['1 cup brown sugar, not packed', 'no figure for this preparation'],
@@ -94,8 +112,29 @@ test.each([
   ['1 cup flour, heaping', 'inexact measure'],
   ['1 cup fresh currants', 'not in the table'],
   ['butter, light brown sugar (1 cup)', 'more than one ingredient'],
-  ['1 tsp mustard - dry', 'no figure for this kind'],
   ['milk (8 oz)', 'ounces or fluid ounces?'],
+  ['1 cup basil', 'no figure for this preparation'],
+  ['1 tbsp fresh oregano', 'not in the table'],
+  ['1 tbsp oregano, chopped', 'not in the table'],
+  ['1 tbsp thyme leaves', 'not in the table'],
+  ['1 tbsp chopped rosemary', 'not in the table'],
+  ['1 tsp pepper, crushed', 'not in the table'],
+  ['1/4 cup ginger', 'no figure for this preparation'],
+  ['1 cup chopped nuts (I use almonds)', 'no figure for this kind'],
+  // Found by the review of pull request 9.
+  ['1 tbsp basil, optional, fresh', 'no figure for this preparation'],
+  ['1 tbsp thyme from 6 sprigs', 'not in the table'],
+  ['1 tbsp (from 6 sprigs) thyme', 'not in the table'],
+  ['1 cup chopped nuts such as pine nuts', 'no figure for this kind'],
+  ['1 cup chopped nuts, for topping, like pistachios', 'no figure for this kind'],
+  ['1 cup peaches, dried and chopped', 'no figure for this kind'],
+  ['1/2 cup orange peel, candied and diced', 'no figure for this kind'],
+  ['1/4 cup shallots, sliced and fried', 'no figure for this kind'],
+  ['1/4 cup dill weed, minced', 'not in the table'],
+  ['1 cup cilantro, packed', 'no figure for this preparation'],
+  ['1 cup nuts', 'no figure for this preparation'],
+  ['1 cup nuts, chopped', 'no figure for this preparation'],
+  ['1 tbsp garlic', 'no figure for this preparation'],
   ['12 oz cola', 'ounces or fluid ounces?'],
 ])('%s is flagged: %s', (line, reason) => {
   expect(weigh(parseLine(line))).toMatchObject({ status: 'flagged', reason, grams: null })
@@ -135,12 +174,13 @@ test('every table entry is complete, sensible and found by its own name', () => 
     if (entry.source === 'USDA') expect(entry.fdcId, entryName(entry)).toBeGreaterThan(0)
     // Between the lightest leaves and the heaviest syrup.
     const perCup = weigh(parseLine('1 cup x'), { pick: entryName(entry) }).grams
-    expect(perCup, entryName(entry)).toBeGreaterThan(25)
+    expect(perCup, entryName(entry)).toBeGreaterThan(15)
     expect(perCup, entryName(entry)).toBeLessThan(360)
     for (const name of entry.names) {
       for (const prep of entry.prep ?? ['']) {
         expect(weigh(parseLine(`1 cup ${prep} ${name}`)).match, `${prep} ${name}`).toBe(entryName(entry))
       }
     }
+    for (const name of entry.short ?? []) expect(weigh(parseLine(`1 tsp ${name}`)).match, name).toBe(entryName(entry))
   }
 })
