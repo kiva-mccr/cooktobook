@@ -1,0 +1,82 @@
+// Purpose: checks which sheets are found to be out of date in a printed binder.
+import { expect, test } from 'vitest'
+import { binderChanges, wholeBinder } from '../src/app/binder.js'
+import { changedRecord, newRecord, wholeBook } from '../src/app/store.js'
+import { bookPages } from '../src/book/pages.js'
+import { makeRecipe, reviseRecipe, typedText } from '../src/engine/recipe.js'
+
+const look = { style: 'editorial', paper: 'a4', notes: ['tip'] }
+const record = (title, category, more) => newRecord(makeRecipe({ title, category, ingredients: '1 cup milk\n2 eggs', steps: 'Stir.', ...more }))
+const edit = (r, change) => changedRecord(r, reviseRecipe(r.book, { ...typedText(r.book), ...change }))
+const withNote = (r, note) => changedRecord(r, { ...r.book, notes: [{ id: 'n1', recipeId: r.book.recipes[0].id, on: null, ...note }] })
+const brief = ({ print, out, contents, contentsOut, measuring, next }) => ({ print: print.map((i) => i.title), out: out.map((i) => i.title), contents, contentsOut, measuring, indexes: next.indexes })
+
+const [buns, rolls, soup] = [record('Buns', 'Breads'), record('Rolls', 'Breads'), record('Soup', 'Soups')]
+const all = [buns, rolls, soup]
+const now = wholeBinder(all, look)
+const nothing = { print: [], out: [], contents: [], contentsOut: [], measuring: false, indexes: true }
+
+test('nothing changed, nothing to print', () => {
+  expect(brief(binderChanges(now, all))).toEqual(nothing)
+  expect(brief(binderChanges(now, [soup, rolls, buns]))).toEqual(nothing)
+  // Saved again, a note of a kind that is not printed, and new row ids.
+  const again = { ...rolls, book: { ...rolls.book, ingredients: rolls.book.ingredients.map((i) => ({ ...i, id: `${i.id}x` })) } }
+  expect(brief(binderChanges(now, [edit(buns, {}), again, withNote(soup, { kind: 'story', text: 'Mum’s' })]))).toEqual(nothing)
+})
+
+test('a new recipe asks for itself and its own contents sheet', () => {
+  const changes = binderChanges(now, [...all, record('Loaf', 'Breads')])
+  expect(brief(changes)).toEqual({ ...nothing, print: ['Loaf'], contents: ['Breads'], indexes: false })
+  expect(changes.print[0].follows).toBe('Buns')
+  expect(changes.only).toMatchObject({ recipes: ['loaf'], contents: [{ name: 'Breads', titles: ['Buns', 'Loaf', 'Rolls'] }], measuring: [], index: [] })
+  expect(brief(binderChanges(changes.next, all))).toMatchObject({ print: [], out: ['Loaf'], contents: ['Breads'] })
+})
+
+test('a changed recipe or note asks only for its own sheet', () => {
+  for (const changed of [edit(buns, { ingredients: '2 cups milk\n2 eggs' }), withNote(buns, { kind: 'tip', text: 'Eat warm.' })]) {
+    expect(brief(binderChanges(now, [changed, rolls, soup]))).toEqual({ ...nothing, print: ['Buns'], indexes: false })
+  }
+  const [milk, eggs] = buns.book.ingredients
+  const on = withNote(buns, { kind: 'tip', text: 'Warm', on: milk.id })
+  const moved = withNote(buns, { kind: 'tip', text: 'Warm', on: eggs.id })
+  expect(brief(binderChanges(wholeBinder([on], look), [moved])).print).toEqual(['Buns'])
+})
+
+test('a new name, a moved recipe and a deleted one', () => {
+  expect(brief(binderChanges(now, [edit(buns, { title: 'Baps' }), rolls, soup]))).toMatchObject({ print: ['Baps'], contents: ['Breads'] })
+  const moved = binderChanges(now, [buns, rolls, edit(soup, { category: 'Breads' })])
+  expect(brief(moved)).toMatchObject({ print: ['Soup'], contents: ['Breads'], contentsOut: ['Soups'] })
+  expect(moved.print[0]).toMatchObject({ was: { chapter: 'Soups' }, follows: 'Rolls' })
+  expect(brief(binderChanges(now, [buns, rolls]))).toMatchObject({ print: [], out: ['Soup'], contents: [], contentsOut: ['Soups'], indexes: false })
+  expect(brief(binderChanges(now, []))).toMatchObject({ out: ['Buns', 'Rolls', 'Soup'], contents: [] })
+})
+
+test('a recipe left for later stays on the list and out of the contents', () => {
+  const [loaf, baps] = [record('Loaf', 'Breads'), edit(buns, { title: 'Baps' })]
+  const records = [baps, rolls, soup, loaf]
+  const { only, next } = binderChanges(now, records, { off: [loaf.key, baps.key], indexes: true })
+  expect(only).toMatchObject({ recipes: [], contents: [] })
+  expect(only.index).toHaveLength(3)
+  expect(next.indexes).toBe(false)
+  expect(brief(binderChanges(next, records)).print.sort()).toEqual(['Baps', 'Loaf'])
+})
+
+test('once the sheets are in, the binder is up to date', () => {
+  const records = [edit(buns, { title: 'Baps' }), soup, record('Loaf', 'Breads', { measures: 'metric' })]
+  const { next, measuring, only } = binderChanges(now, records, { indexes: true })
+  expect([measuring, only.measuring.length]).toEqual([true, 3])
+  expect(brief(binderChanges(next, records))).toEqual(nothing)
+  expect(() => bookPages(wholeBook(records), { ...look, binding: 'binder', only })).not.toThrow()
+})
+
+test('a binder from before gets all its contents sheets', () => {
+  const { contents, contentsOut, next } = binderChanges({ ...now, contents: false }, all)
+  expect([contents, contentsOut, next.contents]).toEqual([['Breads', 'Soups'], [], true])
+})
+
+test('another cup size changes only the measuring sheet, if no line has a weight', () => {
+  const dust = record('Dust', 'Breads', { ingredients: '1 cup unicorn dust' })
+  const changes = binderChanges(wholeBinder([buns, dust], look), [buns, edit(dust, { measures: 'metric' })])
+  expect(brief(changes)).toEqual({ ...nothing, measuring: true })
+  expect(changes.next.sheets[dust.key].measures).toBe('metric')
+})

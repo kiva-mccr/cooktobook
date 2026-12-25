@@ -10,7 +10,7 @@ import { newId, settleNotes } from '../engine/recipe.js'
 import { linkTo } from './app.jsx'
 import { remembered } from './book.jsx'
 import { Choice } from './choice.jsx'
-import { PdfButton } from './pdf-button.jsx'
+import { fileName, MakeButton, useMaker } from './maker.jsx'
 
 // The x keeps them in this order: an object puts plain numbers first.
 const sizes = { 'x0.5': '½×', x1: 'As written', 'x1.5': '1½×', x2: '2×', x3: '3×', other: 'Other' }
@@ -20,6 +20,29 @@ function readSize(text) {
   return n >= 0.1 && n <= 20 ? n : null
 }
 const kinds = { story: 'Story', tip: 'Tip', warning: 'Warning' }
+
+// Give it a `key` that holds everything the page depends on, so that an outdated
+// PDF is never offered.
+function Print({ book, batch, disabled }) {
+  const maker = useMaker()
+  const name = batch === 1 ? '' : batchName(batch).toLowerCase()
+  const make = () => {
+    const { style, paper, notes } = remembered()
+    return maker.make(book, { style, paper, notes, binding: 'binder', batch })
+  }
+  return (
+    <div class="field" role="status">
+      {maker.state.step === 'ready' ? (
+        <>
+          <p><strong>Your page is ready to print.</strong></p>
+          <a class="btn go" href={maker.state.url} download={fileName(`${book.recipes[0].title} ${name}`)}>Download PDF</a>
+        </>
+      ) : (
+        <MakeButton maker={maker} label={name ? `Print: ${name}` : 'Print this recipe'} disabled={disabled} onClick={make} />
+      )}
+    </div>
+  )
+}
 
 export function Recipe({ book, start, onType, onNotes }) {
   const { recipes: [recipe], notes } = book
@@ -102,14 +125,7 @@ export function Recipe({ book, start, onType, onNotes }) {
         </div>
         {size === 'other' && own === null && <p class={typedSize.trim() ? 'wrong' : 'soft'}>Type a number from 0.1 to 20, such as 1.25 or 1 1/4.</p>}
         {batch !== 1 && <p class="soft">{batchNote} Your saved recipe stays the same.</p>}
-        <PdfButton
-          key={JSON.stringify([batch, book])}
-          name={batch === 1 ? recipe.title : `${recipe.title} ${batchName(batch).toLowerCase()}`}
-          ready="Your page is ready to print."
-          disabled={size === 'other' && own === null}
-          contents={() => [book, { ...remembered(), batch }]}
-          label={batch === 1 ? 'Print this recipe' : `Print: ${batchName(batch).toLowerCase()}`}
-        />
+        <Print key={JSON.stringify([batch, book])} book={book} batch={batch} disabled={size === 'other' && own === null} />
       </section>
       {adding && <p class="soft">Tap + beside the line the note belongs to.</p>}
       <div class={`two ${adding ? 'adding' : ''}`}>

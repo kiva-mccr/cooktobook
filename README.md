@@ -18,7 +18,7 @@ npm run score  # how well real ingredient lines are read
 npm run previews  # make the sample pages again after changing the book's design
 ```
 
-The recipe engine is in `src/engine`: `parse-line.js` reads an ingredient line, `weigh.js` turns it into grams, `recipe.js` is the recipe format, `check.js` corrects a line that was read wrongly, `scale.js` works out a bigger or smaller batch. The PDF book is in `src/book`: `pages.js` decides what is printed, `book.typ` is the layout, `styles` holds one small file per type style, and `pdf.js` makes the PDF with [Typst](https://typst.app). The screens are in `src/app`, made with [Preact](https://preactjs.com): one file per screen, with `store.js` for what is kept on the device. To add or correct a weight, edit [weights.json](src/engine/weights.json): one ingredient per line, with its source.
+The recipe engine is in `src/engine`: `parse-line.js` reads an ingredient line, `weigh.js` turns it into grams, `recipe.js` is the recipe format, `check.js` corrects a line that was read wrongly, `scale.js` works out a bigger or smaller batch. The PDF book is in `src/book`: `pages.js` decides what is printed, `book.typ` is the layout, `styles` holds one small file per type style, and `pdf.js` makes the PDF with [Typst](https://typst.app). The screens are in `src/app`, made with [Preact](https://preactjs.com): one file per screen, with `store.js` for what is kept on the device and `binder.js` for what changed since the binder was printed. To add or correct a weight, edit [weights.json](src/engine/weights.json): one ingredient per line, with its source.
 
 Changes go through a pull request. Merging one updates the site.
 

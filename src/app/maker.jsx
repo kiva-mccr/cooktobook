@@ -1,0 +1,65 @@
+// Purpose: makes a PDF from a button, and shows how far it is.
+//
+// Rules and pitfalls:
+// - Call `again` when a setting changes: the finished PDF is then out of date,
+//   and one still being made must not appear.
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { haveTypst } from '../book/typesetter.js'
+
+/** How many sheets a PDF has, or undefined if it cannot be read. */
+export const sheetCount = (pdf) => Number(new TextDecoder('latin1').decode(pdf).match(/\/Type\s*\/Pages\b[^>]*?\/Count (\d+)/)?.[1]) || undefined
+
+export const fileName = (title) => `${title.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'recipes'}.pdf`
+
+export function useMaker() {
+  const [state, setState] = useState({}) // { step: 'getting' | 'setting' | 'ready' | 'failed', share, url, sheets }
+  const [have, setHave] = useState(true)
+  const run = useRef(0)
+  useEffect(() => {
+    haveTypst().then(setHave)
+    return () => run.current++
+  }, [])
+  useEffect(() => () => state.url && URL.revokeObjectURL(state.url), [state.url])
+
+  const again = () => (run.current++, setState({}))
+  /** Resolves to whether the PDF is there and still wanted. */
+  async function make(book, options) {
+    const mine = ++run.current
+    const show = (next) => mine === run.current && setState(next)
+    show({ step: 'getting', share: 0 })
+    try {
+      const { makePdf } = await import('../book/pdf.js')
+      const pdf = await makePdf(book, options, (share) => show(share < 1 ? { step: 'getting', share } : { step: 'setting' }))
+      if (mine !== run.current) return false
+      setHave(true)
+      show({ step: 'ready', url: URL.createObjectURL(new Blob([pdf], { type: 'application/pdf' })), sheets: sheetCount(pdf) })
+      return true
+    } catch (error) {
+      console.error(error)
+      show({ step: 'failed' })
+      return false
+    }
+  }
+  return { state, have, again, make }
+}
+
+/** The button, or how far it is. `children` are shown under the button. */
+export function MakeButton({ maker: { state, have }, label = 'Make the PDF', disabled, onClick, children }) {
+  if (state.step === 'getting' || state.step === 'setting') {
+    const waiting = state.step === 'setting' || have
+    return (
+      <>
+        <p>{waiting ? 'Setting the pages…' : `Getting the typesetter, 11 MB: ${Math.floor(state.share * 100)}%`}</p>
+        <progress max="1" value={waiting ? undefined : state.share} aria-label="Progress" />
+      </>
+    )
+  }
+  return (
+    <>
+      {state.step === 'failed' && <p class="wrong">The PDF could not be made. Check the connection, reload the page and try again.</p>}
+      <button class="btn go" disabled={disabled} onClick={onClick}>{label}</button>
+      {!have && <small>The first PDF on this device downloads 11 MB, once. After that it works offline.</small>}
+      {children}
+    </>
+  )
+}

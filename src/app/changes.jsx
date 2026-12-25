@@ -1,0 +1,161 @@
+// Purpose: lists the sheets that are new, changed or gone since the binder was
+// printed, and makes a PDF of only those.
+//
+// Rules and pitfalls:
+// - What counts as changed is worked out in binder.js.
+// - The binder only changes with a tap on "They're in my binder". That button
+//   belongs to the last PDF made, and is still there after a reload.
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { linkTo } from './app.jsx'
+import { binderChanges } from './binder.js'
+import { MakeButton, useMaker } from './maker.jsx'
+import { wholeBook } from './store.js'
+
+const chapterName = (name) => name || 'your binder'
+const listed = (names) => names.filter(Boolean).join(', ')
+
+/** The buttons for the last PDF that was made, until the user answers. */
+export function Filed({ onFiled, onForget }) {
+  return (
+    <div class="row">
+      <button class="btn" onClick={onFiled}>They’re in my binder</button>
+      {onForget && <button class="btn plain" onClick={onForget}>No, forget that PDF</button>}
+    </div>
+  )
+}
+
+/** One line above the recipes: how far the binder is behind. */
+export function BinderLine({ binder, records, onFiled, onForget }) {
+  if (binder?.made) {
+    return (
+      <div class="binder row split">
+        <p><strong>Are the sheets from your last binder PDF in the binder?</strong></p>
+        <Filed onFiled={onFiled} onForget={onForget} />
+      </div>
+    )
+  }
+  if (!binder?.now) return null
+  const { print, out, contents, measuring } = binderChanges(binder.now, records)
+  const behind = print.length + out.length
+  const link = (text) => <a class="btn" href={linkTo('changes')}>{text}</a>
+  return (
+    <div class="binder row split">
+      {behind > 0 ? (
+        <><p><strong>{behind === 1 ? '1 recipe has' : `${behind} recipes have`} changed since you last printed your binder.</strong></p>{link('Print the changes')}</>
+      ) : contents.length || measuring ? (
+        <><p><strong>Your binder needs new contents sheets.</strong></p>{link('Print them')}</>
+      ) : binder.now.indexes ? (
+        <p>Your binder is up to date.</p>
+      ) : (
+        <><p>Your binder is up to date, except its indexes.</p>{link('Print the indexes')}</>
+      )}
+    </div>
+  )
+}
+
+const Sign = ({ d }) => (
+  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d={d} /></svg>
+)
+const Item = ({ name, children, take }) => (
+  <li>
+    <div class="item"><Sign d={take ? 'M4 10h12' : 'm4 10 4 4 8-9'} /><b>{name}</b><small>{children}</small></div>
+  </li>
+)
+const Tick = ({ name, children, ...input }) => (
+  <li>
+    <label class="item"><input type="checkbox" aria-label={name} {...input} /><b>{name}</b><small>{children}</small></label>
+  </li>
+)
+
+function where({ was, chapter, title, follows }) {
+  const place = `Goes in ${chapterName(chapter)}, ${follows ? `after ${follows}` : 'first'}.`
+  if (!was) return `New. ${place}`
+  if (was.chapter === chapter && was.title === title) return `Changed. Swap it for the old sheet in ${chapterName(chapter)}.`
+  return `Changed. Take “${was.title}” out of ${chapterName(was.chapter)}. ${place}`
+}
+
+export function Changes({ records, binder, onMade, onFiled }) {
+  const { now } = binder
+  const [off, setOff] = useState([])
+  const changes = binderChanges(now, records)
+  const nothingElse = !changes.print.length && !changes.out.length && !changes.contents.length && !changes.measuring
+  const [indexes, setIndexes] = useState(nothingElse && !now.indexes)
+  const maker = useMaker()
+  // A recipe changed in another tab: the finished PDF is out of date.
+  const seen = useRef(records)
+  useEffect(() => {
+    if (seen.current !== records && JSON.stringify(seen.current) !== JSON.stringify(records)) maker.again()
+    seen.current = records
+  }, [records])
+
+  const { print, out, contents, contentsOut, measuring, next, only } = binderChanges(now, records, { off, indexes })
+  const chosen = print.filter((item) => item.on)
+  const waiting = wholeBook(records.filter((r) => chosen.some((item) => item.key === r.key))).ingredients.filter((line) => line.status === 'flagged').length
+  const something = chosen.length > 0 || contents.length > 0 || measuring || only.index.length > 0
+  const ready = maker.state.step === 'ready'
+  // What this PDF holds. Another tab may have made a different one since.
+  const made = useRef()
+  async function make() {
+    if (!(await maker.make(wholeBook(records), { ...now.look, binding: 'binder', only }))) return
+    made.current = next
+    onMade(next)
+  }
+  const flip = (key) => (setOff(off.includes(key) ? off.filter((k) => k !== key) : [...off, key]), maker.again())
+
+  return (
+    <>
+      <div class="title">
+        <h1>Print the changes</h1>
+        <p class="soft narrow">Only the sheets your binder needs, in the style and paper it was printed in. Print on one side.</p>
+      </div>
+      {print.length > 0 && (
+        <section class="todo">
+          <h2>Recipes to print</h2>
+          <ul>{print.map((item) => <Tick key={item.key} name={item.title} checked={item.on} onChange={() => flip(item.key)}>{where(item)}</Tick>)}</ul>
+        </section>
+      )}
+      {out.length > 0 && (
+        <section class="todo">
+          <h2>To take out</h2>
+          <ul>{out.map((item) => <Item key={item.key} take name={item.title}>Deleted. Take its sheet out of {chapterName(item.chapter)}.</Item>)}</ul>
+        </section>
+      )}
+      <section class="todo">
+        <h2>Contents and indexes</h2>
+        <ul>
+          {contents.length > 0 && (
+            <Item name={contents.length === 1 ? 'Contents, 1 chapter' : `Contents, ${contents.length} chapters`}>
+              {listed(contents) && `${listed(contents)}. `}
+              {now.contents ? 'Swap for the old sheet, if there is one.' : 'Each chapter now has its own contents sheet. Take the old contents pages out.'}
+            </Item>
+          )}
+          {contentsOut.map((name) => <Item key={name} take name={name ? `Contents: ${name}` : 'Contents'}>This list is no longer needed. Take it out.</Item>)}
+          {measuring && <Item name="How to measure">Swap for the old sheet.</Item>}
+          {Object.keys(next.sheets).length > 0 && <Tick name="Both indexes" checked={indexes} onChange={() => (setIndexes(!indexes), maker.again())}>
+            {now.indexes && nothingElse ? 'They are up to date.' : 'They go out of date with most changes. Print them now and then.'}
+          </Tick>}
+        </ul>
+      </section>
+      <div class="field" role="status">
+        {ready ? (
+          <>
+            <p><strong>{maker.state.sheets === 1 ? '1 sheet is ready.' : `${maker.state.sheets ?? 'Your'} sheets are ready.`}</strong></p>
+            <div class="row">
+              <a class="btn go" href={maker.state.url} download="binder-changes.pdf">Download PDF</a>
+              <Filed onFiled={() => onFiled(made.current)} />
+            </div>
+            <small>Tap the second button once the sheets are printed and in place. Until then, this list stays as it is.</small>
+          </>
+        ) : something ? (
+          <MakeButton maker={maker} onClick={make}>
+            {waiting > 0 && <small>{waiting === 1 ? '1 line is' : `${waiting} lines are`} still waiting to be checked, and will print without a weight.</small>}
+          </MakeButton>
+        ) : out.length > 0 ? (
+          <div class="row"><button class="btn go" onClick={() => onFiled(next)}>I’ve taken {out.length === 1 ? 'it' : 'them'} out</button></div>
+        ) : (
+          <p>Nothing to print.</p>
+        )}
+      </div>
+    </>
+  )
+}

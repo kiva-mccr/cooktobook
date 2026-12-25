@@ -3,9 +3,11 @@
 //
 // Rules and pitfalls:
 // - The simulated browser has no layout. How it looks is checked by eye.
+// - Clean up inside act(). Preact otherwise finishes unmounting later, which
+//   fails if the simulated browser is gone by then.
 // - Tests share one device storage, so each starts by emptying it.
 import 'fake-indexeddb/auto'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../src/app/app.jsx'
@@ -34,8 +36,8 @@ beforeEach(async () => {
   localStorage.clear()
   await save({ gone: (await load()).records.map((r) => r.key), choices: noChoices })
 })
-afterEach(() => {
-  cleanup()
+afterEach(async () => {
+  await act(cleanup)
   vi.restoreAllMocks()
 })
 
@@ -55,19 +57,22 @@ test('typing a first recipe, checking it and saving it', async () => {
   await screen.findByRole('heading', { name: 'Buns' })
   await screen.findByText('Saved on this device.')
   await screen.findByText('6 g')
-  expect((await load()).choices.picks).toEqual({ salt: 'table salt' })
+  expect((await load()).choices.picks).toEqual({})
   expect(localStorage.getItem('typing')).toBe(null)
 })
 
 test('a pick also fills in lines waiting in other recipes', async () => {
-  await add('Soup', '2 tsp salt')
-  await add('Bread', '1 tsp salt')
+  await add('Soup', '2 cups strong flour\n2 tsp salt')
+  await add('Bread', '1 cup strong flour\n1 tsp salt')
   open('#check/bread')
   await press('Table Salt')
+  await press('Use “bread flour”')
   expect((await load()).records.every((r) => r.book.ingredients[0].grams === null)).toBe(true)
   await press('Save recipe')
   await screen.findByText(/1 line in other recipes got a weight too/)
-  expect((await load()).records.map((r) => Math.round(r.book.ingredients[0].grams)).sort()).toEqual([12, 6])
+  expect((await load()).records.map((r) => Math.round(r.book.ingredients[0].grams)).sort()).toEqual([120, 240])
+  // Salt differs from recipe to recipe, so it is not filled in.
+  expect((await load()).records.map((r) => r.book.ingredients[1].reason).sort()).toEqual(['', 'which salt?'])
 })
 
 test('leaving the checker without saving changes nothing', async () => {
@@ -214,7 +219,7 @@ test('a change made in another tab is kept, or can be put back', async () => {
   await screen.findByText(/replaced a change made in the meantime/)
   const now = await load()
   expect(now.records[0].book.notes).toEqual([note])
-  expect(now.choices.picks).toEqual({ flour: 'bread flour', salt: 'table salt' })
+  expect(now.choices.picks).toEqual({ flour: 'bread flour' })
   await press('Undo')
   await screen.findByText('2 loaves')
   tab.close()

@@ -5,15 +5,16 @@
 //   the real one needs the 11 MB typesetter. Make the pictures again with
 //   `npm run previews` when the book's design changes; a test reminds you.
 // - Each picture file holds eight pages, one for each set of notes.
-import { useState } from 'preact/hooks'
+import { useRef, useState } from 'preact/hooks'
+import { byName } from '../book/pages.js'
+import { Filed } from './changes.jsx'
 import { Choice } from './choice.jsx'
-import { PdfButton } from './pdf-button.jsx'
+import { fileName, MakeButton, useMaker } from './maker.jsx'
 
 const pictures = import.meta.glob('./previews/*.webp', { query: '?url', import: 'default', eager: true })
 const kinds = ['story', 'tip', 'warning']
-const byName = (a, b) => a.localeCompare(b, 'en', { sensitivity: 'base', numeric: true })
 
-export const usual = { title: 'Our recipes', subtitle: '', style: 'kitchen-legible', paper: 'us-letter', binding: 'binder', notes: kinds }
+const usual = { title: 'Our recipes', subtitle: '', style: 'kitchen-legible', paper: 'us-letter', binding: 'binder', notes: kinds }
 /** How the last book looked. */
 export function remembered() {
   try {
@@ -23,14 +24,19 @@ export function remembered() {
   }
 }
 
-export function Book({ book }) {
+// `inBinder` are the ids of the recipes in the printed binder.
+export function Book({ book, binder, inBinder = [], onMade, onFiled, onHave }) {
   const [look, setLook] = useState(remembered)
   const [choosing, setChoosing] = useState(false)
   const [without, setWithout] = useState([])
+  const maker = useMaker()
 
+  // A changed setting makes the finished PDF out of date.
+  const { again } = maker
   const change = (part) => {
     const next = { ...look, ...part }
     setLook(next)
+    again()
     try {
       localStorage.setItem('book', JSON.stringify(next))
     } catch {}
@@ -42,11 +48,15 @@ export function Book({ book }) {
   const ids = new Set(chosen.map((r) => r.id))
   const waiting = book.ingredients.filter((line) => ids.has(line.recipeId) && line.status === 'flagged').length
 
-  const title = look.title.trim() || usual.title
-  function contents() {
+  // A PDF without some of the sheets in the binder is something else, such as a
+  // gift booklet, so it never replaces what is known about the binder.
+  const isBinder = look.binding === 'binder' && Boolean(onMade) && (!binder?.now || inBinder.every((id) => ids.has(id)))
+  const made = useRef() // what this PDF holds
+  async function make() {
     const date = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
     const part = (list) => list.filter((row) => ids.has(row.recipeId))
-    return [{ recipes: chosen, ingredients: part(book.ingredients), steps: part(book.steps), notes: part(book.notes) }, { ...look, title, date }]
+    const pages = { recipes: chosen, ingredients: part(book.ingredients), steps: part(book.steps), notes: part(book.notes) }
+    if ((await maker.make(pages, { ...look, title: look.title.trim() || usual.title, date })) && isBinder) made.current = onMade([...ids], look)
   }
 
   const page = kinds.reduce((sum, kind, i) => sum + (look.notes.includes(kind) ? 2 ** i : 0), 0)
@@ -59,8 +69,8 @@ export function Book({ book }) {
           <label class="field">Line under the title<input type="text" placeholder="Recipes from our family" {...field('subtitle')} /></label>
           <div class="field">
             Recipes
-            <Choice label="Recipes" options={{ all: `All ${recipes.length}`, some: 'Choose' }} value={choosing ? 'some' : 'all'} onChange={(v) => setChoosing(v === 'some')} />
-            {choosing && <Choice many label="Which recipes" options={Object.fromEntries(recipes.map((r) => [r.id, r.title]))} value={chosen.map((r) => r.id)} onChange={(on) => setWithout(recipes.map((r) => r.id).filter((id) => !on.includes(id)))} />}
+            <Choice label="Recipes" options={{ all: `All ${recipes.length}`, some: 'Choose' }} value={choosing ? 'some' : 'all'} onChange={(v) => (setChoosing(v === 'some'), again())} />
+            {choosing && <Choice many label="Which recipes" options={Object.fromEntries(recipes.map((r) => [r.id, r.title]))} value={chosen.map((r) => r.id)} onChange={(on) => (setWithout(recipes.map((r) => r.id).filter((id) => !on.includes(id))), again())} />}
           </div>
           <div class="field">
             Type style
@@ -79,10 +89,29 @@ export function Book({ book }) {
             Notes to print
             <Choice many label="Notes to print" options={{ story: 'Stories', tip: 'Tips', warning: 'Warnings' }} value={look.notes} onChange={(notes) => change({ notes })} />
           </div>
-          <PdfButton key={JSON.stringify([look, [...ids]])} name={title} ready="Your book is ready." disabled={!chosen.length} contents={contents} label="Make the PDF">
-            {!chosen.length && <small>Choose at least one recipe.</small>}
-            {waiting > 0 && <small>{waiting === 1 ? '1 line is' : `${waiting} lines are`} still waiting to be checked, and will print without a weight.</small>}
-          </PdfButton>
+          <div class="field" role="status">
+            {maker.state.step === 'ready' ? (
+              <>
+                <p><strong>Your book is ready.</strong></p>
+                <div class="row">
+                  <a class="btn go" href={maker.state.url} download={fileName(look.title.trim() || usual.title)}>Download PDF</a>
+                  {isBinder && <Filed onFiled={() => onFiled(made.current)} />}
+                </div>
+                {isBinder && <small>Tap the second button once it is printed. After that, you can print only what changes.</small>}
+              </>
+            ) : (
+              <MakeButton maker={maker} disabled={!chosen.length} onClick={make}>
+                {!chosen.length && <small>Choose at least one recipe.</small>}
+                {waiting > 0 && <small>{waiting === 1 ? '1 line is' : `${waiting} lines are`} still waiting to be checked, and will print without a weight.</small>}
+                {isBinder && !binder?.now && !binder?.made && chosen.length > 0 && (
+                  <>
+                    <small>Already printed these in this style, and nothing changed since?</small>
+                    <div class="row"><button class="btn" onClick={() => onHave([...ids], look)}>My binder is up to date</button></div>
+                  </>
+                )}
+              </MakeButton>
+            )}
+          </div>
         </div>
         <figure>
           <div class="page" role="img" aria-label="A sample page in this style" style={{ aspectRatio: look.paper === 'a4' ? '210 / 297' : '8.5 / 11', backgroundImage: `url(${pictures[`./previews/${look.style}-${look.paper}-${look.binding}.webp`]})`, backgroundPosition: `0 ${(page / 7) * 100}%` }} />

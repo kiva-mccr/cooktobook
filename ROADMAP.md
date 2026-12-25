@@ -11,6 +11,7 @@ Each step should leave something usable on its own.
 - [x] **App, recipes:** add, edit and browse recipes, check ingredients, add notes. Stored on the device, with a backup file. Works offline.
 - [x] **App, book:** choose the settings, see a sample page and make the PDF.
 - [x] **Scaled printing:** half, double or any size from the recipe screen, as a one-recipe PDF.
+- [x] **Printing only what changed** in a binder.
 - [ ] **Google Drive sync,** optional.
 - [ ] **Importers:** pasted text, Word files, photos of printed pages, other apps' exports.
 - [ ] **Open it to the public.**

@@ -5,7 +5,7 @@
 // - Each kind of part has its own colour and its own icon, so the marks never
 //   rely on colour alone.
 import { useRef, useState } from 'preact/hooks'
-import { addOwn, canMatch, leaveOut, ownMark, partNames, pick, pickFor, reweigh, search, setPart, suggest } from '../engine/check.js'
+import { addOwn, canMatch, leaveOut, ownMark, partNames, pick, pickFor, reweigh, search, setPart, suggest, withoutSalts, withSalts } from '../engine/check.js'
 import { entryName, formatGrams } from '../engine/weigh.js'
 import table from '../engine/weights.json'
 
@@ -28,7 +28,7 @@ const reasons = {
   'too vague to weigh': 'Too vague to weigh',
   'left as written': 'Left without a weight',
   heading: 'A heading',
-  'which salt?': 'Which salt? They weigh very differently.',
+  'which salt?': 'Which salt in this recipe? They weigh very differently.',
   'inexact measure': 'Not an exact measure, so we did not weigh it.',
   'each or in total': 'Is that amount for each one, or for all together?',
   'two amounts': 'There are two amounts in this line.',
@@ -156,13 +156,14 @@ function Line({ line, measures, choices, onLine, onPick, onOwn }) {
 }
 
 export function Checker({ draft, onChange, onSave, back, onBack }) {
-  const { book, choices } = draft
+  const { book } = draft
+  const choices = withSalts(draft.choices, book.ingredients)
   const [{ title, measures }] = book.recipes
   const [saving, setSaving] = useState(false)
   const lines = [...book.ingredients].sort((a, b) => a.order - b.order)
   const count = (...states) => lines.filter((line) => states.includes(line.status)).length
   const waiting = count('flagged')
-  const put = (ingredients, next = choices) => onChange({ ...draft, choices: next, book: { ...book, ingredients } })
+  const put = (ingredients, next) => onChange({ ...draft, choices: next ? withoutSalts(next) : draft.choices, book: { ...book, ingredients } })
   const onLine = (next) => put(book.ingredients.map((line) => (line.id === next.id ? next : line)))
   // The same ingredient further down gets its weight too.
   const choose = (picked, next) => put(book.ingredients.map((line) => (line.id === picked.id || (line.status === 'flagged' && pickFor(line, next)) ? reweigh(line, { measures, choices: next }) : line)), next)
