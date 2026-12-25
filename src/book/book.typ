@@ -14,7 +14,7 @@
 #let data = json("/book.json")
 #let opt = data.settings
 #let s = data.style
-#let bound = opt.binding == "bound"
+#let bound = opt.binding == "bound" and not opt.single
 
 #let ink = luma(10%)
 #let soft = luma(33%)
@@ -24,7 +24,7 @@
 #let body-font = (s.body, "IBM Plex Sans")
 #let reading-width = 435pt
 
-#set document(title: opt.title)
+#set document(title: if opt.single { data.chapters.first().recipes.first().title } else { opt.title })
 #set text(font: body-font, size: size, fill: ink, lang: "en", region: "us", hyphenate: false)
 #set par(leading: 0.68em, spacing: 0.68em)
 #set strong(delta: 0)
@@ -59,14 +59,14 @@
   place(center, dy: 0.32em, line(angle: 90deg, length: 0.26em, stroke: 1.1pt + ink))
   place(center, dy: 0.7em, circle(radius: 0.055em, fill: ink))
 })
+#let named(name, body) = [#label(name, size: s.labelSize * 1pt - 0.75pt) #h(0.2em) #body]
 #let note(n) = {
-  let named(name) = [#label(name, size: s.labelSize * 1pt - 0.75pt) #h(0.2em) #n.text]
   set text(size: s.noteSize * 1pt)
   if n.kind == "story" { text(style: "italic", fill: luma(20%), n.text) }
-  if n.kind == "tip" { named("Tip") }
+  if n.kind == "tip" { named("Tip", n.text) }
   if n.kind == "warning" {
     keep-together(stroke: rule, inset: (x: 7.5pt, y: 6pt),
-      grid(columns: (auto, 1fr), gutter: 7pt, warning-sign, named("Warning")))
+      grid(columns: (auto, 1fr), gutter: 7pt, warning-sign, named("Warning", n.text)))
   }
 }
 #let notes-on(r, id) = r.notes.filter(n => n.on == id)
@@ -119,6 +119,7 @@
   }
   keep-together(below: 0.68em, {
     par(hanging-indent: 0.9em, i.before + grams + i.after)
+    if i.flag != "" { block(above: 0.5em, inset: (left: 0.9em), text(size: s.noteSize * 1pt, named("Check", i.flag))) }
     for n in notes-on(r, i.id) { block(above: 0.5em, inset: (left: 0.9em), note(n)) }
   })
 }
@@ -151,6 +152,9 @@
   block(width: 100%, above: 1em, below: 0pt, stroke: (top: rule, bottom: if s.ruleBelow and r.facts.len() > 0 { rule }), inset: (y: 7.5pt),
     text(font: label-font, size: s.stripSize * 1pt, r.facts.map(((name, value)) => box[#strong(name) #value]).join([ #h(14pt) ])))
 
+  if opt.batch != none {
+    block(above: 1em, width: 100%, stroke: rule, inset: (x: 7.5pt, y: 6pt), text(size: s.noteSize * 1pt)[#strong[#opt.batch.name.] #opt.batch.note])
+  }
   if r.ingredients.len() > 0 { heading-line("Ingredients") }
   // A section name used twice stays in both places.
   let groups = ()
@@ -192,43 +196,48 @@
   block(below: 2.2em, text(size: s.titleSize * 1pt, weight: s.titleWeight, title))
 }
 
-#page(margin: 1in, header: none, footer: none)[
-  #v(1fr)
-  #block(width: 100%, stroke: (top: rule, bottom: rule), inset: (y: 26pt), {
-    text(size: 46pt, weight: s.titleWeight, par(leading: 0.4em, opt.title))
-    if opt.subtitle != "" { block(above: 1.5em, text(size: 15pt, style: if s.introItalic { "italic" } else { "normal" }, opt.subtitle)) }
-  })
-  #v(1.6fr)
-  #text(font: label-font, size: 10pt, opt.date)
-]
+// One recipe printed on its own has no title page, contents or index.
+#if not opt.single {
+  page(margin: 1in, header: none, footer: none)[
+    #v(1fr)
+    #block(width: 100%, stroke: (top: rule, bottom: rule), inset: (y: 26pt), {
+      text(size: 46pt, weight: s.titleWeight, par(leading: 0.4em, opt.title))
+      if opt.subtitle != "" { block(above: 1.5em, text(size: 15pt, style: if s.introItalic { "italic" } else { "normal" }, opt.subtitle)) }
+    })
+    #v(1.6fr)
+    #text(font: label-font, size: 10pt, opt.date)
+  ]
 
-#part("How to measure")
-#for m in data.measuring {
-  block(width: reading-width, below: 1.7em, breakable: false, {
-    block(below: 0.8em, label(m.title))
-    for t in m.text { par(t) }
-  })
-}
+  part("How to measure")
+  for m in data.measuring {
+    block(width: reading-width, below: 1.7em, breakable: false, {
+      block(below: 0.8em, label(m.title))
+      for t in m.text { par(t) }
+    })
+  }
 
-#part("Contents")
-#for c in data.chapters {
-  if c.name != "" { block(above: 1.9em, below: 1em, sticky: true, label(c.name)) }
-  for r in c.recipes { entry(r.id, place: bound) }
+  part("Contents")
+  for c in data.chapters {
+    if c.name != "" { block(above: 1.9em, below: 1em, sticky: true, label(c.name)) }
+    for r in c.recipes { entry(r.id, place: bound) }
+  }
 }
 
 #for c in data.chapters { for r in c.recipes { recipe(r, c.name) } }
 
-#part("Index by title")
-#for id in data.titles { entry(id) }
+#if not opt.single {
+  part("Index by title")
+  for id in data.titles { entry(id) }
 
-#part("Index by ingredient")
-#set text(size: size - 1.5pt)
-#columns(2, gutter: 30pt, for i in data.index {
-  block(above: 1.1em, below: 0.6em, sticky: true, strong(i.name))
-  for id in i.recipes {
-    block(below: 0.6em, inset: (left: 0.9em), link(anchor(id), {
-      recipes.at(id).title
-      if place-of(id) != "" [, #place-of(id)]
-    }))
-  }
-})
+  part("Index by ingredient")
+  set text(size: size - 1.5pt)
+  columns(2, gutter: 30pt, for i in data.index {
+    block(above: 1.1em, below: 0.6em, sticky: true, strong(i.name))
+    for id in i.recipes {
+      block(below: 0.6em, inset: (left: 0.9em), link(anchor(id), {
+        recipes.at(id).title
+        if place-of(id) != "" [, #place-of(id)]
+      }))
+    }
+  })
+}

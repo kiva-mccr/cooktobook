@@ -32,6 +32,7 @@
     "@myriaddreamin/typst.ts": "^0.7.0",
     "idb": "^8.0.4",
     "parse-ingredient": "^3.2.1",
+    "pluralize": "^8.0.0",
     "preact": "^11.3.0",
     "valibot": "^1.6.0"
   }
