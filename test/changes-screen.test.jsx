@@ -2,7 +2,7 @@
 // Purpose: prints a binder and then only its changes, the way a person does,
 // with a stand-in for the typesetter.
 import 'fake-indexeddb/auto'
-import { act, cleanup, render, screen, waitFor } from '@testing-library/preact'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../src/app/app.jsx'
@@ -172,4 +172,18 @@ test('a copy also brings the matches to lines waiting here, so the binder stays 
   await waitFor(async () => expect((await load()).records.find((r) => r.key === dusty.key).book.ingredients[0].status).toBe('weighed'))
   await press('Undo')
   await waitFor(async () => expect((await load()).records.find((r) => r.key === dusty.key).book.ingredients[0].status).toBe('flagged'))
+})
+
+test('a tap before the PDF is noted loses nothing, and Undo asks again', async () => {
+  await printBinder()
+  await save({ records: [make('Loaf', 'Breads')] })
+  open('#changes')
+  await press('Make the PDF')
+  // Taps in the very moment the button appears.
+  await waitFor(() => fireEvent.click(screen.getByRole('button', { name: 'They’re in my binder' })))
+  await screen.findByText('Your binder is up to date, except its indexes.')
+  await press('Undo')
+  await screen.findByText(/last binder PDF in the binder/)
+  await press('They’re in my binder')
+  await screen.findByText('Your binder is up to date, except its indexes.')
 })

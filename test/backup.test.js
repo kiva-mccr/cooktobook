@@ -4,7 +4,7 @@ import { expect, test } from 'vitest'
 import { makeCopy, mergeCopy, readCopy } from '../src/app/backup.js'
 import { wholeBinder } from '../src/app/binder.js'
 import { all, first, isIn, shelfOf, usualName, withBook } from '../src/app/books.js'
-import { changedRecord, load, newRecord, save, wholeBook } from '../src/app/store.js'
+import { changeBinder, changedRecord, load, newRecord, save, wholeBook } from '../src/app/store.js'
 import { addOwn, noChoices, pick } from '../src/engine/check.js'
 import { checkBook, makeRecipe } from '../src/engine/recipe.js'
 
@@ -154,4 +154,12 @@ test('damage to the books never holds back a recipe', () => {
   const x = { id: 'x', name: 'Cocktails', changed: january }
   const copy = readCopy(makeCopy({ records: [{ ...record('Bread'), books: null }], choices: noChoices, books: [{ id: 5 }, x] }))
   expect([copy.records.length, copy.books]).toEqual([1, [x]])
+})
+
+test('two changes to a binder at once both count', async () => {
+  const add = (part) => (was) => ({ ...was, ...part })
+  const [before] = await Promise.all([changeBinder('b', add({ now: 1 })), changeBinder('b', add({ made: 2 }))])
+  expect(before).toBe(undefined)
+  expect((await load()).binders.b).toEqual({ now: 1, made: 2 })
+  await save({ binders: { b: null } })
 })

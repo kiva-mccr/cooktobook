@@ -22,7 +22,7 @@ import { Checker } from './checker.jsx'
 import { Form } from './form.jsx'
 import { Recipe } from './recipe.jsx'
 import { ChooseRecipes, NewBook, Recipes } from './recipes.jsx'
-import { changedRecord, load, newRecord, onOtherTab, save, wholeBook } from './store.js'
+import { changeBinder, changedRecord, load, newRecord, onOtherTab, save, wholeBook } from './store.js'
 
 // One slot for each recipe being typed, so they never replace each other. This
 // tab's own copy comes first: another tab may be using the same slot.
@@ -144,7 +144,7 @@ export function App() {
   /** Saves, then shows. Returns whether it worked. */
   async function keep(changes, said, undo) {
     try {
-      await save(changes)
+      await (typeof changes === 'function' ? changes() : save(changes))
       setData(await load())
       setTrouble('')
       setToast(said ? { text: said, undo } : null)
@@ -248,17 +248,17 @@ export function App() {
     if (!moves.length || (await sortRecipes(moves, here.id, 'Saved on this device.'))) go('recipes')
   }
   const byId = (ids) => records.filter((r) => ids.includes(idOf(r)))
-  // Reads it again first: making a PDF takes a while, and another tab may have
-  // changed it meanwhile.
-  async function setBinder(parts, said, undo) {
-    const { binders: latest } = await load().catch(() => ({ binders }))
-    return keep({ binders: { [here.id]: { now: null, made: null, changed: new Date().toISOString(), ...latest[here.id], ...parts } } }, said, undo)
+  // Works on what is saved, not on what is shown: making a PDF takes a while,
+  // another tab may have changed it, and a tap can come before the last save.
+  function setBinder(parts, said) {
+    let was
+    const change = async () => (was = await changeBinder(here.id, (latest) => ({ now: null, made: null, changed: new Date().toISOString(), ...latest, ...parts })))
+    return keep(change, said, said && (() => keep({ binders: { [here.id]: was } }, 'Undone.')))
   }
   const madePdf = (pages) => (setBinder({ made: pages }), pages)
   async function filed(pages) {
     if (!pages) return
-    const back = () => keep({ binders: { [here.id]: binder } }, 'Undone.')
-    if (await setBinder({ now: pages, made: null, changed: new Date().toISOString() }, 'Noted: the sheets are in your binder.', back)) go('recipes')
+    if (await setBinder({ now: pages, made: null, changed: new Date().toISOString() }, 'Noted: the sheets are in your binder.')) go('recipes')
   }
   async function openCopy(file) {
     try {

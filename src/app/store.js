@@ -29,6 +29,8 @@ const open = () =>
     throw error
   }))
 
+const binderName = (id) => (id === first ? 'binder' : `binder ${id}`)
+
 const channel = globalThis.BroadcastChannel && new BroadcastChannel('cooktobook')
 /** Calls back when another tab saved something. Returns a function to stop. */
 export function onOtherTab(callback) {
@@ -73,8 +75,7 @@ export async function save({ records = [], gone = [], choices, books, binders = 
   if (choices) work.push(settings.put(choices, 'choices'))
   if (books) work.push(settings.put(books, 'books'))
   for (const [id, binder] of Object.entries(binders)) {
-    const name = id === first ? 'binder' : `binder ${id}`
-    work.push(binder ? settings.put(binder, name) : settings.delete(name))
+    work.push(binder ? settings.put(binder, binderName(id)) : settings.delete(binderName(id)))
   }
   await Promise.all([...work, tx.done])
   channel?.postMessage('saved')
@@ -90,4 +91,16 @@ export function wholeBook(records) {
   const all = { recipes: [], ingredients: [], steps: [], notes: [] }
   for (const { book } of records) for (const list in all) all[list].push(...book[list])
   return all
+}
+
+/**
+ * Changes what is known about one binder, and returns what it was. Reads and
+ * writes in one transaction, so that two changes at once cannot undo each other.
+ */
+export async function changeBinder(id, change) {
+  const tx = (await open()).transaction('settings', 'readwrite')
+  const was = await tx.store.get(binderName(id))
+  await Promise.all([tx.store.put(change(was), binderName(id)), tx.done])
+  channel?.postMessage('saved')
+  return was
 }
