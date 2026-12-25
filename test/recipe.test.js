@@ -1,0 +1,48 @@
+// Purpose: checks that typed text becomes valid rows, and that broken rows are
+// caught.
+import { expect, test } from 'vitest'
+import { checkBook, makeRecipe } from '../src/engine/recipe.js'
+
+const banana = () =>
+  makeRecipe({
+    title: 'Banana Bread',
+    category: 'Cakes',
+    ingredients: `
+      1½ cups all-purpose flour, sifted
+      3 very ripe bananas
+      For the topping:
+      ½ cup chopped walnuts`,
+    steps: 'Heat the oven.\nMix and bake.',
+  })
+
+test('typed text becomes rows', () => {
+  const { recipes, ingredients, steps } = banana()
+  expect(recipes[0]).toMatchObject({ id: 'banana-bread', measures: 'us' })
+  expect(ingredients.map(({ order, section, original, match, grams, status }) => [order, section, original, match, grams && Math.round(grams), status])).toEqual([
+    [1, '', '1½ cups all-purpose flour, sifted', 'all-purpose flour', 180, 'weighed'],
+    [2, '', '3 very ripe bananas', null, null, 'skipped'],
+    [3, 'For the topping', '½ cup chopped walnuts', 'walnuts, chopped', 57, 'weighed'],
+  ])
+  expect(steps.map((s) => [s.order, s.text])).toEqual([[1, 'Heat the oven.'], [2, 'Mix and bake.']])
+})
+
+test('a good book has no problems, also after saving and loading', () => {
+  const book = banana()
+  book.notes.push({ id: 'n1', recipeId: 'banana-bread', on: book.steps[0].id, kind: 'tip', text: 'Use the middle rack.' })
+  expect(checkBook(book)).toEqual([])
+  expect(checkBook(JSON.parse(JSON.stringify(book)))).toEqual([])
+})
+
+test.each([
+  ['an unknown note kind', (b) => b.notes.push({ id: 'n1', recipeId: 'banana-bread', on: null, kind: 'joke', text: 'Ha' }), /notes\.0\.kind/],
+  ['a note on a missing line', (b) => b.notes.push({ id: 'n1', recipeId: 'banana-bread', on: 'gone', kind: 'tip', text: 'Hi' }), /not in its recipe/],
+  ['a step without a recipe', (b) => (b.steps[0].recipeId = 'gone'), /does not exist/],
+  ['the same id twice', (b) => (b.steps[1].id = b.steps[0].id), /used twice/],
+  ['a missing title', (b) => (b.recipes[0].title = ' '), /recipes\.0\.title/],
+  ['marks past the end of the line', (b) => (b.ingredients[1].original = '3'), /do not fit/],
+  ['text where a number belongs', (b) => (b.ingredients[0].grams = '180'), /ingredients\.0\.grams/],
+])('catches %s', (_, spoil, problem) => {
+  const book = banana()
+  spoil(book)
+  expect(checkBook(book).join('\n')).toMatch(problem)
+})

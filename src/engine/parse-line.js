@@ -92,7 +92,7 @@ function tidy(line) {
 
 // Words that say what was done to an ingredient, when they come before it.
 const adverbs = 'finely|coarsely|roughly|thinly|thickly|very|freshly|lightly|well|firmly|tightly|loosely|gently|diagonally|cooled|not too'
-const done = 'washed and dried|chopped|minced|diced|sliced|slivered|grated|shredded|crushed|crumbled|mashed|melted|softened|sifted|toasted|packed|peeled|seeded|pitted|cored|cubed|julienned|trimmed|squeezed|beaten|cooked|drained|rinsed|halved|quartered|cleaned|washed|shelled|shucked|defrosted|thawed|hulled|stemmed|torn|snipped|cracked|puréed|pureed|chilled|skinned|deveined|husked|unpeeled|unsifted'
+const done = 'washed and dried|chopped|minced|diced|sliced|slivered|grated|shredded|flaked|crushed|crumbled|mashed|melted|softened|sifted|toasted|packed|peeled|seeded|pitted|cored|cubed|julienned|trimmed|squeezed|beaten|cooked|drained|rinsed|halved|quartered|cleaned|washed|shelled|shucked|defrosted|thawed|hulled|stemmed|torn|snipped|cracked|puréed|pureed|chilled|skinned|deveined|husked|unpeeled|unsifted'
 const beforeIngredient = new RegExp(`^(?:(?:(?:${adverbs}|and|or),? )*(?:${done})(?:,? (?:and |or |but )?|$))+`, 'iu')
 
 // Words that end the ingredient even without a comma.
@@ -194,7 +194,11 @@ export function parseLine(original) {
   }
   at = skip(at, /^\s+or (?:more|less|so)\b/i)
   if (loose.test(loosened)) doubt('inexact measure')
-  if (/packed/i.test(loosened)) result.preparation = loosened
+  const packed = /packed/i.test(loosened) && original.toLowerCase().indexOf(loosened.toLowerCase())
+  if (packed !== false && packed >= 0) {
+    result.preparation = original.slice(packed, packed + loosened.length)
+    result.marks.push({ part: 'preparation', start: packed, end: packed + loosened.length })
+  }
 
   // 2. A package size or the writer's own second measure.
   if (result.quantity !== null) {
@@ -257,7 +261,7 @@ export function parseLine(original) {
   if (/\d(?!\d*(?:\.\d+)?(?:%| percent))/.test(result.ingredient)) doubt('number left over')
   const after = text.slice(end).replace(/^[\s,;(]+/, '')
   if (/\b(?:or|and\/or)\b/i.test(result.ingredient) || otherChoice.test(after)) doubt('a choice of ingredients')
-  if (result.unit && /\s(?:and|with)\s|\s[&+]\s/i.test(result.ingredient)) doubt('more than one ingredient')
+  if (result.unit && !/half and half/i.test(result.ingredient) && /\s(?:and|with)\s|\s[&+]\s/i.test(result.ingredient)) doubt('more than one ingredient')
   if (new RegExp(`^(?:plus|and|\\+) (?:about )?${number}`, 'iu').test(after)) doubt('two amounts')
   if (/^each\b/i.test(result.ingredient)) doubt('more than one ingredient')
   if (result.quantityMax !== null && result.quantityMax <= result.quantity) doubt('two readings of the number')
