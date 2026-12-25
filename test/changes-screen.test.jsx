@@ -164,12 +164,12 @@ test('a binder that leaves out a recipe can be printed again', async () => {
 })
 
 test('a copy also brings the matches to lines waiting here, so the binder stays right', async () => {
-  const salty = newRecord(makeRecipe({ title: 'Salty', ingredients: '1 tsp salt' }))
-  await save({ records: [salty] })
-  const copy = makeCopy({ records: [salty], choices: { ...noChoices, picks: { salt: 'table salt' } } })
+  const dusty = newRecord(makeRecipe({ title: 'Dusty', ingredients: '1 cup unicorn dust' }))
+  await save({ records: [dusty] })
+  const copy = makeCopy({ records: [dusty], choices: { ...noChoices, picks: { 'unicorn dust': 'bread flour' } } })
   open()
   await user.upload(await screen.findByLabelText('Open a copy'), new File([copy], 'copy.json', { type: 'application/json' }))
-  await waitFor(async () => expect((await load()).records.find((r) => r.key === salty.key).book.ingredients[0].status).toBe('weighed'))
+  await waitFor(async () => expect((await load()).records.find((r) => r.key === dusty.key).book.ingredients[0].status).toBe('weighed'))
   await press('Undo')
-  await waitFor(async () => expect((await load()).records.find((r) => r.key === salty.key).book.ingredients[0].status).toBe('flagged'))
+  await waitFor(async () => expect((await load()).records.find((r) => r.key === dusty.key).book.ingredients[0].status).toBe('flagged'))
 })
