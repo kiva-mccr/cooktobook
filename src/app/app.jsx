@@ -12,7 +12,9 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { addPicks, noChoices, pickFor, reweigh } from '../engine/check.js'
 import { freeId, makeRecipe, reviseRecipe, settleNotes, typedText } from '../engine/recipe.js'
 import { makeCopy, mergeCopy, readCopy, rename } from './backup.js'
+import { wholeBinder } from './binder.js'
 import { Book } from './book.jsx'
+import { Changes } from './changes.jsx'
 import { Checker } from './checker.jsx'
 import { Form } from './form.jsx'
 import { Recipe } from './recipe.jsx'
@@ -87,7 +89,7 @@ export function App() {
   const [trouble, setTrouble] = useState('')
   const [typing] = useState(typingStore)
   const main = useRef()
-  const { records = [], choices = noChoices } = data ?? {}
+  const { records = [], choices = noChoices, binder } = data ?? {}
   // A recipe deleted in another tab can still be saved from the form open here.
   const editing = at.screen === 'edit' && typing.read(typing.read('last'))
   const record = records.find((r) => idOf(r) === at.id) ?? (editing?.start && idOf({ book: editing.start }) === at.id ? { key: typing.read('last'), book: editing.start } : undefined)
@@ -184,20 +186,27 @@ export function App() {
     setDraft(null)
     go('recipes')
   }
+  const byId = (ids) => records.filter((r) => ids.includes(idOf(r)))
+  const setBinder = (parts, said, undo) => keep({ binder: { now: null, made: null, ...binder, ...parts } }, said, undo)
+  const madePdf = (pages) => setBinder({ made: pages, changed: binder?.changed ?? new Date().toISOString() })
+  async function filed(pages) {
+    const back = () => keep({ binder: binder ?? null }, 'Undone.')
+    if (await setBinder({ now: pages, made: null, changed: new Date().toISOString() }, 'Noted: the sheets are in your binder.', back)) go('recipes')
+  }
   async function openCopy(file) {
     try {
-      const { count, ...changes } = mergeCopy(readCopy(await file.text()), { records, choices })
+      const { count, ...changes } = mergeCopy(readCopy(await file.text()), { records, choices, binder })
       const before = records.filter((r) => changes.records.some((c) => c.key === r.key))
       const added = changes.records.filter((c) => !records.some((r) => r.key === c.key)).map((c) => c.key)
       const said = [count.added && `${count.added} added`, count.updated && `${count.updated} updated`, count.kept && `${count.kept} left alone because yours is newer`, count.unread && `${count.unread} could not be read`].filter(Boolean)
-      await keep(changes, said.length ? `Copy opened: ${said.join(', ')}.` : 'Copy opened. You already had everything in it.', said.length ? () => keep({ records: before, gone: added, choices }, 'Undone.') : undefined)
+      await keep(changes, said.length ? `Copy opened: ${said.join(', ')}.` : 'Copy opened. You already had everything in it.', said.length ? () => keep({ records: before, gone: added, choices, binder: binder ?? null }, 'Undone.') : undefined)
     } catch (error) {
       setTrouble(error.message)
     }
   }
   function saveCopy() {
     const link = document.createElement('a')
-    link.href = URL.createObjectURL(new Blob([makeCopy({ records, choices })], { type: 'application/json' }))
+    link.href = URL.createObjectURL(new Blob([makeCopy({ records, choices, binder })], { type: 'application/json' }))
     const now = new Date()
     link.download = `cooktobook-${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}.json`
     link.click()
@@ -230,8 +239,9 @@ export function App() {
       const slot = `note ${record.key}`
       return <Recipe key={record.key} book={record.book} start={typing.read(slot)} onType={(note) => typing.write(slot, note)} onNotes={(notes, said) => keep({ records: [changedRecord(record, { ...record.book, notes })] }, said, said && (() => keep({ records: [record] })))} />
     }
-    if (at.screen === 'book' && records.length) return <Book book={wholeBook(records)} />
-    return <Recipes book={wholeBook(records)} onSaveCopy={saveCopy} onOpenCopy={openCopy} />
+    if (at.screen === 'book' && records.length) return <Book book={wholeBook(records)} binder={binder} onMade={(ids, look) => madePdf(wholeBinder(byId(ids), look))} onFiled={() => filed(binder.made)} onHave={(ids, look) => filed({ ...wholeBinder(byId(ids), look), contents: false })} />
+    if (at.screen === 'changes' && binder?.now) return <Changes records={records} binder={binder} onMade={madePdf} onFiled={(pages) => filed(pages ?? binder.made)} />
+    return <Recipes book={wholeBook(records)} records={records} binder={binder} onFiled={() => filed(binder.made)} onForget={() => setBinder({ made: null })} onSaveCopy={saveCopy} onOpenCopy={openCopy} />
   }
 
   return (

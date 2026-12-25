@@ -3,8 +3,11 @@
 // Rules and pitfalls:
 // - Opening a copy never loses anything newer: of the same recipe the latest
 //   change wins, and a different recipe with the same name is added beside it.
+// - What is in the binder goes along; the latest tap on "They're in my binder"
+//   wins. If that part is damaged it is left out, and the recipes still open.
 // - The file comes from outside, so it is checked before anything is saved.
 import * as v from 'valibot'
+import { Binder } from './binder.js'
 import { checkBook, freeId } from '../engine/recipe.js'
 
 const version = 1
@@ -13,13 +16,14 @@ const Copy = v.object({
   app: v.literal('CookToBook'),
   version: v.number(),
   records: v.array(v.strictObject({ key: filled, changed: v.pipe(v.string(), v.isoTimestamp()), book: v.any() })),
+  binder: v.fallback(v.optional(Binder), undefined),
   choices: v.strictObject({
     picks: v.record(v.string(), v.string()),
     own: v.array(v.strictObject({ names: v.tuple([filled]), grams: v.pipe(v.number(), v.finite(), v.gtValue(0)), amount: v.literal(1), unit: v.literal('cup'), liquid: v.literal(true) })),
   }),
 })
 
-export const makeCopy = ({ records, choices }) => JSON.stringify({ app: 'CookToBook', version, records, choices }, null, 1)
+export const makeCopy = ({ records, choices, binder }) => JSON.stringify({ app: 'CookToBook', version, records, choices, binder }, null, 1)
 
 export function readCopy(text) {
   let data
@@ -46,7 +50,7 @@ export function rename(record, id) {
 }
 
 /** What opening the copy would change: records to save, and the counts to tell. */
-export function mergeCopy(copy, { records, choices }) {
+export function mergeCopy(copy, { records, choices, binder }) {
   const mine = new Map(records.map((record) => [record.key, record]))
   const taken = records.map((record) => record.book.recipes[0].id)
   const changes = []
@@ -64,8 +68,10 @@ export function mergeCopy(copy, { records, choices }) {
     } else if (record.changed !== own.changed) count.kept++
   }
   const names = new Set(choices.own.map((entry) => entry.names[0]))
+  const newer = copy.binder && (!binder || Date.parse(copy.binder.changed) > Date.parse(binder.changed))
   return {
     records: changes,
+    ...(newer && { binder: copy.binder }),
     choices: { picks: { ...copy.choices.picks, ...choices.picks }, own: [...choices.own, ...copy.choices.own.filter((entry) => !names.has(entry.names[0]))] },
     count,
   }

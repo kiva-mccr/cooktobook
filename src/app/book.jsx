@@ -5,13 +5,14 @@
 //   the real one needs the 11 MB typesetter. Make the pictures again with
 //   `npm run previews` when the book's design changes; a test reminds you.
 // - Each picture file holds eight pages, one for each set of notes.
-import { useEffect, useRef, useState } from 'preact/hooks'
-import { haveTypst } from '../book/typesetter.js'
+import { useState } from 'preact/hooks'
+import { byName } from '../book/pages.js'
+import { Filed } from './changes.jsx'
 import { Choice } from './choice.jsx'
+import { MakeButton, useMaker } from './maker.jsx'
 
 const pictures = import.meta.glob('./previews/*.webp', { query: '?url', import: 'default', eager: true })
 const kinds = ['story', 'tip', 'warning']
-const byName = (a, b) => a.localeCompare(b, 'en', { sensitivity: 'base', numeric: true })
 
 const usual = { title: 'Our recipes', subtitle: '', style: 'kitchen-legible', paper: 'us-letter', binding: 'binder', notes: kinds }
 function remembered() {
@@ -22,21 +23,14 @@ function remembered() {
   }
 }
 
-export function Book({ book }) {
+export function Book({ book, binder, onMade, onFiled, onHave }) {
   const [look, setLook] = useState(remembered)
   const [choosing, setChoosing] = useState(false)
   const [without, setWithout] = useState([])
-  const [state, setState] = useState({}) // { step: 'getting' | 'setting' | 'ready' | 'failed', share, url }
-  const [have, setHave] = useState(true)
-  const run = useRef(0)
-  useEffect(() => {
-    haveTypst().then(setHave)
-    return () => run.current++
-  }, [])
-  useEffect(() => () => state.url && URL.revokeObjectURL(state.url), [state.url])
+  const maker = useMaker()
 
   // A changed setting makes the finished PDF out of date.
-  const again = () => (run.current++, setState({}))
+  const { again } = maker
   const change = (part) => {
     const next = { ...look, ...part }
     setLook(next)
@@ -52,23 +46,14 @@ export function Book({ book }) {
   const ids = new Set(chosen.map((r) => r.id))
   const waiting = book.ingredients.filter((line) => ids.has(line.recipeId) && line.status === 'flagged').length
 
+  // A binder of a few recipes beside the usual one is something else, so it
+  // never replaces what is known about that.
+  const isBinder = look.binding === 'binder' && Boolean(onMade) && (!binder?.now || chosen.length === recipes.length)
   async function make() {
-    const mine = ++run.current
-    const show = (next) => mine === run.current && setState(next)
-    show({ step: 'getting', share: 0 })
-    try {
-      const { makePdf } = await import('../book/pdf.js')
-      const date = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
-      const part = (list) => list.filter((row) => ids.has(row.recipeId))
-      const pages = { recipes: chosen, ingredients: part(book.ingredients), steps: part(book.steps), notes: part(book.notes) }
-      const pdf = await makePdf(pages, { ...look, title: look.title.trim() || usual.title, date }, (share) => show(share < 1 ? { step: 'getting', share } : { step: 'setting' }))
-      if (mine !== run.current) return
-      setHave(true)
-      show({ step: 'ready', url: URL.createObjectURL(new Blob([pdf], { type: 'application/pdf' })) })
-    } catch (error) {
-      console.error(error)
-      show({ step: 'failed' })
-    }
+    const date = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+    const part = (list) => list.filter((row) => ids.has(row.recipeId))
+    const pages = { recipes: chosen, ingredients: part(book.ingredients), steps: part(book.steps), notes: part(book.notes) }
+    if ((await maker.make(pages, { ...look, title: look.title.trim() || usual.title, date })) && isBinder) onMade([...ids], look)
   }
 
   const page = kinds.reduce((sum, kind, i) => sum + (look.notes.includes(kind) ? 2 ** i : 0), 0)
@@ -103,24 +88,26 @@ export function Book({ book }) {
             <Choice many label="Notes to print" options={{ story: 'Stories', tip: 'Tips', warning: 'Warnings' }} value={look.notes} onChange={(notes) => change({ notes })} />
           </div>
           <div class="field" role="status">
-            {state.step === 'ready' ? (
+            {maker.state.step === 'ready' ? (
               <>
                 <p><strong>Your book is ready.</strong></p>
-                <a class="btn go" href={state.url} download={file}>Download PDF</a>
-              </>
-            ) : state.step === 'getting' || state.step === 'setting' ? (
-              <>
-                <p>{state.step === 'setting' || have ? 'Setting the pages…' : `Getting the typesetter, 11 MB: ${Math.floor(state.share * 100)}%`}</p>
-                <progress max="1" value={state.step === 'setting' || have ? undefined : state.share} aria-label="Progress" />
+                <div class="row">
+                  <a class="btn go" href={maker.state.url} download={file}>Download PDF</a>
+                  {isBinder && <Filed onFiled={onFiled} />}
+                </div>
+                {isBinder && <small>Tap the second button once it is printed. After that, you can print only what changes.</small>}
               </>
             ) : (
-              <>
-                {state.step === 'failed' && <p class="wrong">The PDF could not be made. Check the connection, reload the page and try again.</p>}
-                <button class="btn go" disabled={!chosen.length} onClick={make}>Make the PDF</button>
+              <MakeButton maker={maker} disabled={!chosen.length} onClick={make}>
                 {!chosen.length && <small>Choose at least one recipe.</small>}
-                {!have && <small>The first book on this device downloads 11 MB, once. After that it works offline.</small>}
                 {waiting > 0 && <small>{waiting === 1 ? '1 line is' : `${waiting} lines are`} still waiting to be checked, and will print without a weight.</small>}
-              </>
+                {isBinder && !binder?.now && !binder?.made && chosen.length > 0 && (
+                  <>
+                    <small>Already printed these in this style, and nothing changed since?</small>
+                    <div class="row"><button class="btn" onClick={() => onHave([...ids], look)}>My binder is up to date</button></div>
+                  </>
+                )}
+              </MakeButton>
             )}
           </div>
         </div>

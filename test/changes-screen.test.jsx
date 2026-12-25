@@ -1,0 +1,133 @@
+// @vitest-environment jsdom
+// Purpose: prints a binder and then only its changes, the way a person does,
+// with a stand-in for the typesetter.
+import 'fake-indexeddb/auto'
+import { cleanup, render, screen, waitFor } from '@testing-library/preact'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { App } from '../src/app/app.jsx'
+import { changedRecord, load, newRecord, save } from '../src/app/store.js'
+import { bookPages } from '../src/book/pages.js'
+import { makePdf } from '../src/book/pdf.js'
+import { noChoices } from '../src/engine/check.js'
+import { makeRecipe } from '../src/engine/recipe.js'
+
+vi.mock('../src/book/pdf.js', () => ({ makePdf: vi.fn() }))
+
+const user = userEvent.setup()
+const press = async (name) => user.click(await screen.findByRole('button', { name }))
+const follow = async (name) => user.click(await screen.findByRole('link', { name }))
+const tick = async (name) => user.click(await screen.findByLabelText(name))
+const make = (title, category) => newRecord(makeRecipe({ title, category, ingredients: '1 cup milk' }))
+const open = (hash = '') => {
+  cleanup()
+  location.hash = hash
+  render(<App />)
+}
+const printed = () => makePdf.mock.lastCall[1].only
+
+beforeEach(async () => {
+  vi.stubGlobal('scrollTo', () => {})
+  localStorage.clear()
+  makePdf.mockReset().mockImplementation(async (book, options) => (bookPages(book, options), new Uint8Array([1])))
+  URL.createObjectURL = vi.fn(() => 'blob:book')
+  URL.revokeObjectURL = vi.fn()
+  await save({ gone: (await load()).records.map((r) => r.key), records: [make('Buns', 'Breads'), make('Soup', 'Soups')], choices: noChoices, binder: null })
+})
+afterEach(cleanup)
+
+async function printBinder() {
+  open('#book')
+  await press('Make the PDF')
+  await press('They’re in my binder')
+  await screen.findByText('Your binder is up to date.')
+}
+
+test('after printing the binder, a new recipe is printed alone', async () => {
+  await printBinder()
+  await save({ records: [make('Loaf', 'Breads')] })
+  open()
+  await screen.findByText('1 recipe has changed since you last printed your binder.')
+  await follow('Print the changes')
+  await screen.findByText('New. Goes in Breads, after Buns.')
+  await press('Make the PDF')
+  await screen.findByRole('link', { name: 'Download PDF' })
+  expect(printed()).toMatchObject({ recipes: ['loaf'], contents: [{ name: 'Breads', titles: ['Buns', 'Loaf'] }], index: [] })
+  await press('They’re in my binder')
+  await screen.findByText('Your binder is up to date, except its indexes.')
+  await follow('Print the indexes')
+  await press('Make the PDF')
+  await press('They’re in my binder')
+  expect(printed()).toMatchObject({ recipes: [], contents: [] })
+  expect(printed().index).toHaveLength(3)
+  await screen.findByText('Your binder is up to date.')
+  await press('Undo')
+  await screen.findByText(/last PDF in the binder/)
+})
+
+test('the question about the last PDF outlives a reload, and can be dismissed', async () => {
+  open('#book')
+  await press('Make the PDF')
+  await screen.findByRole('button', { name: 'They’re in my binder' })
+  await waitFor(async () => expect((await load()).binder?.made).toBeTruthy())
+  open()
+  await press('No, forget that PDF')
+  await waitFor(() => expect(screen.queryByText(/binder/)).toBe(null))
+  expect((await load()).binder.now).toBe(null)
+})
+
+test('an unticked recipe is left for later', async () => {
+  await printBinder()
+  await save({ records: [make('Loaf', 'Breads'), make('Rolls', 'Breads')] })
+  open('#changes')
+  await tick('Loaf')
+  await press('Make the PDF')
+  await press('They’re in my binder')
+  expect(printed()).toMatchObject({ recipes: ['rolls'], contents: [{ titles: ['Buns', 'Rolls'] }] })
+  await screen.findByText('1 recipe has changed since you last printed your binder.')
+})
+
+test('only something to take out needs no PDF', async () => {
+  await printBinder()
+  const soup = (await load()).records.find((r) => r.book.recipes[0].id === 'soup')
+  await save({ gone: [soup.key] })
+  open('#changes')
+  await screen.findByText('Deleted. Take its sheet out of Soups.')
+  await screen.findByText('Contents: Soups')
+  await press('I’ve taken it out')
+  await screen.findByText('Your binder is up to date, except its indexes.')
+  expect(makePdf).toHaveBeenCalledTimes(1)
+})
+
+test('a binder printed earlier can be marked as up to date', async () => {
+  open('#book')
+  await press('My binder is up to date')
+  await screen.findByText('Your binder needs new contents sheets.')
+  await follow('Print them')
+  await screen.findByText(/Each chapter now has its own/)
+})
+
+test('a booklet of a few recipes leaves the binder alone', async () => {
+  await printBinder()
+  open('#book')
+  await tick('Choose')
+  await tick('Soup')
+  await press('Make the PDF')
+  await screen.findByRole('link', { name: 'Download PDF' })
+  expect(screen.queryByRole('button', { name: 'They’re in my binder' })).toBe(null)
+  expect((await load()).binder.made).toBe(null)
+})
+
+test('a change made elsewhere takes the finished PDF away', async () => {
+  await printBinder()
+  const loaf = make('Loaf', 'Breads')
+  await save({ records: [loaf] })
+  open('#changes')
+  await press('Make the PDF')
+  await screen.findByRole('link', { name: 'Download PDF' })
+  const other = new BroadcastChannel('cooktobook')
+  await save({ records: [changedRecord(loaf, { ...loaf.book, recipes: [{ ...loaf.book.recipes[0], intro: 'New' }] })] })
+  other.postMessage('saved')
+  await waitFor(() => expect(screen.queryByRole('link', { name: 'Download PDF' })).toBe(null))
+  other.close()
+})

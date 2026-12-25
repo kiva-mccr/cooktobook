@@ -6,6 +6,8 @@
 //   unlike any other, also on other devices; the recipe id is only a readable
 //   name and two devices may both have a "banana-bread".
 // - Everything that belongs together is written in one transaction.
+// - `settings` holds the picked matches ("choices") and what is in the printed
+//   binder ("binder", see binder.js), which is missing until there is one.
 // - Raise the version number of openDB when the shape changes, and convert what
 //   people have saved.
 import { openDB } from 'idb'
@@ -32,17 +34,22 @@ export function onOtherTab(callback) {
 
 export async function load() {
   const db = await open()
-  const [records, choices] = await Promise.all([db.getAll('recipes'), db.get('settings', 'choices')])
-  return { records, choices: choices ?? noChoices }
+  const [records, choices, binder] = await Promise.all([db.getAll('recipes'), db.get('settings', 'choices'), db.get('settings', 'binder')])
+  return { records, choices: choices ?? noChoices, binder }
 }
 
-/** Saves records, removes the keys in `gone`, and saves `choices` if given. */
-export async function save({ records = [], gone = [], choices }) {
+/**
+ * Saves records, removes the keys in `gone`, and saves `choices` and `binder` if
+ * given. A binder of null is removed.
+ */
+export async function save({ records = [], gone = [], choices, binder }) {
   const db = await open()
   const tx = db.transaction(['recipes', 'settings'], 'readwrite')
   const recipes = tx.objectStore('recipes')
   const work = [...records.map((record) => recipes.put(record)), ...gone.map((key) => recipes.delete(key))]
   if (choices) work.push(tx.objectStore('settings').put(choices, 'choices'))
+  if (binder) work.push(tx.objectStore('settings').put(binder, 'binder'))
+  if (binder === null) work.push(tx.objectStore('settings').delete('binder'))
   await Promise.all([...work, tx.done])
   channel?.postMessage('saved')
   // Asks the browser not to clear this data by itself. It may say no.
