@@ -1,0 +1,18 @@
+{
+  "files": ["AtkinsonHyperlegible-400", "AtkinsonHyperlegible-400i", "AtkinsonHyperlegible-700", "IBMPlexSans-400", "IBMPlexSans-600"],
+  "body": "Atkinson Hyperlegible",
+  "label": "Atkinson Hyperlegible",
+  "size": 12.75,
+  "bold": 700,
+  "titleSize": 28,
+  "titleWeight": 700,
+  "introItalic": false,
+  "labelSize": 10,
+  "labelSpacing": 0.06,
+  "stripSize": 11.25,
+  "noteSize": 12,
+  "rule": 1.5,
+  "ruleBelow": false,
+  "grams": "bold",
+  "steps": "circles"
+}

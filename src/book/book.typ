@@ -1,0 +1,227 @@
+// Purpose: the look of the book. The only template: every style, paper size and
+// binding goes through it. It prints what pages.js wrote to book.json.
+//
+// Rules and pitfalls:
+// - What differs between styles is a setting in src/book/styles, never a copy
+//   of this file.
+// - Everything prints in black. Note kinds differ by shape and label.
+// - Text from recipes arrives as strings, so "#" or "*" in a recipe is harmless.
+//   Never pass it to eval().
+// - The book fonts have no thirds or eighths, so all fractions are built here.
+// - A block with `breakable: false` that is taller than a page loses its end.
+//   Use `whole-if-short` for anything a cook can type at length.
+
+#let data = json("/book.json")
+#let opt = data.settings
+#let s = data.style
+#let bound = opt.binding == "bound"
+
+#let ink = luma(10%)
+#let soft = luma(33%)
+#let size = s.size * 1pt
+#let rule = s.rule * 1pt + ink
+#let label-font = (s.label, "IBM Plex Sans")
+#let body-font = (s.body, "IBM Plex Sans")
+#let reading-width = 435pt
+
+#set document(title: opt.title)
+#set text(font: body-font, size: size, fill: ink, lang: "en", region: "us", hyphenate: false)
+#set par(leading: 0.68em, spacing: 0.68em)
+#set strong(delta: 0)
+#show strong: set text(weight: s.bold)
+
+#let signs = (
+  "½": "12", "⅓": "13", "⅔": "23", "¼": "14", "¾": "34", "⅕": "15", "⅖": "25", "⅗": "35", "⅘": "45",
+  "⅙": "16", "⅚": "56", "⅛": "18", "⅜": "38", "⅝": "58", "⅞": "78",
+)
+#let fraction(sign) = {
+  let (top, bottom) = signs.at(sign).clusters()
+  let small = text.with(size: 0.72em)
+  box[#small(baseline: -0.4em, top)#h(-0.05em)⁄#h(-0.05em)#small(baseline: 0.02em, bottom)]
+}
+// The tiny space keeps "1½" from being copied out of the PDF as "11⁄2".
+#show regex("\d?[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞]"): it => {
+  let parts = it.text.clusters()
+  if parts.len() == 2 [#parts.first()#text(size: 0.6em)[~]#h(-0.1em)]
+  fraction(parts.last())
+}
+
+#let label(body, fill: ink, size: s.labelSize * 1pt) = text(font: label-font, size: size, weight: s.bold, tracking: s.labelSpacing * 1em, fill: fill, upper(body))
+#let whole-if-short(length, ..args) = block(breakable: length > 1200, ..args)
+
+// Notes
+
+#let warning-sign = box(baseline: 12%, height: 0.95em, width: 1.05em, {
+  place(polygon(stroke: 1.1pt + ink, (50%, 4%), (98%, 94%), (2%, 94%)))
+  place(center, dy: 0.32em, line(angle: 90deg, length: 0.26em, stroke: 1.1pt + ink))
+  place(center, dy: 0.7em, circle(radius: 0.055em, fill: ink))
+})
+#let note(n) = {
+  let named(name) = [#label(name, size: s.labelSize * 1pt - 0.75pt) #h(0.2em) #n.text]
+  set text(size: s.noteSize * 1pt)
+  if n.kind == "story" { text(style: "italic", fill: luma(20%), n.text) }
+  if n.kind == "tip" { named("Tip") }
+  if n.kind == "warning" {
+    whole-if-short(n.text.len(), width: 100%, stroke: rule, inset: (x: 7.5pt, y: 6pt),
+      grid(columns: (auto, 1fr), gutter: 7pt, warning-sign, named("Warning")))
+  }
+}
+#let notes-on(r, id) = r.notes.filter(n => n.on == id)
+#let length-of(notes) = notes.map(n => n.text.len()).sum(default: 0)
+
+// Page numbers, footer, and the name on a continued page
+
+#let recipes = data.chapters.map(c => c.recipes.map(r => (r.id, (..r, chapter: c.name)))).flatten().chunks(2).to-dict()
+#let anchor(id) = std.label("recipe " + id)
+// Each recipe, and each other section, leaves a mark: the recipe's id or none.
+#let mark(id) = [#metadata(id) <start>]
+#let current(page) = query(<start>).filter(m => m.location().page() <= page).at(-1, default: none)
+
+#set page(
+  paper: opt.paper,
+  margin: (x: 0.75in, top: 0.7in, bottom: 0.95in),
+  header: context {
+    let start = current(here().page())
+    if start == none or start.value == none or start.location().page() == here().page() { return }
+    place(top + left, dy: 0.42in, text(font: label-font, size: 10pt)[#strong(recipes.at(start.value).title), continued])
+  },
+  footer-descent: 0.28in,
+  footer: context {
+    let start = current(here().page())
+    if start == none { return }
+    set text(font: label-font, size: 9.5pt, fill: luma(20%))
+    let number = if bound { str(here().page()) }
+    if start.value == none { return align(right, number) }
+    let r = recipes.at(start.value)
+    block(width: 100%, stroke: (top: 0.75pt + ink), inset: (top: 6pt),
+      grid(columns: if bound { (1fr, auto, 1fr) } else { (auto, 0pt, 1fr) }, column-gutter: 12pt, r.chapter, number, align(right, r.title)))
+  },
+)
+
+// Where to find a recipe: its page, or its chapter in a binder.
+#let place-of(id) = if bound { context str(locate(anchor(id)).page()) } else { recipes.at(id).chapter }
+#let entry(id, place: true) = link(anchor(id), block(width: 100%, below: 0.85em, {
+  recipes.at(id).title
+  if place [ #box(width: 1fr, inset: (x: 4pt), repeat(gap: 3pt, text(fill: soft)[.])) #place-of(id)]
+}))
+
+// A recipe
+
+#let heading-line(body) = block(above: 1.9em, below: 0.95em, sticky: true, label(body))
+#let section-line(name) = if name != "" { block(above: 1.1em, below: 0.75em, sticky: true, strong(name)) }
+
+#let ingredient(r, i) = {
+  let grams = if i.grams != none {
+    let weight = i.grams.replace(" ", "\u{a0}")
+    if s.grams == "bold" [ #strong(weight)] else [ (#weight)]
+  }
+  block(breakable: false, below: 0.68em, {
+    par(hanging-indent: 0.9em, i.before + grams + i.after)
+    for n in notes-on(r, i.id) { block(above: 0.5em, inset: (left: 0.9em), note(n)) }
+  })
+}
+// Two columns of about equal height, filled down the left one first.
+#let two-columns(items) = layout(area => {
+  let gap = 30pt
+  let width = (area.width - gap) / 2
+  let heights = items.map(i => measure(block(width: width, i)).height + 0.68 * size)
+  let half = heights.sum(default: 0pt) / 2
+  let (cut, filled) = (0, 0pt)
+  while cut < items.len() and filled + heights.at(cut) / 2 < half + 1pt {
+    filled += heights.at(cut)
+    cut += 1
+  }
+  grid(columns: (width, width), gutter: gap, items.slice(0, cut).join(), items.slice(cut).join())
+})
+
+#let step-number(n) = if s.steps == "circles" {
+  box(height: 0.7em, width: 1.3em, place(top + left, dy: -0.3em, circle(radius: 0.64em, fill: ink, inset: 0pt,
+    align(center + horizon, text(fill: white, size: 0.78em, weight: s.bold, str(n))))))
+} else [#n.]
+
+#let recipe(r, chapter) = {
+  pagebreak(weak: true)
+  mark(r.id)
+  [#metadata(none) #anchor(r.id)]
+  if chapter != "" { block(below: 1em, label(chapter, fill: soft)) }
+  block(below: 1.15em, text(size: s.titleSize * 1pt, weight: s.titleWeight, par(leading: 0.4em, r.title)))
+  if r.intro != "" { block(below: 1em, text(style: if s.introItalic { "italic" } else { "normal" }, r.intro)) }
+  block(width: 100%, above: 1em, below: 0pt, stroke: (top: rule, bottom: if s.ruleBelow and r.facts.len() > 0 { rule }), inset: (y: 7.5pt),
+    text(font: label-font, size: s.stripSize * 1pt, r.facts.map(((name, value)) => box[#strong(name) #value]).join([ #h(14pt) ])))
+
+  if r.ingredients.len() > 0 { heading-line("Ingredients") }
+  for section in r.ingredients.map(i => i.section).dedup() {
+    section-line(section)
+    two-columns(r.ingredients.filter(i => i.section == section).map(i => ingredient(r, i)))
+  }
+
+  if r.steps.len() > 0 { heading-line("Method") }
+  let section = ""
+  for (n, step) in r.steps.enumerate(start: 1) {
+    if step.section != section { section-line(step.section) }
+    section = step.section
+    let notes = notes-on(r, step.id)
+    whole-if-short(step.text.len() + length-of(notes), width: reading-width, below: 1.02em,
+      grid(columns: (if s.steps == "circles" { 24pt } else { 20pt }, 1fr), step-number(n), {
+        step.text
+        for n in notes { block(above: 0.68em, note(n)) }
+      }))
+  }
+
+  let notes = notes-on(r, none)
+  if notes.len() > 0 { heading-line("Notes") }
+  for n in notes {
+    // The heading already says what a tip about the whole recipe is.
+    whole-if-short(n.text.len(), width: reading-width, below: 0.8em, if n.kind == "tip" { n.text } else { note(n) })
+  }
+  if r.source != "" { block(above: 1.3em, text(font: label-font, size: 9.5pt, fill: soft)[From #r.source]) }
+}
+
+// The book
+
+#let part(title) = {
+  pagebreak(weak: true)
+  mark(none)
+  block(below: 2.2em, text(size: s.titleSize * 1pt, weight: s.titleWeight, title))
+}
+
+#page(margin: 1in, header: none, footer: none)[
+  #v(1fr)
+  #block(width: 100%, stroke: (top: rule, bottom: rule), inset: (y: 26pt), {
+    text(size: 46pt, weight: s.titleWeight, par(leading: 0.4em, opt.title))
+    if opt.subtitle != "" { block(above: 1.5em, text(size: 15pt, style: if s.introItalic { "italic" } else { "normal" }, opt.subtitle)) }
+  })
+  #v(1.6fr)
+  #text(font: label-font, size: 10pt, opt.date)
+]
+
+#part("How to measure")
+#for m in data.measuring {
+  block(width: reading-width, below: 1.7em, breakable: false, {
+    block(below: 0.8em, label(m.title))
+    for t in m.text { par(t) }
+  })
+}
+
+#part("Contents")
+#for c in data.chapters {
+  if c.name != "" { block(above: 1.9em, below: 1em, sticky: true, label(c.name)) }
+  for r in c.recipes { entry(r.id, place: bound) }
+}
+
+#for c in data.chapters { for r in c.recipes { recipe(r, c.name) } }
+
+#part("Index by title")
+#for id in data.titles { entry(id) }
+
+#part("Index by ingredient")
+#set text(size: size - 1.5pt)
+#columns(2, gutter: 30pt, for i in data.index {
+  block(above: 1.1em, below: 0.6em, sticky: true, strong(i.name))
+  for id in i.recipes {
+    block(below: 0.6em, inset: (left: 0.9em), link(anchor(id), {
+      recipes.at(id).title
+      if place-of(id) != "" [, #place-of(id)]
+    }))
+  }
+})
