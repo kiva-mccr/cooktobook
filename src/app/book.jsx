@@ -7,6 +7,7 @@
 // - Each picture file holds eight pages, one for each set of notes.
 import { useRef, useState } from 'preact/hooks'
 import { byName } from '../book/pages.js'
+import { all, first, usualName } from './books.js'
 import { Filed } from './changes.jsx'
 import { Choice } from './choice.jsx'
 import { fileName, MakeButton, useMaker } from './maker.jsx'
@@ -14,19 +15,21 @@ import { fileName, MakeButton, useMaker } from './maker.jsx'
 const pictures = import.meta.glob('./previews/*.webp', { query: '?url', import: 'default', eager: true })
 const kinds = ['story', 'tip', 'warning']
 
-const usual = { title: 'Our recipes', subtitle: '', style: 'kitchen-legible', paper: 'us-letter', binding: 'binder', notes: kinds }
-/** How the last book looked. */
-export function remembered() {
+const usual = { title: usualName, subtitle: '', style: 'kitchen-legible', paper: 'us-letter', binding: 'binder', notes: kinds }
+const slot = (id) => (id === first ? 'book' : `book ${id}`)
+/** How this book looked last time. */
+export function remembered(id = first) {
   try {
-    return { ...usual, ...JSON.parse(localStorage.getItem('book')) }
+    return { ...usual, ...JSON.parse(localStorage.getItem(slot(id))) }
   } catch {
     return usual
   }
 }
 
-// `inBinder` are the ids of the recipes in the printed binder.
-export function Book({ book, binder, inBinder = [], onMade, onFiled, onHave }) {
-  const [look, setLook] = useState(remembered)
+// `inBinder` are the ids of the recipes in the printed binder. The title of a
+// book is also its name, so changing one changes the other.
+export function Book({ id = first, name, onName, book, binder, inBinder = [], onMade, onFiled, onHave }) {
+  const [look, setLook] = useState(() => ({ ...remembered(id), ...(name && { title: name }) }))
   const [choosing, setChoosing] = useState(false)
   const [without, setWithout] = useState([])
   const maker = useMaker()
@@ -38,10 +41,11 @@ export function Book({ book, binder, inBinder = [], onMade, onFiled, onHave }) {
     setLook(next)
     again()
     try {
-      localStorage.setItem('book', JSON.stringify(next))
+      localStorage.setItem(slot(id), JSON.stringify(next))
     } catch {}
   }
-  const field = (name) => ({ value: look[name], onInput: (e) => change({ [name]: e.target.value }) })
+  const field = (part) => ({ value: look[part], onInput: (e) => change({ [part]: e.target.value }) })
+  const title = look.title.trim() || name || usual.title
 
   const recipes = [...book.recipes].sort((a, b) => !a.category.trim() - !b.category.trim() || byName(a.category.trim(), b.category.trim()) || byName(a.title, b.title))
   const chosen = choosing ? recipes.filter((r) => !without.includes(r.id)) : recipes
@@ -56,16 +60,17 @@ export function Book({ book, binder, inBinder = [], onMade, onFiled, onHave }) {
     const date = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
     const part = (list) => list.filter((row) => ids.has(row.recipeId))
     const pages = { recipes: chosen, ingredients: part(book.ingredients), steps: part(book.steps), notes: part(book.notes) }
-    if ((await maker.make(pages, { ...look, title: look.title.trim() || usual.title, date })) && isBinder) made.current = onMade([...ids], look)
+    if ((await maker.make(pages, { ...look, title, date })) && isBinder) made.current = onMade([...ids], look)
   }
 
   const page = kinds.reduce((sum, kind, i) => sum + (look.notes.includes(kind) ? 2 ** i : 0), 0)
   return (
     <>
-      <h1>Make a book</h1>
+      <h1>Print this book</h1>
+      {id === all.id && <p class="narrow">Every recipe from all your books, as one book. A recipe that is in two books prints once.</p>}
       <div class="make">
         <div class="form">
-          <label class="field">Title<input type="text" {...field('title')} /></label>
+          <label class="field">Title<input type="text" {...field('title')} onChange={() => look.title.trim() && onName?.(look.title.trim())} /></label>
           <label class="field">Line under the title<input type="text" placeholder="Recipes from our family" {...field('subtitle')} /></label>
           <div class="field">
             Recipes
@@ -94,7 +99,7 @@ export function Book({ book, binder, inBinder = [], onMade, onFiled, onHave }) {
               <>
                 <p><strong>Your book is ready.</strong></p>
                 <div class="row">
-                  <a class="btn go" href={maker.state.url} download={fileName(look.title.trim() || usual.title)}>Download PDF</a>
+                  <a class="btn go" href={maker.state.url} download={fileName(title)}>Download PDF</a>
                   {isBinder && <Filed onFiled={() => onFiled(made.current)} />}
                 </div>
                 {isBinder && <small>Tap the second button once it is printed. After that, you can print only what changes.</small>}

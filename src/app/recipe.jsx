@@ -23,11 +23,11 @@ const kinds = { story: 'Story', tip: 'Tip', warning: 'Warning' }
 
 // Give it a `key` that holds everything the page depends on, so that an outdated
 // PDF is never offered.
-function Print({ book, batch, disabled }) {
+function Print({ book, batch, disabled, look }) {
   const maker = useMaker()
   const name = batch === 1 ? '' : batchName(batch).toLowerCase()
   const make = () => {
-    const { style, paper, notes } = remembered()
+    const { style, paper, notes } = remembered(look)
     return maker.make(book, { style, paper, notes, binding: 'binder', batch })
   }
   return (
@@ -44,7 +44,9 @@ function Print({ book, batch, disabled }) {
   )
 }
 
-export function Recipe({ book, start, onType, onNotes }) {
+// `look` is the id of the book whose style to print in. `books` are all books by
+// id, and `inBooks` the ids of those this recipe is in.
+export function Recipe({ book, look, books, inBooks, onBooks, start, onType, onNotes }) {
   const { recipes: [recipe], notes } = book
   const [size, setSize] = useState('x1')
   const [typedSize, setTypedSize] = useState('')
@@ -125,8 +127,14 @@ export function Recipe({ book, start, onType, onNotes }) {
         </div>
         {size === 'other' && own === null && <p class={typedSize.trim() ? 'wrong' : 'soft'}>Type a number from 0.1 to 20, such as 1.25 or 1 1/4.</p>}
         {batch !== 1 && <p class="soft">{batchNote} Your saved recipe stays the same.</p>}
-        <Print key={JSON.stringify([batch, book])} book={book} batch={batch} disabled={size === 'other' && own === null} />
+        <Print key={JSON.stringify([batch, book, look])} book={book} look={look} batch={batch} disabled={size === 'other' && own === null} />
       </section>
+      {books && (
+        <div class="field">
+          In these books
+          <Choice many label="In these books" options={books} value={inBooks} onChange={onBooks} />
+        </div>
+      )}
       {adding && <p class="soft">Tap + beside the line the note belongs to.</p>}
       <div class={`two ${adding ? 'adding' : ''}`}>
         <section>

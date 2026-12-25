@@ -1,19 +1,110 @@
 // Purpose: the list of recipes, laid out like the book's contents page.
-import { useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { linkTo } from './app.jsx'
+import { all, isIn } from './books.js'
 import { BinderLine } from './changes.jsx'
+import { Choice } from './choice.jsx'
+import { wholeBook } from './store.js'
 
 const byName = (a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true })
 
-export function Recipes({ book, records, binder, onFiled, onForget, onSaveCopy, onOpenCopy }) {
+/** The name of the open book. Tapping it lists the others. */
+function Switcher({ shelf, here, everything, onOpen }) {
+  const [open, setOpen] = useState(false)
+  const box = useRef()
+  const button = useRef()
+  useEffect(() => {
+    if (!open) return
+    const outside = (e) => box.current.contains(e.target) || setOpen(false)
+    const escape = (e) => e.key === 'Escape' && (setOpen(false), button.current.focus())
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('keydown', escape)
+    return () => (document.removeEventListener('pointerdown', outside), document.removeEventListener('keydown', escape))
+  }, [open])
+  const count = (id) => {
+    const n = everything.filter((r) => isIn(r, id)).length
+    return n === 1 ? '1 recipe' : `${n} recipes`
+  }
+  return (
+    <div class="switch" ref={box}>
+      <h1>
+        <button class="name" ref={button} aria-expanded={open} onClick={() => setOpen(!open)}>
+          {here.name}
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m4 7 6 6 6-6" /></svg>
+        </button>
+      </h1>
+      {open && (
+        <ul class="menu">
+          {shelf.map(({ id, name }) => (
+            <li key={id}>
+              <button aria-current={id === here.id ? 'true' : undefined} onClick={() => (onOpen(id), setOpen(false), button.current.focus())}>
+                {name} <small>{count(id)}</small>
+              </button>
+            </li>
+          ))}
+          <li><a href="#new">Start another book</a></li>
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/** Naming a new book. */
+export function NewBook({ onStart }) {
+  const [name, setName] = useState('')
+  const field = useRef()
+  const submit = (e) => (e.preventDefault(), name.trim() ? onStart(name.trim()) : field.current.focus())
+  return (
+    <>
+      <h1>Start another book</h1>
+      <form class="form" onSubmit={submit}>
+        <label class="field">
+          Name
+          <input type="text" ref={field} placeholder="Cocktails" value={name} onInput={(e) => setName(e.target.value)} />
+          <small>This is also the title it prints with. You can change it later.</small>
+        </label>
+        <div class="row">
+          <button class="btn go">Start this book</button>
+          <a class="btn plain" href="#recipes">Cancel</a>
+        </div>
+      </form>
+    </>
+  )
+}
+
+/** Ticking which recipes are in the open book. */
+export function ChooseRecipes({ here, everything, onSave }) {
+  const [on, setOn] = useState(everything.filter((r) => isIn(r, here.id)).map((r) => r.key))
+  const title = (r) => r.book.recipes[0].title
+  const options = Object.fromEntries([...everything].sort((a, b) => byName(title(a), title(b))).map((r) => [r.key, title(r)]))
+  return (
+    <>
+      <h1>Recipes in {here.name}</h1>
+      <div class="form">
+        <Choice many label="Recipes" options={options} value={on} onChange={setOn} />
+        <div class="bar row">
+          <button class="btn go" onClick={() => onSave(on)}>Save</button>
+          <a class="btn plain" href="#recipes">Cancel</a>
+        </div>
+      </div>
+    </>
+  )
+}
+
+// `records` are the recipes of the book that is open (`here`), and `everything`
+// those of all books. With one book only, nothing about books is shown.
+export function Recipes({ shelf, here, everything, onOpen, onDeleteBook, records, binder, onFiled, onForget, onSaveCopy, onOpenCopy }) {
   const [wanted, setWanted] = useState('')
+  const book = wholeBook(records)
+  const many = shelf.length > 1
+  const isBook = many && here.id !== all.id
   const open = (
     <label class="btn plain">
       Open a copy
       <input type="file" accept=".json,application/json" onChange={(e) => (e.target.files[0] && onOpenCopy(e.target.files[0]), (e.target.value = ''))} />
     </label>
   )
-  if (!book.recipes.length) {
+  if (!everything.length && !many) {
     return (
       <>
         <h1>Type a recipe.<br />Print a book.</h1>
@@ -34,11 +125,11 @@ export function Recipes({ book, records, binder, onFiled, onForget, onSaveCopy, 
   return (
     <>
       <div class="row split">
-        <h1>Recipes</h1>
+        {many ? <Switcher shelf={shelf} here={here} everything={everything} onOpen={(id) => (setWanted(''), onOpen(id))} /> : <h1>Recipes</h1>}
         <a class="btn go" href="#add">Add a recipe</a>
       </div>
       <BinderLine binder={binder} records={records} onFiled={onFiled} onForget={onForget} />
-      <input type="search" placeholder="Search by title or ingredient" aria-label="Search recipes" value={wanted} onInput={(e) => setWanted(e.target.value)} />
+      {records.length > 0 && <input type="search" placeholder="Search by title or ingredient" aria-label="Search recipes" value={wanted} onInput={(e) => setWanted(e.target.value)} />}
       <div class="contents">
         {chapters.map((name) => (
           <section class="chapter" key={name}>
@@ -55,11 +146,15 @@ export function Recipes({ book, records, binder, onFiled, onForget, onSaveCopy, 
             </ul>
           </section>
         ))}
-        {!found.length && <p>No recipe has “{wanted}” in it.</p>}
+        {!records.length && <p class="narrow">Nothing in this book yet.{everything.length > 0 && ' Add a new recipe, or choose some you already have.'}</p>}
+        {records.length > 0 && !found.length && <p>No recipe has “{wanted}” in it.</p>}
       </div>
       <div class="keep row split">
-        <p>Your recipes are kept on this device only.</p>
+        <p>{many ? 'All your books are' : 'Your recipes are'} kept on this device only.</p>
         <div class="row">
+          {!many && <a class="btn plain" href="#new">Start another book</a>}
+          {isBook && <button class="btn plain" onClick={onDeleteBook}>Delete this book</button>}
+          {isBook && everything.length > 0 && <a class="btn" href="#choose">Choose recipes</a>}
           <button class="btn" onClick={onSaveCopy}>Save a copy</button>
           {open}
         </div>

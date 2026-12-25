@@ -117,7 +117,7 @@ export function Changes({ records, binder, onMade, onFiled }) {
       {out.length > 0 && (
         <section class="todo">
           <h2>To take out</h2>
-          <ul>{out.map((item) => <Item key={item.key} take name={item.title}>Deleted. Take its sheet out of {chapterName(item.chapter)}.</Item>)}</ul>
+          <ul>{out.map((item) => <Item key={item.key} take name={item.title}>No longer in this book. Take its sheet out of {chapterName(item.chapter)}.</Item>)}</ul>
         </section>
       )}
       <section class="todo">
