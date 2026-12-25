@@ -75,3 +75,17 @@ test('the measuring page names the cup the recipes use', () => {
   expect(page('australian')).toContain('20\u00a0mL')
   expect(page('australian')).not.toContain('120\u00a0g')
 })
+
+test('a batch is one recipe, with its own yield and a note', () => {
+  const cookies = sampleBook([{ title: 'Cookies', yield: 'About 24', ingredients: '1/8 tsp nutmeg\n1 cup flour' }])
+  const { settings, chapters } = bookPages(cookies, { batch: 0.5 })
+  const [recipe] = chapters[0].recipes
+  expect(settings).toMatchObject({ whole: false, batch: { name: 'Half batch' } })
+  expect(recipe.facts).toEqual([['Makes', '½ × about 24']])
+  expect(recipe.ingredients.map((i) => [i.before, i.grams, i.flag])).toEqual([['½ × ⅛ tsp', '0.1 g', 'Too small for a measuring spoon.'], ['½ cup', '60 g', '']])
+  expect(cookies.ingredients[1].quantity).toBe(1)
+  // A book has no trace of batches, or every sheet in a binder would count as changed.
+  expect(Object.keys(bookPages(cookies).chapters[0].recipes[0].ingredients[0])).toEqual(['id', 'section', 'before', 'grams', 'after'])
+  expect(bookPages(cookies, { batch: 1 }).settings).toMatchObject({ whole: false, batch: null })
+  expect(() => bookPages(sampleBook(), { batch: 2 })).toThrow('one recipe')
+})

@@ -61,14 +61,14 @@
   place(center, dy: 0.32em, line(angle: 90deg, length: 0.26em, stroke: 1.1pt + ink))
   place(center, dy: 0.7em, circle(radius: 0.055em, fill: ink))
 })
+#let named(name, body) = [#label(name, size: s.labelSize * 1pt - 0.75pt) #h(0.2em) #body]
 #let note(n) = {
-  let named(name) = [#label(name, size: s.labelSize * 1pt - 0.75pt) #h(0.2em) #n.text]
   set text(size: s.noteSize * 1pt)
   if n.kind == "story" { text(style: "italic", fill: luma(20%), n.text) }
-  if n.kind == "tip" { named("Tip") }
+  if n.kind == "tip" { named("Tip", n.text) }
   if n.kind == "warning" {
     keep-together(stroke: rule, inset: (x: 7.5pt, y: 6pt),
-      grid(columns: (auto, 1fr), gutter: 7pt, warning-sign, named("Warning")))
+      grid(columns: (auto, 1fr), gutter: 7pt, warning-sign, named("Warning", n.text)))
   }
 }
 #let notes-on(r, id) = r.notes.filter(n => n.on == id)
@@ -122,6 +122,8 @@
   }
   keep-together(below: 0.68em, {
     par(hanging-indent: 0.9em, i.before + grams + i.after)
+    // Only a line of a scaled batch can have a flag.
+    if i.at("flag", default: "") != "" { block(above: 0.5em, inset: (left: 0.9em), text(size: s.noteSize * 1pt, named("Check", i.flag))) }
     for n in notes-on(r, i.id) { block(above: 0.5em, inset: (left: 0.9em), note(n)) }
   })
 }
@@ -154,6 +156,9 @@
   block(width: 100%, above: 1em, below: 0pt, stroke: (top: rule, bottom: if s.ruleBelow and r.facts.len() > 0 { rule }), inset: (y: 7.5pt),
     text(font: label-font, size: s.stripSize * 1pt, r.facts.map(((name, value)) => box[#strong(name) #value]).join([ #h(14pt) ])))
 
+  if opt.batch != none {
+    block(above: 1em, width: 100%, stroke: rule, inset: (x: 7.5pt, y: 6pt), text(size: s.noteSize * 1pt)[#strong[#opt.batch.name.] #opt.batch.note])
+  }
   if r.ingredients.len() > 0 { heading-line("Ingredients") }
   // A section name used twice stays in both places.
   let groups = ()

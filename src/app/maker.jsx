@@ -9,6 +9,8 @@ import { haveTypst } from '../book/typesetter.js'
 /** How many sheets a PDF has, or undefined if it cannot be read. */
 export const sheetCount = (pdf) => Number(new TextDecoder('latin1').decode(pdf).match(/\/Type\s*\/Pages\b[^>]*?\/Count (\d+)/)?.[1]) || undefined
 
+export const fileName = (title) => `${title.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'recipes'}.pdf`
+
 export function useMaker() {
   const [state, setState] = useState({}) // { step: 'getting' | 'setting' | 'ready' | 'failed', share, url, sheets }
   const [have, setHave] = useState(true)
@@ -42,7 +44,7 @@ export function useMaker() {
 }
 
 /** The button, or how far it is. `children` are shown under the button. */
-export function MakeButton({ maker: { state, have }, disabled, onClick, children }) {
+export function MakeButton({ maker: { state, have }, label = 'Make the PDF', disabled, onClick, children }) {
   if (state.step === 'getting' || state.step === 'setting') {
     const waiting = state.step === 'setting' || have
     return (
@@ -55,8 +57,8 @@ export function MakeButton({ maker: { state, have }, disabled, onClick, children
   return (
     <>
       {state.step === 'failed' && <p class="wrong">The PDF could not be made. Check the connection, reload the page and try again.</p>}
-      <button class="btn go" disabled={disabled} onClick={onClick}>Make the PDF</button>
-      {!have && <small>The first book on this device downloads 11 MB, once. After that it works offline.</small>}
+      <button class="btn go" disabled={disabled} onClick={onClick}>{label}</button>
+      {!have && <small>The first PDF on this device downloads 11 MB, once. After that it works offline.</small>}
       {children}
     </>
   )

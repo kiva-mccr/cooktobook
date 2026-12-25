@@ -40,7 +40,7 @@ const extraUnits = {
   strip: count('strip', 'strips'),
   tin: count('tin', 'tins'),
 }
-const allUnits = { ...unitsOfMeasure, ...extraUnits }
+export const allUnits = { ...unitsOfMeasure, ...extraUnits }
 const options = { additionalUOMs: extraUnits, ignoreUOMs: ['large', 'medium', 'small', 'lg', 'med', 'sm', 'lg.', 'med.', 'md.', 'sm.'], round: false }
 
 // Units that hold something, so "1 (14 oz) can" is 14 oz of it.

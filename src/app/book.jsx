@@ -9,13 +9,14 @@ import { useRef, useState } from 'preact/hooks'
 import { byName } from '../book/pages.js'
 import { Filed } from './changes.jsx'
 import { Choice } from './choice.jsx'
-import { MakeButton, useMaker } from './maker.jsx'
+import { fileName, MakeButton, useMaker } from './maker.jsx'
 
 const pictures = import.meta.glob('./previews/*.webp', { query: '?url', import: 'default', eager: true })
 const kinds = ['story', 'tip', 'warning']
 
 const usual = { title: 'Our recipes', subtitle: '', style: 'kitchen-legible', paper: 'us-letter', binding: 'binder', notes: kinds }
-function remembered() {
+/** How the last book looked. */
+export function remembered() {
   try {
     return { ...usual, ...JSON.parse(localStorage.getItem('book')) }
   } catch {
@@ -59,7 +60,6 @@ export function Book({ book, binder, inBinder = [], onMade, onFiled, onHave }) {
   }
 
   const page = kinds.reduce((sum, kind, i) => sum + (look.notes.includes(kind) ? 2 ** i : 0), 0)
-  const file = `${(look.title.trim() || usual.title).replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'recipes'}.pdf`
   return (
     <>
       <h1>Make a book</h1>
@@ -94,7 +94,7 @@ export function Book({ book, binder, inBinder = [], onMade, onFiled, onHave }) {
               <>
                 <p><strong>Your book is ready.</strong></p>
                 <div class="row">
-                  <a class="btn go" href={maker.state.url} download={file}>Download PDF</a>
+                  <a class="btn go" href={maker.state.url} download={fileName(look.title.trim() || usual.title)}>Download PDF</a>
                   {isBinder && <Filed onFiled={() => onFiled(made.current)} />}
                 </div>
                 {isBinder && <small>Tap the second button once it is printed. After that, you can print only what changes.</small>}

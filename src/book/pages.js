@@ -12,7 +12,11 @@
 // - `only` prints a few sheets of a binder (see src/app/binder.js). Its contents
 //   and measuring lists come from there, because the binder may still hold an
 //   older sheet of a recipe.
+// - `batch` prints one recipe on its own, for that many batches. A book never
+//   holds scaled recipes, and nothing about batches may show in what a book
+//   prints: binder.js would take every sheet for changed.
 import * as v from 'valibot'
+import { formatNumber, scaleLine } from '../engine/scale.js'
 import { formatGrams, measureNames } from '../engine/weigh.js'
 
 const text = v.optional(v.string(), '')
@@ -34,6 +38,7 @@ const Options = v.strictObject({
       index: v.array(v.string()), // ids
     }),
   ),
+  batch: v.optional(v.pipe(v.number(), v.minValue(0.1), v.maxValue(20))),
 })
 
 const signs = { '1/2': '½', '1/3': '⅓', '2/3': '⅔', '1/4': '¼', '3/4': '¾', '1/5': '⅕', '2/5': '⅖', '3/5': '⅗', '4/5': '⅘', '1/6': '⅙', '5/6': '⅚', '1/8': '⅛', '3/8': '⅜', '5/8': '⅝', '7/8': '⅞' }
@@ -67,6 +72,19 @@ export function printedLine({ id, section, original, marks, status, quantity, gr
   const range = gramsMax === null || formatGrams(gramsMax) === formatGrams(grams) ? '' : `${formatGrams(grams).replace(' g', '')}–`
   return { ...line, before: withFractions(original.slice(0, end)), grams: range + formatGrams(gramsMax ?? grams), after: withFractions(original.slice(end)) }
 }
+
+/** The same for a scaled batch, with `flag` for what the cook has to decide. */
+export function batchLine(line, batch, measures) {
+  if (batch === 1) return printedLine(line)
+  const { before, grams, after, flag } = scaleLine(line, batch, measures)
+  return { id: line.id, section: line.section, before: withFractions(before), grams, after: withFractions(after), flag: withFractions(flag) }
+}
+
+const batchNames = { 0.5: 'Half batch', 1.5: 'One and a half batches', 2: 'Double batch', 3: 'Triple batch' }
+export const batchName = (batch) => batchNames[batch] ?? `${formatNumber(batch)} × the recipe`
+export const batchNote = 'Only the ingredient list is scaled. Pan size, times and amounts in the method or notes are as first written.'
+/** "2 × 24 cookies". What a cook typed here is too free to do sums with. */
+export const batchYield = (made, batch) => (batch === 1 || !made ? made : `${formatNumber(batch)} × ${made.replace(/^(?:About|Around|Approximately)\b/, (word) => word.toLowerCase())}`)
 
 const describing = /^(?:(?:about|very|extra-large|large|medium-size|medium|small|tiny|ripe|fresh|freshly|whole|cold|warm|hot)\s+)+/i
 const foodName = (ingredient) => ingredient.trim().replace(describing, '').toLowerCase()
@@ -110,7 +128,10 @@ export function bookPages(book, options = {}) {
   const parsed = v.safeParse(Options, options)
   if (!parsed.success) throw new Error(`Book settings: ${parsed.issues.map((issue) => `${v.getDotPath(issue)}: ${issue.message}`).join('; ')}`)
   if (!book.recipes.length) throw new Error('There are no recipes to print.')
-  const { notes: kinds, only, ...settings } = parsed.output
+  const { notes: kinds, batch, ...settings } = parsed.output
+  if (batch && book.recipes.length > 1) throw new Error('Only one recipe at a time can be printed as a batch.')
+  const only = batch ? { recipes: [book.recipes[0].id], contents: [], measuring: [], index: [] } : settings.only
+  delete settings.only
 
   const others = book.recipes.some((r) => r.category.trim()) ? 'Other recipes' : ''
   const chapterOf = (r) => r.category.trim() || others
@@ -127,15 +148,15 @@ export function bookPages(book, options = {}) {
         title: r.title,
         intro: r.intro,
         source: r.source,
-        facts: [['Makes', r.yield], ['Prep', r.prepTime], ['Cook', r.cookTime]].filter(([, value]) => value),
-        ingredients: rows(book.ingredients, r.id).map(printedLine),
+        facts: [['Makes', batchYield(r.yield, batch ?? 1)], ['Prep', r.prepTime], ['Cook', r.cookTime]].filter(([, value]) => value),
+        ingredients: rows(book.ingredients, r.id).map((line) => batchLine(line, batch ?? 1, r.measures)),
         steps: rows(book.steps, r.id).map(({ id, section, text }) => ({ id, section, text: withFractions(text) })),
         notes: book.notes.filter((n) => n.recipeId === r.id && kinds.includes(n.kind)).map(({ on, kind, text }) => ({ on, kind, text: withFractions(text) })),
       })),
   }))
   const recipes = chapters.flatMap((c) => c.recipes).filter((r) => !only || only.index.includes(r.id))
   return {
-    settings: { ...settings, whole: !only },
+    settings: { ...settings, whole: !only, batch: batch && batch !== 1 ? { name: batchName(batch), note: batchNote } : null },
     measuring: measuring(only ? only.measuring : book.recipes),
     contents: only ? only.contents.map(({ name, titles }) => ({ name, recipes: titles.map((title) => ({ id: null, title })) })) : chapters.map(({ name, recipes }) => ({ name, recipes: recipes.map(({ id, title }) => ({ id, title })) })),
     chapters,

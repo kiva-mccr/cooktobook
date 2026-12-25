@@ -12,9 +12,12 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../src/app/app.jsx'
 import { makeCopy } from '../src/app/backup.js'
+import { makePdf } from '../src/book/pdf.js'
 import * as store from '../src/app/store.js'
 import { noChoices } from '../src/engine/check.js'
 import { makeRecipe } from '../src/engine/recipe.js'
+
+vi.mock('../src/book/pdf.js', () => ({ makePdf: vi.fn() }))
 
 const user = userEvent.setup()
 const { load, newRecord, save } = store
@@ -344,4 +347,35 @@ test('the keyboard stays on the line after a choice', async () => {
   await press('Table Salt')
   await screen.findByText('Nothing needs you.')
   expect(document.activeElement.className).toContain('line')
+})
+
+test('a batch changes the amounts shown and printed, never the recipe', async () => {
+  vi.mocked(makePdf).mockResolvedValue(new Uint8Array([1]))
+  URL.createObjectURL = vi.fn(() => 'blob:page')
+  URL.revokeObjectURL = vi.fn()
+  localStorage.setItem('book', JSON.stringify({ style: 'editorial' }))
+  await add('Cake', '3 eggs\n1/3 cup zest', { yield: '1 cake' })
+  const before = JSON.stringify((await load()).records)
+  open('#recipe/cake')
+  await user.click(await screen.findByLabelText('½×'))
+  await screen.findByText('1½ eggs')
+  await screen.findByText('2 tbsp + 2 tsp zest')
+  await screen.findByText('Does not divide evenly. Round up or down.')
+  await screen.findByText('½ × 1 cake')
+  await press('Print: half batch')
+  expect((await screen.findByRole('link', { name: 'Download PDF' })).download).toBe('Cake-half-batch.pdf')
+  expect(makePdf.mock.calls[0][1]).toMatchObject({ style: 'editorial', batch: 0.5 })
+
+  await user.click(screen.getByLabelText('Other'))
+  expect(screen.queryByRole('link', { name: 'Download PDF' })).toBe(null)
+  expect((await button('Print this recipe')).disabled).toBe(true)
+  await type('How many times the recipe', '0')
+  await screen.findByText(/Type a number from 0.1 to 20/)
+  await type('How many times the recipe', '1,5')
+  await screen.findByText('½ cup zest')
+  await type('How many times the recipe', '1 1/2')
+  await screen.findByText('½ cup zest')
+  await user.click(screen.getByLabelText('As written'))
+  await screen.findByText('3 eggs')
+  expect(JSON.stringify((await load()).records)).toBe(before)
 })
