@@ -18,6 +18,9 @@
 // - `only` prints a few sheets of a binder (see src/app/binder.js). Its contents
 //   and measuring lists come from there, because the binder may still hold an
 //   older sheet of a recipe.
+// - A chapter's `opener` is the page before it: null for none, or the recipes it
+//   lists. In a binder that list is the chapter's contents sheet, so it is then
+//   not in `contents` too.
 // - `batch` prints one recipe on its own, for that many batches. A book never
 //   holds scaled recipes, and nothing about batches may show in what a book
 //   prints: binder.js would take every sheet for changed.
@@ -26,6 +29,8 @@ import { formatMl, formatOz, isMetricPour, isPourUnit, toMl } from '../engine/po
 import { isDrink } from '../engine/recipe.js'
 import { formatNumber, scaleLine, spoonFlags } from '../engine/scale.js'
 import { formatGrams, measureNames } from '../engine/weigh.js'
+
+export const sectionKinds = ['none', 'name', 'list']
 
 const text = v.optional(v.string(), '')
 export const usualUnits = { food: 'both', drink: 'both' }
@@ -38,12 +43,15 @@ const Options = v.strictObject({
   paper: v.optional(v.picklist(['us-letter', 'a4']), 'us-letter'),
   // A binder has no page numbers, because its pages are added and swapped.
   binding: v.optional(v.picklist(['bound', 'binder']), 'bound'),
+  // The page before each chapter: only its name, or also a list of its recipes.
+  sections: v.optional(v.picklist(sectionKinds), 'none'),
   notes: v.optional(v.array(v.picklist(['story', 'tip', 'warning'])), ['story', 'tip', 'warning']),
   // Leave out for the whole book. An empty list leaves that part out.
   only: v.optional(
     v.strictObject({
       recipes: v.array(v.string()), // ids
       contents: v.array(v.strictObject({ name: v.string(), titles: v.array(v.string()) })),
+      sections: v.optional(v.array(v.string()), []), // chapters that need a page with only their name
       measuring: v.array(v.object({ title: v.string(), measures: v.picklist(measureNames), kind: v.optional(v.string()) })),
       index: v.array(v.string()), // ids
     }),
@@ -211,12 +219,21 @@ export function bookPages(book, options = {}) {
         notes: book.notes.filter((n) => n.recipeId === r.id && kinds.includes(n.kind)).map(({ on, kind, text }) => ({ on, kind, text: withFractions(text) })),
       })),
   }))
+  const lists = only ? only.contents.map(({ name, titles }) => ({ name, recipes: titles.map((title) => ({ id: null, title })) })) : chapters.map(({ name, recipes }) => ({ name, recipes: recipes.map(({ id, title }) => ({ id, title })) }))
+  const openerOf = (name) => {
+    if (!name || settings.sections === 'none') return null
+    if (settings.sections === 'list') return lists.find((list) => list.name === name)?.recipes ?? null
+    return !only || only.sections.includes(name) ? [] : null
+  }
+  // A binder can still have a chapter that no recipe is in now.
+  const older = [...(only?.sections ?? []), ...lists.map((list) => list.name)].filter((name, i, all) => !names.includes(name) && all.indexOf(name) === i)
+  const moved = settings.binding === 'binder' && settings.sections === 'list'
   const recipes = chapters.flatMap((c) => c.recipes).filter((r) => !only || only.index.includes(r.id))
   return {
     settings: { ...settings, whole: !only, batch: batch && batch !== 1 ? { name: batchName(batch), note: batchNote } : null },
     measuring: measuring(only ? only.measuring : book.recipes, settings.units),
-    contents: only ? only.contents.map(({ name, titles }) => ({ name, recipes: titles.map((title) => ({ id: null, title })) })) : chapters.map(({ name, recipes }) => ({ name, recipes: recipes.map(({ id, title }) => ({ id, title })) })),
-    chapters,
+    contents: moved ? lists.filter((list) => !list.name) : lists,
+    chapters: [...older.map((name) => ({ name, recipes: [] })), ...chapters].map((c) => ({ ...c, opener: openerOf(c.name) })),
     titles: [...recipes].sort((a, b) => byName(a.title, b.title)).map((r) => r.id),
     index: ingredientIndex(recipes, book.ingredients),
   }

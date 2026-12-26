@@ -35,14 +35,14 @@ export function BinderLine({ binder, records, onFiled, onForget }) {
     )
   }
   if (!binder?.now) return null
-  const { print, out, contents, measuring } = binderChanges(binder.now, records)
+  const { print, out, contents, sections, measuring } = binderChanges(binder.now, records)
   const behind = print.length + out.length
   const link = (text) => <a class="btn" href={linkTo('changes')}>{text}</a>
   return (
     <div class="binder row split">
       {behind > 0 ? (
         <><p><strong>{behind === 1 ? '1 recipe has' : `${behind} recipes have`} changed since you last printed your binder.</strong></p>{link('Print the changes')}</>
-      ) : contents.length || measuring ? (
+      ) : contents.length || sections.length || measuring ? (
         <><p><strong>Your binder needs new contents sheets.</strong></p>{link('Print them')}</>
       ) : binder.now.indexes ? (
         <p>Your binder is up to date.</p>
@@ -78,7 +78,7 @@ export function Changes({ records, binder, onMade, onFiled }) {
   const { now } = binder
   const [off, setOff] = useState([])
   const changes = binderChanges(now, records)
-  const nothingElse = !changes.print.length && !changes.out.length && !changes.contents.length && !changes.measuring
+  const nothingElse = !changes.print.length && !changes.out.length && !changes.contents.length && !changes.sections.length && !changes.measuring
   const [indexes, setIndexes] = useState(nothingElse && !now.indexes)
   const maker = useMaker()
   // A recipe changed in another tab: the finished PDF is out of date.
@@ -88,10 +88,10 @@ export function Changes({ records, binder, onMade, onFiled }) {
     seen.current = records
   }, [records])
 
-  const { print, out, contents, contentsOut, measuring, next, only } = binderChanges(now, records, { off, indexes })
+  const { print, out, contents, contentsOut, sections, sectionsOut, measuring, next, only } = binderChanges(now, records, { off, indexes })
   const chosen = print.filter((item) => item.on)
   const waiting = wholeBook(records.filter((r) => chosen.some((item) => item.key === r.key))).ingredients.filter((line) => line.status === 'flagged').length
-  const something = chosen.length > 0 || contents.length > 0 || measuring || only.index.length > 0
+  const something = chosen.length > 0 || contents.length > 0 || sections.length > 0 || measuring || only.index.length > 0
   const ready = maker.state.step === 'ready'
   // What this PDF holds. Another tab may have made a different one since.
   const made = useRef()
@@ -130,6 +130,12 @@ export function Changes({ records, binder, onMade, onFiled }) {
             </Item>
           )}
           {contentsOut.map((name) => <Item key={name} take name={name ? `Contents: ${name}` : 'Contents'}>This list is no longer needed. Take it out.</Item>)}
+          {sections.length > 0 && (
+            <Item name={sections.length === 1 ? 'Section page' : `${sections.length} section pages`}>
+              {listed(sections)}. {now.look.sections === 'list' ? 'Goes in front of its chapter, in place of the old sheet if there is one.' : 'New. Goes in front of its chapter.'}
+            </Item>
+          )}
+          {sectionsOut.map((name) => <Item key={`page ${name}`} take name={`Section page: ${name}`}>This chapter is no longer in the binder. Take it out.</Item>)}
           {measuring && <Item name="How to measure">Swap for the old sheet.</Item>}
           {Object.keys(next.sheets).length > 0 && <Tick name="Both indexes" checked={indexes} onChange={() => (setIndexes(!indexes), maker.again())}>
             {now.indexes && nothingElse ? 'They are up to date.' : 'They go out of date with most changes. Print them now and then.'}

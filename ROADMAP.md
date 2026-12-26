@@ -12,13 +12,19 @@ Each step should leave something usable on its own.
 - [x] **App, book:** choose the settings, see a sample page and make the PDF.
 - [x] **Scaled printing:** half, double or any size from the recipe screen, as a one-recipe PDF.
 - [x] **Printing only what changed** in a binder.
+- [x] **Section pages:** a page before each chapter, with its name or also its recipes.
 - [x] **Several books** from one set of recipes, such as cocktails beside family recipes.
+- [x] **Removing several recipes** from the list, out of one book or out of all.
 - [x] **Brands and drinks:** a brand on any ingredient, drinks in ounces or millilitres, and everyone picks the units they see and print.
 - [ ] **Google Drive sync,** optional.
 - [ ] **Importers:** pasted text, Word files, photos of printed pages, other apps' exports.
 - [ ] **Open it to the public.**
 
 Later, maybe: nutrition, baker's percentages.
+
+## Ideas, not approved yet
+
+- Fill the commonest gaps in the weight table (rice vinegar, fish sauce, arborio rice, chopped dill, chives, plain "cornmeal"). In 20,000 random New York Times lines, 24% of cup and spoon lines had a name the table cannot match; the 50 commonest names make up about a fifth of those.
 
 ## Not yet verified
 

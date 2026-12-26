@@ -4,6 +4,8 @@
 // - The address after # is the screen: "#recipe/banana-bread".
 // - Change the screen only after a save has worked. When it fails, whatever the
 //   user typed must still be there.
+// - Back always goes one level up, to the page named beside the arrow. It is not
+//   the browser's own back, which may lead out of the app.
 // - Which book is open is not in the address. `mine` are its recipes, `records`
 //   all of them: ids and names must be unique in all books.
 // - Two tabs may be open. A draft is saved onto the latest records, keeping the
@@ -22,6 +24,7 @@ import { Checker } from './checker.jsx'
 import { Form } from './form.jsx'
 import { Recipe } from './recipe.jsx'
 import { ChooseRecipes, NewBook, Recipes } from './recipes.jsx'
+import { counted } from './select.jsx'
 import { changedRecord, load, newRecord, onOtherTab, save, wholeBook } from './store.js'
 
 // One slot for each recipe being typed, so they never replace each other. This
@@ -198,12 +201,40 @@ export function App() {
     setDraft(null)
     go('recipe', idOf(saved))
   }
-  async function remove(gone) {
-    const back = () => keep({ records: [gone] }, 'Put back.')
-    if (!(await keep({ gone: [gone.key] }, `Deleted “${gone.book.recipes[0].title}”.`, back))) return
-    typing.write(gone.key, null)
-    setDraft(null)
-    go('recipes')
+  // A recipe that was saved again meanwhile is newer, and one with the same name
+  // may have been added.
+  const putBack = (gone, typed) =>
+    inTurn(async () => {
+      const latest = await load().catch(() => ({ records }))
+      const taken = latest.records.map(idOf)
+      const back = gone.filter((r) => !latest.records.some((l) => l.key === r.key)).map((r) => {
+        const id = freeId(idOf(r), taken)
+        taken.push(id)
+        return rename(r, id)
+      })
+      if (!(await keep({ records: back }, 'Put back.'))) return
+      for (const [key, text] of typed) if (text && !typing.read(key)) typing.write(key, text)
+    })
+  /** Deletes recipes from every book. Undo brings back what was saved by then. */
+  const remove = (keys) =>
+    inTurn(async () => {
+      const latest = await load().catch(() => ({ records }))
+      const gone = latest.records.filter((r) => keys.includes(r.key))
+      if (!gone.length) return true // A quick second tap must not replace Undo.
+      const what = gone.length === 1 ? `“${gone[0].book.recipes[0].title}”` : counted(gone.length)
+      const typed = keys.map((key) => [key, typing.read(key)])
+      if (!(await keep({ gone: keys }, `Deleted ${what}.`, () => putBack(gone, typed)))) return false
+      for (const key of keys) typing.write(key, null)
+      setDraft((now) => (keys.includes(now?.key) ? null : now))
+      go('recipes')
+      main.current.focus({ preventScroll: true }) // The button is gone.
+      return true
+    })
+  async function takeOut(keys) {
+    const what = keys.length === 1 ? `“${records.find((r) => r.key === keys[0]).book.recipes[0].title}”` : counted(keys.length)
+    if (!(await sortRecipes(keys.map((key) => [key, false]), here.id, `Took ${what} out of ${here.name}. Still under All recipes.`))) return false
+    main.current.focus({ preventScroll: true })
+    return true
   }
   function openBook(id) {
     setOpen(id)
@@ -249,21 +280,19 @@ export function App() {
     if (!moves.length || (await sortRecipes(moves, here.id, 'Saved on this device.'))) go('recipes')
   }
   const byId = (ids) => records.filter((r) => ids.includes(idOf(r)))
-  // Reads it again first: making a PDF takes a while, and another tab may have
-  // changed it meanwhile.
-  async function setBinder(parts, said, undo) {
-    const { binders: latest } = await load().catch(() => ({ binders }))
-    return keep({ binders: { [here.id]: { now: null, made: null, changed: new Date().toISOString(), ...latest[here.id], ...parts } } }, said, undo)
-  }
-  // A quick tap on "They're in my binder" has to wait until this is saved.
-  const noting = useRef()
-  const madePdf = (pages) => ((noting.current = setBinder({ made: pages })), pages)
+  // In turn, and read again first: making a PDF takes a while, another tab may
+  // have changed it, and Undo must bring back what was saved by then.
+  const setBinder = (parts, said) =>
+    inTurn(async () => {
+      const { binders: latest } = await load().catch(() => ({ binders }))
+      const before = latest[here.id]
+      const back = () => keep({ binders: { [here.id]: before } }, 'Undone.')
+      return keep({ binders: { [here.id]: { now: null, made: null, changed: new Date().toISOString(), ...before, ...parts } } }, said, said && back)
+    })
+  const madePdf = (pages) => (setBinder({ made: pages }), pages)
   async function filed(pages) {
     if (!pages) return
-    await noting.current
-    const { binders: latest } = await load().catch(() => ({ binders }))
-    const back = () => keep({ binders: { [here.id]: latest[here.id] ?? null } }, 'Undone.')
-    if (await setBinder({ now: pages, made: null, changed: new Date().toISOString() }, 'Noted: the sheets are in your binder.', back)) go('recipes')
+    if (await setBinder({ now: pages, made: null, changed: new Date().toISOString() }, 'Noted: the sheets are in your binder.')) go('recipes')
   }
   async function openCopy(file) {
     try {
@@ -302,14 +331,14 @@ export function App() {
           onType={(text, start) => (typing.write(slotOf(key), { text, start, books: placeOf(slotOf(key)) }), typing.write('last', slotOf(key)))}
           onNext={next}
           onCancel={() => (typing.write(slotOf(key), null), setDraft(null), go(key ? 'recipe' : 'recipes', at.id))}
-          onDelete={key ? () => remove(record) : undefined}
+          onDelete={key ? () => remove([key]) : undefined}
         />
       )
     }
-    if (at.screen === 'check' && !at.id && draft) return <Checker key="draft" draft={draft} onChange={setDraft} onSave={saveChecked} back={draft.key ? linkTo('edit', draft.book.recipes[0].id) : '#add'} />
+    if (at.screen === 'check' && !at.id && draft) return <Checker key="draft" draft={draft} onChange={setDraft} onSave={saveChecked} />
     if (at.screen === 'check' && record) {
       const own = draft?.key === record.key ? draft : draftOf(record)
-      return <Checker key={record.key} draft={own} onChange={setDraft} onSave={saveChecked} back={linkTo('recipe', at.id)} onBack={() => setDraft(null)} />
+      return <Checker key={record.key} draft={own} onChange={setDraft} onSave={saveChecked} />
     }
     if (at.screen === 'recipe' && record) {
       const slot = `note ${record.key}`
@@ -323,17 +352,34 @@ export function App() {
     if (at.screen === 'changes' && binder?.now) return <Changes key={here.id} records={mine} binder={binder} onMade={madePdf} onFiled={filed} />
     if (at.screen === 'new') return <NewBook onStart={startBook} />
     if (at.screen === 'choose' && here.id !== all.id && records.length) return <ChooseRecipes key={here.id} here={here} everything={records} onSave={chooseRecipes} />
-    return <Recipes shelf={shelf} here={here} everything={records} onOpen={openBook} onDeleteBook={deleteBook} records={mine} binder={binder} onFiled={() => filed(binder.made)} onForget={() => setBinder({ made: null })} onSaveCopy={saveCopy} onOpenCopy={openCopy} />
+    return <Recipes shelf={shelf} here={here} everything={records} onOpen={openBook} onDeleteBook={deleteBook} records={mine} binder={binder} onFiled={() => filed(binder.made)} onForget={() => setBinder({ made: null })} onSaveCopy={saveCopy} onOpenCopy={openCopy} onTakeOut={takeOut} onDelete={remove} />
   }
 
+  // Where Back goes from a screen: its name and address.
+  function above() {
+    if (at.screen === 'check' && !at.id) return draft.key ? ['Edit recipe', linkTo('edit', idOf(draft))] : ['Add a recipe', '#add']
+    if (at.screen === 'edit' || at.screen === 'check') return [record.book.recipes[0].title, linkTo('recipe', at.id)]
+    return [shelf.length > 1 ? here.name : 'Recipes', '#recipes']
+  }
+  // Corrections made from the recipe's own page are dropped. Typed text is kept.
+  const leave = () => at.screen === 'check' && at.id && setDraft(null)
+
+  const shown = screen()
+  // An address that leads nowhere shows the list, so ask what is shown.
+  const [name, up] = shown && shown.type !== Recipes ? above() : []
   return (
     <>
-      <header>
-        <a class="brand" href="#recipes">CookToBook</a>
+      <header class={up && 'stay'}>
+        {up ? (
+          <a class="back" href={up} aria-label={`Back to ${name}`} onClick={leave}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H5M11 5l-7 7 7 7" /></svg>
+            <span>{name}</span>
+          </a>
+        ) : <a class="brand" href="#recipes">CookToBook</a>}
         {mine.length > 0 && at.screen !== 'book' && <a class="btn" href="#book">Print this book</a>}
       </header>
       <main ref={main} tabIndex={-1}>
-        {screen()}
+        {shown}
       </main>
       <div class="toast" role="status">
         {trouble && <p class="trouble" role="alert">{trouble} <button onClick={() => setTrouble('')}>Close</button></p>}

@@ -169,7 +169,7 @@ function Line({ line, rules, choices, onLine, onPick, onOwn }) {
   )
 }
 
-export function Checker({ draft, onChange, onSave, back, onBack }) {
+export function Checker({ draft, onChange, onSave }) {
   const { book } = draft
   const choices = withSalts(draft.choices, book.ingredients)
   const [recipe] = book.recipes
@@ -206,7 +206,6 @@ export function Checker({ draft, onChange, onSave, back, onBack }) {
       </ul>
       <div class="bar row">
         <button class="btn go" disabled={saving} onClick={async () => (setSaving(true), await onSave(draft), setSaving(false))}>Save recipe</button>
-        <a class="btn plain" href={back} onClick={onBack}>Back</a>
         {waiting > 0 && <span class="soft">You can save now. Those lines print without a weight.</span>}
       </div>
     </>

@@ -7,16 +7,19 @@
 //   Row ids are left out, because they can change while the sheet does not.
 // - The contents sheets are worked out from the titles and chapters of the
 //   sheets in the binder, also when a recipe has changed since.
+// - With "Name and recipes", a chapter's contents sheet is its section page, in
+//   front of the chapter. `sections` are the section pages of either kind, and
+//   `contents` only the sheets at the front.
 // - Making a PDF only sets `made`. It becomes `now` when the user says that the
 //   sheets are in the binder, because a site cannot see the printer.
 import * as v from 'valibot'
-import { bookPages, byName, measuring, Units } from '../book/pages.js'
+import { bookPages, byName, measuring, sectionKinds, Units } from '../book/pages.js'
 import { isDrink } from '../engine/recipe.js'
 import { measureNames } from '../engine/weigh.js'
 import { wholeBook } from './store.js'
 
 const Pages = v.strictObject({
-  look: v.strictObject({ style: v.picklist(['kitchen-legible', 'editorial']), paper: v.picklist(['us-letter', 'a4']), notes: v.array(v.picklist(['story', 'tip', 'warning'])), units: v.optional(Units) }),
+  look: v.strictObject({ style: v.picklist(['kitchen-legible', 'editorial']), paper: v.picklist(['us-letter', 'a4']), notes: v.array(v.picklist(['story', 'tip', 'warning'])), sections: v.optional(v.picklist(sectionKinds), 'none'), units: v.optional(Units) }),
   // One for each recipe, by the key of its record.
   sheets: v.record(v.string(), v.strictObject({ title: v.string(), chapter: v.string(), measures: v.picklist(measureNames), kind: v.optional(v.picklist(['food', 'drink'])), print: v.string() })),
   contents: v.boolean(), // false: printed before there was a contents sheet for each chapter
@@ -25,7 +28,7 @@ const Pages = v.strictObject({
 export const Binder = v.strictObject({ now: v.nullable(Pages), made: v.nullable(Pages), changed: v.pipe(v.string(), v.isoTimestamp()) })
 
 const idOf = (record) => record.book.recipes[0].id
-const lookOf = ({ style, paper, notes, units }) => ({ style, paper, notes, ...(units && { units }) })
+const lookOf = ({ style, paper, notes, sections = 'none', units }) => ({ style, paper, notes, sections, ...(units && { units }) })
 
 function sheetsOf(records, look) {
   if (!records.length) return {}
@@ -86,8 +89,13 @@ export function binderChanges(now, records, { off = [], indexes = false } = {}) 
     const titles = contentsOf({ ...after, [item.key]: current[item.key] }).get(item.chapter)
     item.follows = titles[titles.indexOf(item.title) - 1]
   }
-  const contents = [...lists].filter(([name, titles]) => !same(titles, before.get(name))).map(([name, titles]) => ({ name, titles }))
-  const contentsOut = [...before.keys()].filter((name) => !lists.has(name))
+  const changedLists = [...lists].filter(([name, titles]) => !same(titles, before.get(name))).map(([name, titles]) => ({ name, titles }))
+  const listsOut = [...before.keys()].filter((name) => !lists.has(name))
+  const kind = now.look.sections ?? 'none' // binders from before have none
+  const had = contentsOf(now.sheets)
+  const inFront = (name) => kind !== 'list' || !name
+  const sections = { none: [], name: [...lists.keys()].filter((name) => name && !had.has(name)), list: changedLists.map((c) => c.name).filter(Boolean) }[kind]
+  const sectionsOut = { none: [], name: [...had.keys()].filter((name) => name && !lists.has(name)), list: listsOut.filter(Boolean) }[kind]
   const measures = same(measuring(measuresOf(now.sheets), now.look.units), measuring(measuresOf(after), now.look.units)) ? [] : measuresOf(after)
 
   const chosen = print.filter((item) => item.on)
@@ -99,10 +107,12 @@ export function binderChanges(now, records, { off = [], indexes = false } = {}) 
   return {
     print,
     out,
-    contents: contents.map((c) => c.name),
-    contentsOut,
+    contents: changedLists.map((c) => c.name).filter(inFront),
+    contentsOut: listsOut.filter(inFront),
+    sections,
+    sectionsOut,
     measuring: measures.length > 0,
     next: { look: now.look, sheets: after, contents: true, indexes: upToDate },
-    only: { recipes: chosen.map((item) => idFor.get(item.key)), contents, measuring: measures, index: indexes ? Object.keys(after).map((key) => idFor.get(key)) : [] },
+    only: { recipes: chosen.map((item) => idFor.get(item.key)), contents: changedLists, sections: kind === 'name' ? sections : [], measuring: measures, index: indexes ? Object.keys(after).map((key) => idFor.get(key)) : [] },
   }
 }

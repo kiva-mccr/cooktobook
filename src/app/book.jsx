@@ -17,7 +17,12 @@ import { myUnits, UnitChoice } from './units.jsx'
 const pictures = import.meta.glob('./previews/*.webp', { query: '?url', import: 'default', eager: true })
 const kinds = ['story', 'tip', 'warning']
 
-const usual = { title: usualName, subtitle: '', style: 'kitchen-legible', paper: 'us-letter', binding: 'binder', notes: kinds }
+const usual = { title: usualName, subtitle: '', style: 'kitchen-legible', paper: 'us-letter', binding: 'binder', sections: 'none', notes: kinds }
+const aboutSections = ({ sections, binding }) => {
+  if (sections === 'none') return 'A page before each chapter, such as Appetizers.'
+  if (sections === 'list' && binding === 'binder') return 'Adds no pages: the contents sheet of each chapter moves to the front of that chapter.'
+  return 'Adds one page before each chapter. The contents stay at the front.'
+}
 const slot = (id) => (id === first ? 'book' : `book ${id}`)
 const saved = (id) => {
   try {
@@ -104,6 +109,11 @@ export function Book({ id = first, name, onName, book, binder, inBinder = [], on
             <small>{look.binding === 'binder' ? 'No page numbers, so you can swap or add a page later. Print on one side.' : 'Page numbers run through the whole book.'}</small>
           </div>
           <UnitChoice kinds={['food', 'drink'].filter((kind) => recipes.some((r) => isDrink(r) === (kind === 'drink')))} units={units} onChange={(units) => change({ units })} />
+          <div class="field">
+            Section pages
+            <Choice label="Section pages" options={{ none: 'None', name: 'Name only', list: 'Name and recipes' }} value={look.sections} onChange={(sections) => change({ sections })} />
+            <small>{aboutSections(look)}</small>
+          </div>
           <div class="field">
             Notes to print
             <Choice many label="Notes to print" options={{ story: 'Stories', tip: 'Tips', warning: 'Warnings' }} value={look.notes} onChange={(notes) => change({ notes })} />
