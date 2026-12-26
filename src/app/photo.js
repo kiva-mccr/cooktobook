@@ -19,6 +19,8 @@ import wasm from 'onnxruntime-web/ort-wasm-simd-threaded.jsep.wasm?url'
 import mjs from 'onnxruntime-web/ort-wasm-simd-threaded.jsep.mjs?url'
 import { maybeAmount, sureness, turnOf } from '../engine/photo-text.js'
 import { bendOf, flattened } from './flatten.js'
+import worker from '../../node_modules/.reader/worker-entry-sure.js?url'
+import { readWords } from '../engine/unsure.js'
 import { getReader } from './reader-files.js'
 import { fractionsIn, isTyped } from './second-look.js'
 import { Unreadable } from './word.js'
@@ -136,7 +138,7 @@ async function startReader() {
   const { PaddleOCR } = await import('@paddleocr/paddleocr-js')
   const model = (name) => ({ url: new URL(`${import.meta.env.BASE_URL}reader/${name}.tar`, location.href).href })
   const reader = await PaddleOCR.create({
-    worker: true,
+    worker: { createWorker: () => new Worker(worker, { type: 'module' }) },
     textDetectionModelName: 'PP-OCRv6_small_det',
     textDetectionModelAsset: model('det'),
     textRecognitionModelName: 'PP-OCRv6_small_rec',
@@ -146,10 +148,40 @@ async function startReader() {
   })
   const read = async (picture) => {
     const [{ items }] = await reader.predict(await blobOf(picture), { text_det_box_thresh: 0.45 })
-    return items.map(({ text, score, poly }) => ({ text, score, corners: poly.map((p) => (Array.isArray(p) ? p : [p.x, p.y])) }))
+    return items.map(({ text, score, sure, steps, poly }) => ({ text, score, sure, steps, corners: poly.map((p) => (Array.isArray(p) ? p : [p.x, p.y])) }))
   }
   // Not reader.dispose(): that first waits for the page that is being read.
   return { read, stop: () => reader.transportClient.dispose() }
+}
+
+/** Marks the words that the reader was unsure of, in the photo itself. */
+function mark(photo, { words, steps, corners: [a, b, c, d] }) {
+  const ink = inkOf(photo)
+  const across = Math.hypot(b[0] - a[0], b[1] - a[1])
+  const down = Math.hypot(d[0] - a[0], d[1] - a[1])
+  if (down > across) return // it was read sideways
+  // The reader makes a short line 320 wide for 48 high, with nothing at its end.
+  const wide = Math.max(1, 320 / 48 / (across / down))
+  const half = steps.length > 1 ? Math.min(down / across / 2, ((steps.at(-1) - steps[0]) * wide) / (steps.length - 1) / 2) : down / across / 3
+  const on = (p, q, part) => [p[0] + (q[0] - p[0]) * part, p[1] + (q[1] - p[1]) * part]
+  for (const { from, to, unsure } of words) {
+    if (!unsure) continue
+    const [left, right] = [Math.max(0, steps[from] * wide - half * 1.3), Math.min(1, (steps[to - 1] ?? steps.at(-1)) * wide + half * 1.3)]
+    const [p, q, r, s] = [on(a, b, left), on(a, b, right), on(d, c, right), on(d, c, left)]
+    // The print stays as dark as it was. On a dark page only the line shows.
+    ink.globalCompositeOperation = 'multiply'
+    ink.fillStyle = '#ffd84d'
+    ink.beginPath()
+    for (const [x, y] of [p, q, r, s]) ink.lineTo(x, y)
+    ink.fill()
+    ink.globalCompositeOperation = 'source-over'
+    ink.strokeStyle = '#c77700'
+    ink.lineWidth = Math.max(1, down / 14)
+    ink.beginPath()
+    ink.moveTo(...on(p, s, 0.96))
+    ink.lineTo(...on(q, r, 0.96))
+    ink.stroke()
+  }
 }
 
 async function lookAgain(read, photo, lines) {
@@ -209,7 +241,7 @@ function stripOf(photo, lines) {
 let last = Promise.resolve() // the reading before this one
 
 /** The lines in a photo, for sortPhoto(). `signal` stops it. `blurred` if many are a guess. `stripOf` gives the picture of some, by number.
- * `onStep` is told `{ share }` while the reader downloads, then `{ had }` when reading starts: whether the reader was here already. */
+ * `onStep` is told `{ share, mb }` while the reader downloads, then `{ had }` when reading starts: whether the reader was here already. */
 export function readPhoto(file, signal, onStep = () => {}) {
   // One at a time: a reader that is stopped while it loads goes away a little
   // later, and two would need twice the memory.
@@ -224,7 +256,7 @@ async function readOne(file, signal, onStep) {
   })
   const upright = sized(image, 12e6)
   image.close()
-  onStep({ had: await getReader((share) => onStep({ share }), signal) })
+  onStep({ had: await getReader((share, mb) => onStep({ share, mb }), signal) })
   let photo = flat(upright)
   const { read, stop } = await startReader()
   // Stopped at once, or a second reader would run beside this one.
@@ -248,13 +280,14 @@ async function readOne(file, signal, onStep) {
       if (sureness(again) > best) [photo, said, best] = [other, again, sureness(again)]
     }
     const part = Math.max(1, Math.sqrt((photo.width * photo.height) / 2e6))
-    const lines = said.map(({ text, corners }) => {
+    const lines = said.map(({ text, corners, sure, steps }) => {
       const at = corners.map(([x, y]) => [x * part, y * part])
       const [xs, ys] = [0, 1].map((i) => at.map((corner) => corner[i]))
       const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
-      return { text, corners: at, box, cut: box[0] < 4 || box[2] > photo.width - 4, tall: Math.hypot(at[3][0] - at[0][0], at[3][1] - at[0][1]) }
+      return { text, words: readWords(text, sure), steps, corners: at, box, cut: box[0] < 4 || box[2] > photo.width - 4, tall: Math.hypot(at[3][0] - at[0][0], at[3][1] - at[0][1]) }
     })
     await lookAgain(read, photo, lines)
+    lines.forEach((line) => mark(photo, line))
     return { lines, blurred: sureness(said) < 0.92, stripOf: (of) => stripOf(photo, of.map((i) => lines[i])) }
   } finally {
     signal?.removeEventListener('abort', stop)

@@ -7,10 +7,11 @@
 // - Changing a kind to or from Title splits or joins recipes. That happens on
 //   leaving the page, not while lines are being corrected.
 // - A line from a photo carries `strip`, its piece of the photo, and `ask` while
-//   its amount is in doubt. Next stays off until each of those was answered.
+//   its amount is in doubt, and `marks`, the words that the reader was unsure of. Next stays off until each of those was answered.
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { isOn, kinds, oddity, titleOf } from '../engine/sort-text.js'
 import { canTap, fractions, withFraction } from '../engine/photo-text.js'
+import { pieces, withoutAmounts } from '../engine/unsure.js'
 import { recall } from './remember.js'
 import { counted } from './select.jsx'
 import { downloadLeft, timeLeft, usual } from './time-left.js'
@@ -125,8 +126,18 @@ function Strip({ line }) {
   )
 }
 
-// Grows with its text. Browsers that can't do that go by the number of rows.
-const Typed = ({ line, onType }) => <textarea class="typed" rows={Math.ceil(line.text.length / 40) || 1} value={line.text} aria-label="What was read" onInput={(e) => onType(e.target.value.replace(/\s*\n\s*/g, ' '))} />
+// Grows with its text. Browsers that can't do that go by the number of rows. A
+// field can't have marks in it, so the same text lies behind it, with marks.
+function Typed({ line, onType }) {
+  const parts = pieces(line.text, line.marks)
+  const unsure = parts.filter((part) => part.marked).map((part) => part.text)
+  return (
+    <div class="typed">
+      {unsure.length > 0 && <div aria-hidden="true">{parts.map(({ text, marked }, i) => (marked ? <mark key={i}>{text}</mark> : text))}</div>}
+      <textarea rows={Math.ceil(line.text.length / 40) || 1} value={line.text} aria-label={unsure.length ? `What was read, unsure of ${unsure.join(', ')}` : 'What was read'} onInput={(e) => onType(e.target.value.replace(/\s*\n\s*/g, ' '))} />
+    </div>
+  )
+}
 
 const Kind = ({ line, onChange }) => (
   <select value={line.kind} aria-label={`What is “${line.text}”?`} onChange={(e) => onChange(e.target.value)}>
@@ -159,7 +170,7 @@ export function Reading({ photo, step = {}, since, onCancel }) {
       <div class="reading">
         {address && <img src={address} alt="Your photo" />}
         <progress max="1" value={share} aria-label="Reading" />
-        {getting && <p>Getting the reader, 40 MB, only this once: {Math.floor(step.share * 100)}%</p>}
+        {getting && <p>Getting the reader, {step.mb} MB, only this once: {Math.floor(step.share * 100)}%</p>}
         <p>
           {left !== null && (getting || left > 0) ? timeLeft(left)
             : getting ? 'Working out how long this takes…'
@@ -186,6 +197,7 @@ export function SortLines({ recipe, only, first, onChange, onNext, onPhoto }) {
     ['The rest of the recipe', rest.filter(({ line }) => !['ingredient', 'skip'].includes(line.kind))],
     ['Left out', rest.filter(({ line }) => line.kind === 'skip')],
   ]
+  const unsure = lines.some((line) => pieces(line.text, line.marks).some((part) => part.marked))
   const left = doubted.filter(({ line }) => line.ask).length
   const hint = titles > 1 ? 'A second title makes a second recipe.' : titles === 0 && (first ? 'Choose which line is the title.' : 'Without a title, these lines join the recipe above.')
   return (
@@ -193,7 +205,7 @@ export function SortLines({ recipe, only, first, onChange, onNext, onPhoto }) {
       <div class="title">
         <h1>{only ? 'Is this right?' : nameOf(recipe)}</h1>
         {doubted.length > 0 && <p class="narrow" role="status">{left ? <><strong>{left === 1 ? '1 amount needs' : `${left} amounts need`} your eyes.</strong> Tap what the photo shows.</> : 'All amounts are answered. Look over the rest.'}</p>}
-        <p class="narrow">Each line has been sorted. Change any that is wrong. {rest.length > 0 && 'Tap a piece of the photo to make it larger. '}<strong role="status">{hint}</strong></p>
+        <p class="narrow">Each line has been sorted. Change any that is wrong. {rest.length > 0 && 'Tap a piece of the photo to make it larger. '}{unsure && <>The reader was unsure of the <mark>marked</mark> words, but others can be wrong too. </>}<strong role="status">{hint}</strong></p>
       </div>
       {doubted.length > 0 && (
         <ul class="asks">
@@ -203,11 +215,11 @@ export function SortLines({ recipe, only, first, onChange, onNext, onPhoto }) {
               <div class="choices" role="group" aria-label="Which fraction does the photo show?">
                 {canTap(line.text) && fractions.map((sign) => (
                   <label key={sign}>
-                    <input type="radio" name={`fraction-${i}`} checked={'tapped' in line && line.text.includes(sign)} onChange={() => patch(i, { ...withFraction(line.text, sign), tapped: true })} />
+                    <input type="radio" name={`fraction-${i}`} checked={'tapped' in line && line.text.includes(sign)} onChange={() => patch(i, { ...withFraction(line.text, sign), tapped: true, marks: withoutAmounts(line.marks) })} />
                     <span>{sign}</span>
                   </label>
                 ))}
-                {line.ask && <button class="btn" onClick={() => patch(i, { ask: false })} aria-label={`“${line.text}” is right`}>It is right</button>}
+                {line.ask && <button class="btn" onClick={() => patch(i, { ask: false, marks: withoutAmounts(line.marks) })} aria-label={`“${line.text}” is right`}>It is right</button>}
               </div>
               <Typed line={line} onType={(text) => patch(i, { text, ask: false })} />
               <Kind line={line} onChange={(kind) => patch(i, { kind })} />
