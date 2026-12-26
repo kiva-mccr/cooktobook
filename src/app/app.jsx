@@ -39,7 +39,7 @@ import { unpack } from './share.js'
 import { changedRecord, load, newRecord, onOtherTab, save, wholeBook } from './store.js'
 import { services } from './services.js'
 import { StyleMaker } from './style.jsx'
-import { ManyGone, Places, SyncButton, useDrive } from './sync.jsx'
+import { Cloud, ManyGone, Places, SyncButton, useDrive } from './sync.jsx'
 import { readFile, Unreadable } from './word.js'
 
 // One slot for each recipe being typed, so they never replace each other. This
@@ -551,6 +551,7 @@ export function App() {
   // An address that leads nowhere shows the list, so ask what is shown.
   const [name, up] = shown && shown.type !== Recipes ? above() : []
   const synced = drive.on && !drive.moved && !up
+  const offer = services.length > 0 && !drive.on && !up && records.length > 0
   return (
     <>
       <header class={up && 'stay'}>
@@ -562,12 +563,13 @@ export function App() {
         ) : (
           <a class="brand" href="#recipes">
             <svg viewBox="0 0 512 512" aria-hidden="true"><path fill="var(--go)" d="M0 0h512v512H0z" /><path fill="var(--on-go)" d="M256 164c-36-26-84-34-140-30v218c56-4 104 4 140 30 36-26 84-34 140-30V134c-56-4-104 4-140 30z" /><path fill="none" stroke="var(--go)" stroke-width="14" stroke-linecap="round" d="M256 170v204M152 188c24 0 46 4 66 12M152 236c24 0 46 4 66 12M152 284c24 0 46 4 66 12M360 188c-24 0-46 4-66 12M360 236c-24 0-46 4-66 12" /></svg>
-            CookToBook
+            <span class={offer && 'unseen'}>CookToBook</span>
           </a>
         )}
         <div class="row">
           {synced && <SyncButton drive={drive} />}
-          {mine.length > 0 && !up && <a class="btn" href="#book" aria-label="Print this book">Print<span class={synced && 'word'}> this book</span></a>}
+          {offer && <a class="btn cloud" href="#places"><Cloud />Sync</a>}
+          {mine.length > 0 && !up && <a class="btn" href="#book" aria-label="Print this book">Print<span class={(synced || offer) && 'word'}> this book</span></a>}
         </div>
       </header>
       <main ref={main} tabIndex={-1}>

@@ -215,7 +215,7 @@ test('without the id of any service, nothing is said about online storage', asyn
   await two()
   open()
   await screen.findByText(/on this device only/)
-  expect(document.body.textContent).not.toMatch(/Google|Dropbox|more places/)
+  expect(document.body.textContent).not.toMatch(/Google|Dropbox|more places|Sync/)
 })
 
 test('a new recipe with the name of a deleted one is printed', async () => {
