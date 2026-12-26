@@ -36,7 +36,7 @@ test.each([
   ['200 g chocolate', '200 g'],
   ['1 cup (125 g) flour', '125 g'],
   ['1 cup cheddar, grated', '113 g'],
-  ['1 cup crème fraîche', null],
+  ['1 cup crème fraîche', '226 g'],
   // Found by the review of pull request 3.
   ['1 t. baking soda', '6 g'],
   ['1 T. honey', '21 g'],
@@ -81,6 +81,19 @@ test.each([
   ['2 tbsp basil', '4.2 g'],
   ['1 cup cool water', '237 g'],
   ['Flour, 2 cups (250 g)', '250 g'],
+  // Common gaps, filled 2026-12-26.
+  ['1 cup cornmeal', '156 g'],
+  ['1 cup cornmeal, stone-ground', '138 g'],
+  ['1 cup arborio rice', '200 g'],
+  ['1 cup cooked wild rice', '164 g'],
+  ['1 cup basmati rice', '198 g'],
+  ['2 tbsp rice vinegar', '30 g'],
+  ['1 tbsp fish sauce', '18 g'],
+  ['2 tbsp chopped fresh chives', '5.2 g'],
+  ['1 tsp fresh thyme leaves', '0.8 g'],
+  ['1 tbsp fresh rosemary, chopped', '1.7 g'],
+  ['1 cup peeled and diced cucumber', '133 g'],
+  ['1 cup zucchini, thinly sliced', '113 g'],
 ])('%s weighs %s', (line, expected) => expect(grams(line)).toBe(expected))
 
 test('chopped before and after the ingredient are different amounts', () => {
@@ -117,7 +130,6 @@ test.each([
   ['1 cup loosely packed brown sugar', 'no figure for this preparation'],
   ['1 loosely packed cup brown sugar', 'no figure for this preparation'],
   ['1 cup dates, chopped', 'no figure for this preparation'],
-  ['1 cup cornmeal', 'not in the table'],
   ['1 cup flour tortillas', 'not in the table'],
   ['1/2 cup honey or maple syrup', 'a choice of ingredients'],
   ['1 heaping cup flour', 'inexact measure'],
@@ -165,6 +177,17 @@ test.each([
   ['1 cup nuts, chopped', 'no figure for this preparation'],
   ['1 tbsp garlic', 'no figure for this preparation'],
   ['12 oz cola', 'ounces or fluid ounces?'],
+  // Beside the gaps filled 2026-12-26.
+  ['1 tbsp dried chives', 'not in the table'],
+  ['1 cup coarse cornmeal', 'not in the table'],
+  ['1 cup cornmeal (medium grind)', 'no figure for this kind'],
+  ['1 cup arborio rice, cooked', 'no figure for this preparation'],
+  ['2 tbsp seasoned rice vinegar', 'not in the table'],
+  ['1 tbsp rosemary leaves', 'not in the table'],
+  ['2 tbsp fresh thyme or 2 tsp dried', 'no figure for this kind'],
+  ['1 tbsp ground peppercorns', 'not in the table'],
+  ['1 cup chickpeas', 'no figure for this preparation'],
+  ['2 ounces applejack', 'ounces or fluid ounces?'],
 ])('%s is flagged: %s', (line, reason) => {
   expect(weigh(parseLine(line))).toMatchObject({ status: 'flagged', reason, grams: null })
 })
