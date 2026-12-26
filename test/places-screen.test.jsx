@@ -92,6 +92,7 @@ test('refusing, a code from elsewhere, and too little permission change nothing'
   await waitFor(() => expect(went).toBeTruthy())
   dropbox.codes.good = { scope: '' }
   open('/?code=good&state=not-ours')
+  went = null
   await screen.findByText(/on this device only/)
   expect(dropbox.calls).toEqual([])
 
