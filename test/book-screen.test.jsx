@@ -110,15 +110,15 @@ test('settings are remembered, and the sample page follows them', async () => {
 
 test('every print choice is remembered, and a new book starts with them', async () => {
   render(<Book book={sampleBook()} />)
-  for (const name of ['A bound book', 'A4', 'Grams', 'Name only', 'Stories', 'Choose', 'Banana bread']) await tick(name)
+  for (const name of ['A bound book', 'A4', 'Weights', 'Name only', 'Stories', 'Choose', 'Banana bread']) await tick(name)
   cleanup()
   const isOn = (name) => screen.getByLabelText(name).checked
   render(<Book book={sampleBook()} />)
-  expect(['A bound book', 'A4', 'Grams', 'Name only', 'Stories', 'Choose', 'Banana bread', 'Buttermilk pancakes'].map(isOn)).toEqual([true, true, true, true, false, true, false, true])
+  expect(['A bound book', 'A4', 'Weights', 'Name only', 'Stories', 'Choose', 'Banana bread', 'Buttermilk pancakes'].map(isOn)).toEqual([true, true, true, true, false, true, false, true])
   screen.getByText('Kitchen legible, A4, chapter pages, tips and warnings.')
   cleanup()
   render(<Book id="x" name="Drinks" book={sampleBook()} />)
-  expect(['A bound book', 'A4', 'Grams', 'Name only', 'Stories'].map(isOn)).toEqual([true, true, false, true, false])
+  expect(['A bound book', 'A4', 'Weights', 'Name only', 'Stories'].map(isOn)).toEqual([true, true, false, true, false])
   expect(screen.getByLabelText('All 4').checked).toBe(true)
 })
 

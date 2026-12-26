@@ -272,6 +272,26 @@ export function weigh(parsed, { measures = 'us', drink = false, extra = [], pick
 // The sources measure with US cups and spoons.
 const gramsPerMl = (entry) => entry.grams / millilitres(entry.amount, entry.unit)
 
+const gramsPerOz = 28.349523
+/** Ounces as printed: "4.2 oz", "1 lb 1.2 oz", and whole ounces from two pounds on. */
+export function formatOunces(grams) {
+  const exact = grams / gramsPerOz + 1e-6
+  const oz = exact < 31.95 ? Math.round(exact * 10) / 10 : Math.round(exact)
+  const [pounds, left] = [Math.floor(oz / 16), Math.round((oz % 16) * 10) / 10]
+  return [pounds && `${pounds} lb`, (left || !pounds) && `${left} oz`].filter(Boolean).join(' ')
+}
+
+/**
+ * What to print beside an amount. In ounces it is null under half an ounce, where a
+ * spoon is more exact. `max` is for a range, or null.
+ */
+export function formatWeight(grams, max, weight = 'g') {
+  if (weight === 'oz' && (max ?? grams) < gramsPerOz / 2) return null
+  const [low, high] = [grams, max].map((g) => g && (weight === 'oz' ? formatOunces(g) : formatGrams(g)))
+  if (!high || high === low) return low
+  return `${/lb/.test(low + high) ? `${low} ` : low.replace(/ \w+$/, '')}–${/lb/.test(low + high) ? ' ' : ''}${high}`
+}
+
 /** Grams as printed: whole, or one decimal under 10 g. */
 export function formatGrams(grams) {
   const exact = grams + 1e-6 // 0.75 × 198 comes out as 148.49999…

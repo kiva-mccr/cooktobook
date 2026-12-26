@@ -18,7 +18,7 @@ const rows = {
   size: ['Text size', { small: 'Small', medium: 'Medium', large: 'Large' }],
   title: ['Title', { left: 'On the left', centered: 'Centered' }],
   steps: ['Step numbers', { circles: 'In circles', plain: 'Plain' }],
-  weights: ['Weights', { bold: 'Bold', brackets: 'In brackets' }],
+  weights: ['Print weights', { bold: 'Bold', brackets: 'In brackets' }],
 }
 const colors = { [black]: 'Black', '#9b2d1f': 'Brick', '#2f5d3a': 'Green', '#1f3a68': 'Navy', '#6b2a55': 'Plum', '#6a4420': 'Brown' }
 

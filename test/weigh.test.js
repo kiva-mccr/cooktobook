@@ -2,7 +2,7 @@
 // lines get no weight.
 import { expect, test } from 'vitest'
 import { parseLine } from '../src/engine/parse-line.js'
-import { entryName, formatGrams, weigh } from '../src/engine/weigh.js'
+import { entryName, formatGrams, formatOunces, formatWeight, weigh } from '../src/engine/weigh.js'
 import table from '../src/engine/weights.json' with { type: 'json' }
 
 const grams = (line, options) => {
@@ -194,12 +194,18 @@ test('a pound cake is a cake, not a pound', () => {
 })
 
 test('less usual units', () => {
-  const lines = { '2# flour': '907 g', '8 fl. oz. milk': '244 g', '1 gill milk': '122 g', '1 half-pint milk': '244 g', '500 cc water': '501 g', '1 cl rum': '9.4 g', '1 dessertspoon sugar': '8.3 g', '1 square (1 ounce) bitter chocolate': '28 g' }
+  const lines = { '2# flour': '907 g', '1 1/2 pounds bulb fennel': '680 g', '8 fl. oz. milk': '244 g', '1 gill milk': '122 g', '1 half-pint milk': '244 g', '500 cc water': '501 g', '1 cl rum': '9.4 g', '1 dessertspoon sugar': '8.3 g', '1 square (1 ounce) bitter chocolate': '28 g' }
   for (const [line, weight] of Object.entries(lines)) expect(grams(line), line).toBe(weight)
   expect(grams('1 dessertspoon sugar', { measures: 'metric' })).toBe('8.4 g')
   expect(weigh(parseLine('1 gill milk'), { measures: 'metric' }).status).toBe('flagged')
   // Their size varies, so there is no weight.
-  for (const line of ['3 squares unsweetened chocolate', '1 knob butter', '1 teacup sugar', '2 pats butter', '1 #10 can tomatoes']) expect(weigh(parseLine(line)).grams, line).toBe(null)
+  for (const line of ['3 squares unsweetened chocolate', '1 knob butter', '1 teacup sugar', '2 pats butter', '1 #10 can tomatoes', '10# can tomatoes', '1 lb 31/40# shrimp', 'a kilo and a half of flour', 'a pound and a half of flour']) expect(weigh(parseLine(line)).grams, line).toBe(null)
+  expect(grams('1 teacup (150 ml) milk')).toBe('155 g')
   // A drizzle for serving says nothing against the spoons.
   expect(grams('2 tablespoons olive oil, plus a drizzle for serving')).toBe('27 g')
+})
+
+test('ounces', () => {
+  expect([28.35, 120, 453.6, 450, 452.9, 488, 1000, 907.2].map(formatOunces)).toEqual(['1 oz', '4.2 oz', '1 lb', '15.9 oz', '1 lb', '1 lb 1.2 oz', '2 lb 3 oz', '2 lb'])
+  expect([formatWeight(120, 180, 'oz'), formatWeight(400, 500, 'oz'), formatWeight(8, null, 'oz'), formatWeight(8, 20, 'oz'), formatWeight(120, 180), formatWeight(120, 120)]).toEqual(['4.2–6.3 oz', '14.1 oz – 1 lb 1.6 oz', null, '0.3–0.7 oz', '120–180 g', '120 g'])
 })

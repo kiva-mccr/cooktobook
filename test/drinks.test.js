@@ -78,3 +78,17 @@ test('words in brackets stay when only grams are shown', () => {
   expect(all(lines, { ...both, food: 'grams' })).toEqual(['*113 g* (chopped) walnuts', '*60 g* (plus more for dusting) flour', '*227 g* cream cheese'])
   expect(all(make('2 oz (white) rum\n1½ oz (3 tbsp) lemon juice'), { ...both, drink: 'ml' })).toEqual(['*60 ml* (white) rum', '*45 ml* lemon juice'])
 })
+
+test('food weighed in ounces', () => {
+  const oz = { ...both, weight: 'oz' }
+  const food = make('2 cups flour\n2 tsp baking powder\n1 pint milk\n8 oz cream cheese\n240 g sugar\n1 cup (120 g) flour\n1/2 to 3/4 cup sugar\n1 (14 oz) can tomatoes\n2 (14 oz) cans tomatoes\nhoney (1/2 c)\n10 g yeast\n3 eggs', 'food')
+  expect(all(food, oz)).toEqual(['2 cups *8.5 oz* flour', '2 tsp baking powder', '1 pint *1 lb 1.2 oz* milk', '8 oz cream cheese', '240 g *8.5 oz* sugar', '1 cup (120 g) *4.2 oz* flour', '½ to ¾ cup *3.5–5.2 oz* sugar', '1 (14 oz) can tomatoes', '2 (14 oz) cans *1 lb 12 oz* tomatoes', 'honey (½ c) *6 oz*', '10 g yeast', '3 eggs'])
+  expect(all(food, { ...oz, food: 'grams' }).slice(0, 7)).toEqual(['*8.5 oz* flour', '2 tsp baking powder', '*1 lb 1.2 oz* milk', '8 oz cream cheese', '*8.5 oz* sugar', '*4.2 oz* flour', '*3.5–5.2 oz* sugar'])
+  expect(all(food, { ...oz, food: 'cups' })[0]).toBe('2 cups flour')
+  expect(all(food, oz, 2).slice(0, 5)).toEqual(['4 cups *1 lb 0.9 oz* flour', '1 tbsp + 1 tsp *0.6 oz* baking powder', '2 pints *2 lb 2 oz* milk', '16 oz cream cheese', '480 g *1 lb 0.9 oz* sugar'])
+  // Drinks keep their own choice.
+  expect(all(negroni, oz)[0]).toBe('1 oz *30 ml* Tanqueray gin')
+  const text = JSON.stringify(bookPages(food, { units: oz }).measuring)
+  expect(text).toMatch('not fluid ounces')
+  expect(text).not.toMatch('grams')
+})

@@ -45,11 +45,11 @@ test('a style is made, used for the book, changed and deleted', async () => {
   open()
   await press('Make your own')
   await type('Name', 'Beach')
-  for (const name of ['Warm', 'Large', 'Centered', 'Plain', 'In brackets', 'Navy', 'Grams']) await tick(name)
+  for (const name of ['Warm', 'Large', 'Centered', 'Plain', 'In brackets', 'Navy', 'Weights']) await tick(name)
   await waitFor(() => expect(lastPage()).toMatchObject({ style: { letters: 'warm', size: 'large', title: 'centered', steps: 'plain', weights: 'brackets', color: '#1f3a68' }, units: { food: 'grams' } }))
   await press('Save style')
   expect((await screen.findByLabelText('Beach')).checked).toBe(true)
-  expect(screen.getByLabelText('Grams').checked).toBe(true)
+  expect(screen.getByLabelText('Weights').checked).toBe(true)
   await press('Make the PDF')
   await screen.findByText('Your book is ready.')
   expect(makePdf.mock.calls[0][1]).toMatchObject({ style: { name: 'Beach', letters: 'warm' }, units: { food: 'grams' } })
@@ -216,7 +216,7 @@ test('a style that only the binder has stays when something else changes', async
   await tick('Letter')
   open()
   expect((await screen.findByLabelText('Printed')).checked).toBe(true)
-  expect(screen.getByLabelText('Grams').checked).toBe(true)
+  expect(screen.getByLabelText('Weights').checked).toBe(true)
 })
 
 test('an empty name does not stop the sample page, or make it again', async () => {

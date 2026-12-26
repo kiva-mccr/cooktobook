@@ -17,6 +17,7 @@ Each step should leave something usable on its own.
 - [x] **Removing several recipes** from the list, out of one book or out of all.
 - [x] **Simpler screens:** the recipe before its settings, a book's actions under its name, the usual print choices first, and a weight check that asks its questions first.
 - [x] **Brands and drinks:** a brand on any ingredient, drinks in ounces or millilitres, and everyone picks the units they see and print.
+- [x] **More units:** other spellings, dessertspoon, gill, and names such as square and knob when typing. Weights in grams or ounces.
 - [x] **Your own book style:** lettering or your own font, size, layout, one color and units, by hand or with the help of any AI, by copy and paste.
 - [x] **Swaps and linked recipes:** what can be used instead of an ingredient, with its own weights, and a link to the recipe that makes it. Added with the + or typed as an “or” line.
 - [x] **Suggested swaps:** a short list with named sources, offered while adding a swap.

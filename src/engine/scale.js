@@ -20,7 +20,7 @@ import pluralize from 'pluralize'
 import { doubtsOf } from './check.js'
 import { allUnits, vague } from './parse-line.js'
 import { formatOz, toMl } from './pour.js'
-import { formatGrams } from './weigh.js'
+import { formatGrams, formatWeight } from './weigh.js'
 
 for (const [one, many] of [['chili', 'chilies'], ['cookie', 'cookies'], ['brownie', 'brownies']]) pluralize.addIrregularRule(one, many)
 
@@ -128,7 +128,7 @@ function numberedFood(food, was, n) {
  * `flag` says what the cook has to decide, or is empty. `lead` is what `before`
  * has in front of the amount, and is missing when nothing was scaled.
  */
-export function scaleLine(line, by, measures = 'us') {
+export function scaleLine(line, by, measures = 'us', weight = 'g') {
   const { original, unit, size, also } = line
   const type = allUnits[unit]?.type
   const asWritten = (flag = '') => ({ before: original, grams: null, after: '', flag })
@@ -227,10 +227,8 @@ export function scaleLine(line, by, measures = 'us') {
   if (other.length) flag = [flag, `${other.join(' and ')} ${other.length > 1 ? 'are' : 'is'} as first written.`].filter(Boolean).join(' ')
 
   let grams = null
-  const alreadySaid = ['gram', 'kilogram', 'milligram'].includes(unit) || (size && near(n, 1) && ['gram', 'kilogram'].includes(size.unit))
-  if (line.grams !== null && !alreadySaid) {
-    const [low, high] = [line.grams * by, line.gramsMax === null ? null : line.gramsMax * by].map((g) => g && formatGrams(g))
-    grams = high && high !== low ? `${low.replace(' g', '')}–${high}` : low
-  }
+  const said = weight === 'oz' ? ['ounce', 'pound'] : ['gram', 'kilogram', 'milligram']
+  const alreadySaid = said.includes(unit) || (size && near(n, 1) && said.includes(size.unit))
+  if (line.grams !== null && !alreadySaid) grams = formatWeight(line.grams * by, line.gramsMax && line.gramsMax * by, weight)
   return { before, grams, after, flag, lead: original.slice(0, first.start) }
 }
