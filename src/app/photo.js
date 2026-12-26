@@ -18,7 +18,9 @@
 import wasm from 'onnxruntime-web/ort-wasm-simd-threaded.jsep.wasm?url'
 import mjs from 'onnxruntime-web/ort-wasm-simd-threaded.jsep.mjs?url'
 import { maybeAmount, sureness, turnOf } from '../engine/photo-text.js'
+import { clearer } from './contrast.js'
 import { bendOf, flattened } from './flatten.js'
+import { columnsFor, squeezeOf } from './squeeze.js'
 import worker from '../../node_modules/.reader/worker-entry-sure.js?url'
 import { readWords } from '../engine/unsure.js'
 import { getReader } from './reader-files.js'
@@ -62,6 +64,22 @@ function flat(photo) {
     inkOf(out).putImageData(new ImageData(flattened(pixels.data, width, height, bend), width, height), 0, 0)
   }
   return out
+}
+
+/** The photo with squeezed print made as wide as the rest. */
+function widened(photo, wider) {
+  const from = columnsFor(wider, photo.width)
+  const out = canvas(from.length, photo.height)
+  const ink = inkOf(out)
+  from.forEach((x, i) => ink.drawImage(photo, x, 0, 1, photo.height, i, 0, 1, photo.height))
+  return out
+}
+
+/** The photo with even light and dark print, to look at. It reads no better. */
+function clear(photo) {
+  const pixels = inkOf(photo).getImageData(0, 0, photo.width, photo.height)
+  clearer(pixels.data, photo.width, photo.height)
+  inkOf(photo).putImageData(pixels, 0, 0)
 }
 
 /** A line cut out and set straight. `room` is the space around it, in line heights. */
@@ -154,19 +172,27 @@ async function startReader() {
   return { read, stop: () => reader.transportClient.dispose() }
 }
 
+// Where each letter is, as a share of its line. The reader makes a short line 320
+// wide for 48 high, with nothing at its end.
+function sharesOf({ steps, corners: [a, b, , d] }) {
+  const shape = Math.hypot(b[0] - a[0], b[1] - a[1]) / Math.hypot(d[0] - a[0], d[1] - a[1])
+  const wide = Math.max(1, 320 / 48 / shape)
+  return steps.map((step) => step * wide)
+}
+
 /** Marks the words that the reader was unsure of, in the photo itself. */
-function mark(photo, { words, steps, corners: [a, b, c, d] }) {
+function mark(photo, line) {
+  const { words, corners: [a, b, c, d] } = line
   const ink = inkOf(photo)
   const across = Math.hypot(b[0] - a[0], b[1] - a[1])
   const down = Math.hypot(d[0] - a[0], d[1] - a[1])
   if (down > across) return // it was read sideways
-  // The reader makes a short line 320 wide for 48 high, with nothing at its end.
-  const wide = Math.max(1, 320 / 48 / (across / down))
-  const half = steps.length > 1 ? Math.min(down / across / 2, ((steps.at(-1) - steps[0]) * wide) / (steps.length - 1) / 2) : down / across / 3
+  const at = sharesOf(line)
+  const half = at.length > 1 ? Math.min(down / across / 2, (at.at(-1) - at[0]) / (at.length - 1) / 2) : down / across / 3
   const on = (p, q, part) => [p[0] + (q[0] - p[0]) * part, p[1] + (q[1] - p[1]) * part]
   for (const { from, to, unsure } of words) {
     if (!unsure) continue
-    const [left, right] = [Math.max(0, steps[from] * wide - half * 1.3), Math.min(1, (steps[to - 1] ?? steps.at(-1)) * wide + half * 1.3)]
+    const [left, right] = [Math.max(0, at[from] - half * 1.3), Math.min(1, (at[to - 1] ?? at.at(-1)) + half * 1.3)]
     const [p, q, r, s] = [on(a, b, left), on(a, b, right), on(d, c, right), on(d, c, left)]
     // The print stays as dark as it was. On a dark page only the line shows.
     ink.globalCompositeOperation = 'multiply'
@@ -250,6 +276,8 @@ export function readPhoto(file, signal, onStep = () => {}) {
   return mine
 }
 
+const worth = (items) => items.reduce((all, { text, score }) => all + text.length * score, 0)
+
 async function readOne(file, signal, onStep) {
   const image = await createImageBitmap(file).catch(() => {
     throw new Unreadable('This picture could not be opened. Save it as a JPEG or PNG, or take a screenshot of it, and try that one.')
@@ -267,7 +295,6 @@ async function readOne(file, signal, onStep) {
     // Slanted wood under a card can look like a bent page. Then flat is worse.
     if (photo !== upright && sureness(said) < 0.92) {
       const plain = await read(sized(upright, 2e6))
-      const worth = (items) => items.reduce((all, { text, score }) => all + text.length * score, 0)
       if (worth(plain) > worth(said)) [photo, said] = [upright, plain]
     }
     // A blurred photo reads as nonsense too, so the surest reading counts.
@@ -279,6 +306,12 @@ async function readOne(file, signal, onStep) {
       const again = await read(sized(other, 2e6))
       if (sureness(again) > best) [photo, said, best] = [other, again, sureness(again)]
     }
+    const wider = squeezeOf(said.map((line) => ({ text: line.text, places: sharesOf(line).map((at) => line.corners[0][0] + at * (line.corners[1][0] - line.corners[0][0])) })), photo.width * Math.min(1, Math.sqrt(2e6 / (photo.width * photo.height))))
+    if (wider) {
+      const other = flat(widened(photo, wider))
+      const again = await read(sized(other, 2e6))
+      if (worth(again) > worth(said) * 0.97) [photo, said] = [other, again]
+    }
     const part = Math.max(1, Math.sqrt((photo.width * photo.height) / 2e6))
     const lines = said.map(({ text, corners, sure, steps }) => {
       const at = corners.map(([x, y]) => [x * part, y * part])
@@ -287,6 +320,7 @@ async function readOne(file, signal, onStep) {
       return { text, words: readWords(text, sure), steps, corners: at, box, cut: box[0] < 4 || box[2] > photo.width - 4, tall: Math.hypot(at[3][0] - at[0][0], at[3][1] - at[0][1]) }
     })
     await lookAgain(read, photo, lines)
+    clear(photo)
     lines.forEach((line) => mark(photo, line))
     return { lines, blurred: sureness(said) < 0.92, stripOf: (of) => stripOf(photo, of.map((i) => lines[i])) }
   } finally {

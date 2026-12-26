@@ -90,11 +90,11 @@ export function settle(raw, seen) {
     const itself = new RegExp(`^(?:[${any}]\\d?|${seen.upper}[${any}]/?\\d|${seen.upper}/?${seen.lower}|${seen.upper}/)$`)
     if (whole ? whole > 9 || !amount.startsWith(String(whole)) : !itself.test(amount)) ask = true
   } else if (!read || (seen === 'typed' ? !read.sign : seen || read.sign)) ask = true
-  // "2 cup" and "133 cups" are misread fractions.
-  if (value && value.whole + (value.sign ? 0.5 : 0) > 1 && /^\s*cup\b/.test(rest)) ask = true
+  // "2 cup", "14 teaspoons" and "133 cups" are misread fractions.
+  if (value && value.whole + (value.sign ? 0.5 : 0) > 1 && /^\s*(?:cup|teaspoon|tablespoon)\b/.test(rest)) ask = true
   // "½ cups" has lost the 1 before it, and "1 cups" the fraction after it.
   if (value && value.whole + (value.sign ? 0.5 : 0) <= 1 && /^\s*(?:cups|teaspoons|tablespoons)\b/i.test(rest)) ask = true
-  if (value && value.whole > 24 && /^\s*(?:cups?|tsp|tbsp|teaspoons?|tablespoons?)\b/i.test(rest)) ask = true
+  if (value && value.whole > 9 && /^\s*(?:cups?|tsp|tbsp|teaspoons?|tablespoons?)\b/i.test(rest)) ask = true
   return { text: value ? `${value.whole || ''}${value.sign}${/^\p{L}/u.test(rest) && !/^(?:k?g|[cdm]?l)\b/i.test(rest) ? ' ' : ''}${rest}` : text, ask }
 }
 
@@ -236,7 +236,12 @@ const beside = (a, b) => Math.min(a.box[3], b.box[3]) - Math.max(a.box[1], b.box
  * which has no title of its own. Returns the lines of a recipe.
  */
 export function sortPhoto(found, more = false) {
-  const lines = found.map((line, i) => ({ ...line, ...settle(line.text, line.seen), of: [i] })).filter((line) => /\p{L}{2}|\d/u.test(line.text) || new RegExp(`[${any}]`).test(line.text))
+  const lines = found.map((line, i) => {
+    const { text, ask } = settle(line.text, line.seen)
+    // The reader says itself that it is not sure of the amount, and there was no second look.
+    const weak = line.words?.[0]?.unsure && !line.seen?.upper && maybeAmount(text) && !plain.test(text)
+    return { ...line, text, ask: ask || Boolean(weak), of: [i] }
+  }).filter((line) => /\p{L}{2}|\d/u.test(line.text) || new RegExp(`[${any}]`).test(line.text))
   const top = Math.min(...lines.map((line) => line.box[1]))
   const foot = Math.max(...lines.map((line) => line.box[3]))
   // What stands beside the clock belongs to the phone too, at the top of the screen.

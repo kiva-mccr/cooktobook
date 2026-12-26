@@ -222,3 +222,17 @@ test('amounts after a name, and short lines close together, are not notes or joi
   expect(asLines(under([0, 0, 'Flour: 2 cups'], [0, 1, 'Sugar: 1 cup'], [0, 2, '2 eggs']))[0]).toBe('ingredient: Flour: 2 cups')
   expect(sortPhoto([at(0, 0, 'Corn Cakes', 40), at(0, 80, '1 cup flour'), at(0, 105, 'salt'), at(0, 130, 'pepper'), at(0, 160, '2 eggs'), at(0, 190, '3 cups milk, or a little more')])).toHaveLength(6)
 })
+
+test('a squeezed fraction that became a whole number is asked about', () => {
+  expect(settle('14 teaspoon cayenne').ask).toBe(true)
+  expect(settle('12 cups flour').ask).toBe(true)
+  expect(settle('2 teaspoon salt').ask).toBe(true)
+  expect(settle('2 teaspoons salt').ask).toBe(false)
+  expect(settle('8 cups broth').ask).toBe(false)
+})
+
+test('an amount that the reader was unsure of is asked about', () => {
+  const line = (text, top, unsure) => ({ text, box: [0, top, 200, top + 20], tall: 20, words: [{ word: text.split(' ')[0], unsure }] })
+  const lines = sortPhoto([line('3 eggs', 0, true), line('2 cups milk', 30, false), line('1. Beat the eggs until they are light.', 60, true)], true)
+  expect(lines.map((l) => [l.text, Boolean(l.ask)])).toEqual([['3 eggs', true], ['2 cups milk', false], ['Beat the eggs until they are light.', false]])
+})
