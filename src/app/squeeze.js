@@ -63,15 +63,17 @@ export function squeezeOf(lines, width) {
   }
   const own = {}
   const near = Array.from({ length: knots }, (_, k) => spots.filter(({ x }) => Math.abs((x / width) * (knots - 1) - k) < 1.6))
-  for (let round = 0; round < 25; round++) {
+  for (let round = 0, moved = 1; round < 25 && moved > 0.003; round++) {
+    const last = curve
     for (const line of used) own[line] = middle(spots.filter((s) => s.line === line).map((s) => s.size - at(s.x)))
-    const seen = near.map((some, k) => (new Set(some.map((s) => s.line)).size >= 3 ? trend(some.map((s) => ({ x: s.x, y: s.size - own[s.line] })), (k * width) / (knots - 1), (1.7 * width) / (knots - 1)) : null))
+    const seen = near.map((some, k) => (new Set(some.map((s) => s.line)).size >= 4 ? trend(some.map((s) => ({ x: s.x, y: s.size - own[s.line] })), (k * width) / (knots - 1), (1.7 * width) / (knots - 1)) : null))
     // Where nothing is printed it goes on as beside it.
     curve = seen.map((v, k) => {
       if (v !== null) return v
       for (let d = 1; d < knots; d++) for (const i of [k - d, k + d]) if (seen[i] != null) return seen[i]
       return 0
     })
+    moved = Math.max(...curve.map((v, k) => Math.abs(v - last[k])))
   }
   const normal = middle(curve)
   const wider = curve.map((v) => Math.min(most, Math.max(1, Math.exp(normal - v))))

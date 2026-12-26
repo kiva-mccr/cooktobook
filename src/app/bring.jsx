@@ -11,7 +11,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { isOn, kinds, oddity, titleOf } from '../engine/sort-text.js'
 import { canTap, fractions, withFraction } from '../engine/photo-text.js'
-import { pieces, withoutAmounts } from '../engine/unsure.js'
+import { marksAfter, pieces, withoutNumbers } from '../engine/unsure.js'
 import { recall } from './remember.js'
 import { counted } from './select.jsx'
 import { downloadLeft, timeLeft, usual } from './time-left.js'
@@ -126,15 +126,15 @@ function Strip({ line }) {
   )
 }
 
-// Grows with its text. Browsers that can't do that go by the number of rows. A
-// field can't have marks in it, so the same text lies behind it, with marks.
+// A field can't have marks in it, and in some browsers it can't grow with its
+// text. So the same text lies behind it, with marks, and gives it its height.
 function Typed({ line, onType }) {
   const parts = pieces(line.text, line.marks)
   const unsure = parts.filter((part) => part.marked).map((part) => part.text)
   return (
     <div class="typed">
-      {unsure.length > 0 && <div aria-hidden="true">{parts.map(({ text, marked }, i) => (marked ? <mark key={i}>{text}</mark> : text))}</div>}
-      <textarea rows={Math.ceil(line.text.length / 40) || 1} value={line.text} aria-label={unsure.length ? `What was read, unsure of ${unsure.join(', ')}` : 'What was read'} onInput={(e) => onType(e.target.value.replace(/\s*\n\s*/g, ' '))} />
+      <div aria-hidden="true">{parts.map(({ text, marked }, i) => (marked ? <mark key={i}>{text}</mark> : text))}{'\u200b'}</div>
+      <textarea rows={1} value={line.text} aria-label={unsure.length ? `What was read, unsure of ${unsure.join(', ')}` : 'What was read'} onInput={(e) => onType(e.target.value.replace(/\s*\n\s*/g, ' '))} />
     </div>
   )
 }
@@ -188,6 +188,11 @@ export function SortLines({ recipe, only, first, onChange, onNext, onPhoto }) {
   const { lines } = recipe
   const titles = lines.filter((l) => l.kind === 'title').length
   const patch = (i, change) => onChange(lines.with(i, { ...lines[i], ...change }))
+  const type = (i, text, more) => patch(i, { text, marks: marksAfter(lines[i].text, text, lines[i].marks), ...more })
+  const tap = (i, line, sign) => {
+    const now = withFraction(line.text, sign)
+    patch(i, { ...now, tapped: true, marks: withoutNumbers(now.text, marksAfter(line.text, now.text, line.marks), true) })
+  }
   const all = lines.map((line, i) => ({ line, i }))
   const doubted = all.filter(({ line }) => 'ask' in line && ['ingredient', 'step'].includes(line.kind))
   // Every line from a photo stands beside its strip, so that it can be compared.
@@ -215,13 +220,13 @@ export function SortLines({ recipe, only, first, onChange, onNext, onPhoto }) {
               <div class="choices" role="group" aria-label="Which fraction does the photo show?">
                 {canTap(line.text) && fractions.map((sign) => (
                   <label key={sign}>
-                    <input type="radio" name={`fraction-${i}`} checked={'tapped' in line && line.text.includes(sign)} onChange={() => patch(i, { ...withFraction(line.text, sign), tapped: true, marks: withoutAmounts(line.marks) })} />
+                    <input type="radio" name={`fraction-${i}`} checked={'tapped' in line && line.text.includes(sign)} onChange={() => tap(i, line, sign)} />
                     <span>{sign}</span>
                   </label>
                 ))}
-                {line.ask && <button class="btn" onClick={() => patch(i, { ask: false, marks: withoutAmounts(line.marks) })} aria-label={`“${line.text}” is right`}>It is right</button>}
+                {line.ask && <button class="btn" onClick={() => patch(i, { ask: false, marks: withoutNumbers(line.text, line.marks) })} aria-label={`“${line.text}” is right`}>It is right</button>}
               </div>
-              <Typed line={line} onType={(text) => patch(i, { text, ask: false })} />
+              <Typed line={line} onType={(text) => type(i, text, { ask: false })} />
               <Kind line={line} onChange={(kind) => patch(i, { kind })} />
             </li>
           ))}
@@ -235,7 +240,7 @@ export function SortLines({ recipe, only, first, onChange, onNext, onPhoto }) {
               <li key={i} class={line.text.length > 100 ? 'long' : ''}>
                 <Strip line={line} />
                 <div class="row">
-                  <Typed line={line} onType={(text) => patch(i, { text })} />
+                  <Typed line={line} onType={(text) => type(i, text)} />
                   <Kind line={line} onChange={(kind) => patch(i, { kind })} />
                 </div>
               </li>

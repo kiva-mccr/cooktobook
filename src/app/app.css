@@ -358,7 +358,7 @@ header .btn { gap: 0.3em; }
 .lined li.long { grid-template-columns: minmax(0, 1fr); }
 .typed { display: grid; width: 100%; min-width: 0; background: var(--card); border-radius: 8px; }
 .typed > * { grid-area: 1 / 1; min-width: 0; }
-.typed textarea { field-sizing: content; min-height: 44px; resize: none; background: none; overflow: hidden; }
+.typed textarea { height: 100%; min-height: 44px; resize: none; background: none; overflow: hidden; }
 .typed div { padding: 10px 12px; border: 1.5px solid transparent; font-size: 17px; font-weight: 400; line-height: 1.6; white-space: pre-wrap; overflow-wrap: break-word; color: transparent; }
 mark { background: var(--unsure); color: inherit; border-radius: 3px; box-shadow: inset 0 -2px var(--unsure-line); }
 .lined .row { flex-wrap: nowrap; align-items: start; }

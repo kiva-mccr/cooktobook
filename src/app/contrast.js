@@ -29,7 +29,9 @@ export function clearer(data, width, height) {
         for (let v = 0; v < 256; v++) if ((sum += count[v]) >= n * part) return v
         return 255
       }
-      papers[cy * wide + cx] = at(0.85)
+      // Letters that are lighter than what is around them are what must stay light.
+      const [ground, light] = [at(0.85), at(0.97)]
+      papers[cy * wide + cx] = light > ground + 40 ? light : ground
       inks[cy * wide + cx] = at(0.02)
     }
   }

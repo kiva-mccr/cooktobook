@@ -22,7 +22,7 @@ import { clearer } from './contrast.js'
 import { bendOf, flattened } from './flatten.js'
 import { columnsFor, squeezeOf } from './squeeze.js'
 import worker from '../../node_modules/.reader/worker-entry-sure.js?url'
-import { readWords } from '../engine/unsure.js'
+import { readWords, spread } from '../engine/unsure.js'
 import { getReader } from './reader-files.js'
 import { fractionsIn, isTyped } from './second-look.js'
 import { Unreadable } from './word.js'
@@ -69,9 +69,11 @@ function flat(photo) {
 /** The photo with squeezed print made as wide as the rest. */
 function widened(photo, wider) {
   const from = columnsFor(wider, photo.width)
-  const out = canvas(from.length, photo.height)
+  // No bigger than the photo may be, for the memory of a phone.
+  const part = Math.min(1, Math.sqrt(12e6 / (from.length * photo.height)))
+  const out = canvas(from.length * part, photo.height * part)
   const ink = inkOf(out)
-  from.forEach((x, i) => ink.drawImage(photo, x, 0, 1, photo.height, i, 0, 1, photo.height))
+  for (let i = 0; i < out.width; i++) ink.drawImage(photo, from[Math.min(from.length - 1, Math.floor(i / part))], 0, 1, photo.height, i, 0, 1, out.height)
   return out
 }
 
@@ -174,10 +176,10 @@ async function startReader() {
 
 // Where each letter is, as a share of its line. The reader makes a short line 320
 // wide for 48 high, with nothing at its end.
-function sharesOf({ steps, corners: [a, b, , d] }) {
+function sharesOf({ text, steps, corners: [a, b, , d] }) {
   const shape = Math.hypot(b[0] - a[0], b[1] - a[1]) / Math.hypot(d[0] - a[0], d[1] - a[1])
   const wide = Math.max(1, 320 / 48 / shape)
-  return steps.map((step) => step * wide)
+  return spread(text, steps).map((step) => step * wide)
 }
 
 /** Marks the words that the reader was unsure of, in the photo itself. */
@@ -186,7 +188,7 @@ function mark(photo, line) {
   const ink = inkOf(photo)
   const across = Math.hypot(b[0] - a[0], b[1] - a[1])
   const down = Math.hypot(d[0] - a[0], d[1] - a[1])
-  if (down > across) return // it was read sideways
+  if (down >= across * 1.5) return // it was read sideways
   const at = sharesOf(line)
   const half = at.length > 1 ? Math.min(down / across / 2, (at.at(-1) - at[0]) / (at.length - 1) / 2) : down / across / 3
   const on = (p, q, part) => [p[0] + (q[0] - p[0]) * part, p[1] + (q[1] - p[1]) * part]
@@ -308,9 +310,13 @@ async function readOne(file, signal, onStep) {
     }
     const wider = squeezeOf(said.map((line) => ({ text: line.text, places: sharesOf(line).map((at) => line.corners[0][0] + at * (line.corners[1][0] - line.corners[0][0])) })), photo.width * Math.min(1, Math.sqrt(2e6 / (photo.width * photo.height))))
     if (wider) {
-      const other = flat(widened(photo, wider))
-      const again = await read(sized(other, 2e6))
-      if (worth(again) > worth(said) * 0.97) [photo, said] = [other, again]
+      try {
+        const other = flat(widened(photo, wider))
+        const again = await read(sized(other, 2e6))
+        if (worth(again) > worth(said) * 0.99) [photo, said] = [other, again]
+      } catch {
+        signal?.throwIfAborted() // else there may be too little memory, and the first reading is fine
+      }
     }
     const part = Math.max(1, Math.sqrt((photo.width * photo.height) / 2e6))
     const lines = said.map(({ text, corners, sure, steps }) => {
@@ -320,6 +326,7 @@ async function readOne(file, signal, onStep) {
       return { text, words: readWords(text, sure), steps, corners: at, box, cut: box[0] < 4 || box[2] > photo.width - 4, tall: Math.hypot(at[3][0] - at[0][0], at[3][1] - at[0][1]) }
     })
     await lookAgain(read, photo, lines)
+    stop() // frees its memory
     clear(photo)
     lines.forEach((line) => mark(photo, line))
     return { lines, blurred: sureness(said) < 0.92, stripOf: (of) => stripOf(photo, of.map((i) => lines[i])) }

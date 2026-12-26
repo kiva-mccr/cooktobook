@@ -46,3 +46,11 @@ test('an empty picture stays a picture', () => {
   clearer(data, 64, 64)
   expect(data.every((v) => v === 0)).toBe(true)
 })
+
+test('white print on a grey panel stays readable', () => {
+  const [w, h] = [320, 160]
+  const data = new Uint8ClampedArray(w * h * 4)
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) data.fill(y % 10 < 3 && x % 7 < 2 ? 255 : 150, (y * w + x) * 4, (y * w + x) * 4 + 3)
+  clearer(data, w, h)
+  expect(data[(80 * w + 7) * 4] - data[(85 * w + 4) * 4]).toBeGreaterThan(90)
+})

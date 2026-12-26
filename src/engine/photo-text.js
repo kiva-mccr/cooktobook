@@ -13,6 +13,7 @@
 // - `of` on a line says which lines of the photo it was made from, so that the
 //   photo can be shown beside it.
 import { cooking, sortText } from './sort-text.js'
+import { weakAmount } from './unsure.js'
 
 const signs = { '½': '1/2', '¼': '1/4', '¾': '3/4', '⅓': '1/3', '⅔': '2/3', '⅛': '1/8', '⅜': '3/8', '⅝': '5/8', '⅞': '7/8' }
 /** The fractions offered to tap. */
@@ -95,6 +96,7 @@ export function settle(raw, seen) {
   // "½ cups" has lost the 1 before it, and "1 cups" the fraction after it.
   if (value && value.whole + (value.sign ? 0.5 : 0) <= 1 && /^\s*(?:cups|teaspoons|tablespoons)\b/i.test(rest)) ask = true
   if (value && value.whole > 9 && /^\s*(?:cups?|tsp|tbsp|teaspoons?|tablespoons?)\b/i.test(rest)) ask = true
+  if (value && value.whole > 24 && /^\s*(?:lbs?|pounds?)\b/i.test(rest)) ask = true
   return { text: value ? `${value.whole || ''}${value.sign}${/^\p{L}/u.test(rest) && !/^(?:k?g|[cdm]?l)\b/i.test(rest) ? ' ' : ''}${rest}` : text, ask }
 }
 
@@ -238,9 +240,9 @@ const beside = (a, b) => Math.min(a.box[3], b.box[3]) - Math.max(a.box[1], b.box
 export function sortPhoto(found, more = false) {
   const lines = found.map((line, i) => {
     const { text, ask } = settle(line.text, line.seen)
-    // The reader says itself that it is not sure of the amount, and there was no second look.
-    const weak = line.words?.[0]?.unsure && !line.seen?.upper && maybeAmount(text) && !plain.test(text)
-    return { ...line, text, ask: ask || Boolean(weak), of: [i] }
+    // The reader says itself that it is not sure of the amount.
+    const weak = maybeAmount(text) && !/^\d{1,2}[.)]\s/.test(text) && weakAmount(line.words ?? [], line.seen?.upper)
+    return { ...line, text, ask: ask || weak, of: [i] }
   }).filter((line) => /\p{L}{2}|\d/u.test(line.text) || new RegExp(`[${any}]`).test(line.text))
   const top = Math.min(...lines.map((line) => line.box[1]))
   const foot = Math.max(...lines.map((line) => line.box[3]))

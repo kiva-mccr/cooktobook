@@ -6,7 +6,7 @@
 //   text. After an update of the library it may not fit. Then the build stops here.
 // - `sure` is from 0 to 1, `steps` is where the letter is, as a share of the
 //   width that was read.
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 
 const changes = [
   ['  const probs = [];\n  for (let step = 0; step < timeSteps', '  const probs = [];\n  const steps = [];\n  for (let step = 0; step < timeSteps'],
@@ -31,6 +31,11 @@ export function makeWorker() {
   const code = changed(readFileSync(new URL(readdirSync(from).find((name) => /^worker-entry.*\.js$/.test(name)), from), 'utf8'))
   mkdirSync(folder, { recursive: true })
   const file = new URL('worker-entry-sure.js', folder)
-  writeFileSync(file, code)
+  if (!existsSync(file) || readFileSync(file, 'utf8') !== code) {
+    // In one go, for another build may be reading it.
+    const half = new URL(`${process.pid}.js`, folder)
+    writeFileSync(half, code)
+    renameSync(half, file)
+  }
   return file
 }

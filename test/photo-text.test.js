@@ -229,10 +229,12 @@ test('a squeezed fraction that became a whole number is asked about', () => {
   expect(settle('2 teaspoon salt').ask).toBe(true)
   expect(settle('2 teaspoons salt').ask).toBe(false)
   expect(settle('8 cups broth').ask).toBe(false)
+  expect(settle('134 lb chicken').ask).toBe(true)
+  expect(settle('4 lb chicken').ask).toBe(false)
 })
 
 test('an amount that the reader was unsure of is asked about', () => {
   const line = (text, top, unsure) => ({ text, box: [0, top, 200, top + 20], tall: 20, words: [{ word: text.split(' ')[0], unsure }] })
-  const lines = sortPhoto([line('3 eggs', 0, true), line('2 cups milk', 30, false), line('1. Beat the eggs until they are light.', 60, true)], true)
-  expect(lines.map((l) => [l.text, Boolean(l.ask)])).toEqual([['3 eggs', true], ['2 cups milk', false], ['Beat the eggs until they are light.', false]])
+  const lines = sortPhoto([line('3 eggs', 0, true), line('2 cups milk', 30, false), line('1.5 lb beef', 45, true), line('1. Beat the eggs until they are light.', 60, true)], true)
+  expect(lines.map((l) => [l.text, Boolean(l.ask)])).toEqual([['3 eggs', true], ['2 cups milk', false], ['1.5 lb beef', true], ['Beat the eggs until they are light.', false]])
 })
