@@ -269,3 +269,8 @@ test('ounces', () => {
   expect([28.35, 120, 453.6, 450, 452.9, 488, 1000, 907.2].map(formatOunces)).toEqual(['1 oz', '4.2 oz', '1 lb', '15.9 oz', '1 lb', '1 lb 1.2 oz', '2 lb 3 oz', '2 lb'])
   expect([formatWeight(120, 180, 'oz'), formatWeight(400, 500, 'oz'), formatWeight(8, null, 'oz'), formatWeight(8, 20, 'oz'), formatWeight(120, 180), formatWeight(120, 120)]).toEqual(['4.2–6.3 oz', '14.1 oz – 1 lb 1.6 oz', null, '0.3–0.7 oz', '120–180 g', '120 g'])
 })
+
+test.each(['🌶️ 1 tsp pepper', '1 tsp pepper 🌶️', '1 tsp 🌶️ pepper'])('an emoji does not stop the weight: %s', (line) => {
+  expect(weigh(parseLine(line)).grams).toBe(weigh(parseLine('1 tsp pepper')).grams)
+  expect(weigh(parseLine(line)).grams).toBeGreaterThan(0)
+})

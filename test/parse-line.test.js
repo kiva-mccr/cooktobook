@@ -196,9 +196,20 @@ test('300 real lines: the score holds, and marks never overlap', () => {
   }
 })
 
+test.each(['🧈 1 cup butter', '🧈1 cup butter', '👩‍🍳❤️ 1 cup butter', '1️⃣ 1 cup butter', '1 cup butter 🧈', '1 cup 🧈 butter', '✓ 1 cup butter', '🧈 butter, 1 cup', 'butter 🧈 (1 cup)'])('an emoji changes nothing: %s', (line) => {
+  const read = parseLine(line)
+  expect(read).toMatchObject({ original: line, quantity: 1, unit: 'cup', ingredient: 'butter', preparation: '', brand: '', doubts: [] })
+  expect(Object.fromEntries(read.marks.map((m) => [m.part, line.slice(m.start, m.end)]))).toEqual({ quantity: '1', unit: 'cup', ingredient: 'butter' })
+})
+
+test('an emoji stays in a section name, and is no reason to see a brand', () => {
+  expect(parseLine('🧁 For the frosting:')).toMatchObject({ kind: 'section', ingredient: '🧁 For the frosting' })
+  expect(parseLine('🧂 Flaky sea salt').brand).toBe('')
+})
+
 test('long junk does not freeze the page', () => {
   const started = performance.now()
-  for (const junk of [', 1 c', '(1 c) ', ' ', '1 ', 'a ', '1/', ', ', '(', 'chopped ']) parseLine(`1 cup ${junk.repeat(5000 / junk.length)}x`)
+  for (const junk of [', 1 c', '(1 c) ', ' ', '1 ', 'a ', '1/', ', ', '(', 'chopped ', '🧈', '1️⃣ ']) parseLine(`1 cup ${junk.repeat(5000 / junk.length)}x`)
   parseLine('nuts, figs, dill, mint, sage, oil, salt, rum, tea, ham, egg, jam, lime, corn')
   expect(performance.now() - started).toBeLessThan(3000)
 })

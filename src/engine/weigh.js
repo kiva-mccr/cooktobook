@@ -21,7 +21,7 @@
 //   copy it wholesale.
 // - Do not round here. formatGrams() rounds for printing only.
 import { isPourUnit } from './pour.js'
-import { allUnits, convert, saidAs, vague } from './parse-line.js'
+import { allUnits, convert, saidAs, vague, withoutEmoji } from './parse-line.js'
 import table from './weights.json' with { type: 'json' }
 
 // Millilitres where they differ from the US measures.
@@ -93,7 +93,7 @@ export const isRawGrain = (entry) => grain.test(entry.names[0]) && !entry.prep?.
 export function afterIngredient({ original, marks }) {
   const end = marks.findLast((m) => m.part === 'ingredient')?.end ?? original.length
   const amount = marks.find((m) => m.start >= end && ['quantity', 'unit'].includes(m.part))
-  return amount ? original.slice(end, amount.start).replace(/[\s,(–—-]*(?:about|approximately|around)?\s*$/i, '') : original.slice(end)
+  return withoutEmoji(amount ? original.slice(end, amount.start).replace(/[\s,(–—-]*(?:about|approximately|around)?\s*$/i, '') : original.slice(end))
 }
 
 /** The name a table entry goes by, such as "pecans, chopped". */
@@ -148,7 +148,7 @@ function findEntry(parsed, entries) {
   const inverted = turned && entries.find((e) => namesOf(e).includes(turned))
   const start = parsed.marks[first]?.start ?? 0
   const amount = parsed.marks.filter((m) => ['quantity', 'unit'].includes(m.part) && m.end <= start).at(-1)
-  const before = parsed.original.slice(amount?.end ?? 0, start)
+  const before = withoutEmoji(parsed.original.slice(amount?.end ?? 0, start))
   const after = afterIngredient(parsed)
   const plainly = nothingSaid.test(after)
   const said = (test) => preparations(parsed.marks.filter((m) => m.part === 'preparation' && test(m)).map((m) => parsed.original.slice(m.start, m.end)).join(' '))
