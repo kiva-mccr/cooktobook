@@ -16,7 +16,7 @@ Each step should leave something usable on its own.
 - [x] **Several books** from one set of recipes, such as cocktails beside family recipes.
 - [x] **Removing several recipes** from the list, out of one book or out of all.
 - [x] **Brands and drinks:** a brand on any ingredient, drinks in ounces or millilitres, and everyone picks the units they see and print.
-- [ ] **Google Drive sync,** optional.
+- [ ] **Google Drive sync,** optional, for your own devices. Built and tested against a stand-in for Google; it stays hidden until the site has a Google id and a real account has been tried.
 - [ ] **Importers:** pasted text, Word files, photos of printed pages, other apps' exports.
 - [ ] **Shared fixes:** ask once, then share ingredient matches anonymously. They only show which names to look up; weights still come from King Arthur or USDA. Build it just before opening to the public.
 - [ ] **Open it to the public.**
@@ -41,7 +41,7 @@ Later, maybe: nutrition, baker's percentages.
 - Finer styling of the book.
 - Which figure to use for baking soda, yeast and dried cranberries, where the two sources differ most.
 - The project name.
-- Google Drive: with one spreadsheet for all books, sharing it shares every book.
+- Google Drive: opening a spreadsheet that someone shared inside the app. With one spreadsheet for all books, sharing it shares every book.
 
 ## Known problems
 

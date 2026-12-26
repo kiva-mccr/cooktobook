@@ -215,3 +215,15 @@ label.item { cursor: pointer; }
 .item svg { width: 20px; height: 20px; color: var(--soft); }
 .item b { font: 400 23px/1.3 var(--serif); }
 .item small { grid-column: 2; }
+
+/* Google Drive */
+header .row { flex-wrap: nowrap; }
+header .btn { gap: 0.3em; }
+.brand { white-space: nowrap; }
+.cloud svg { width: 22px; height: 22px; flex: none; margin-right: 2px; }
+.points { display: grid; gap: 12px; max-width: 62ch; }
+.points li { border-top: 1px solid var(--line); padding-top: 12px; }
+@media (max-width: 480px) {
+  .cloud { padding-inline: 11px; }
+  header .word { display: none; }
+}

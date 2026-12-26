@@ -6,6 +6,7 @@ import { BinderLine } from './changes.jsx'
 import { Choice } from './choice.jsx'
 import { counted, SelectBar } from './select.jsx'
 import { wholeBook } from './store.js'
+import { lastSync, SheetLink } from './sync.jsx'
 
 const byName = (a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true })
 
@@ -98,7 +99,8 @@ export function ChooseRecipes({ here, everything, onSave }) {
 
 // `records` are the recipes of the book that is open (`here`), and `everything`
 // those of all books. With one book only, nothing about books is shown.
-export function Recipes({ shelf, here, everything, onOpen, onDeleteBook, records, binder, onFiled, onForget, onSaveCopy, onOpenCopy, onTakeOut, onDelete }) {
+// `drive` is Google Drive (see sync.jsx), if the site has it.
+export function Recipes({ drive, shelf, here, everything, onOpen, onDeleteBook, records, binder, onFiled, onForget, onSaveCopy, onOpenCopy, onTakeOut, onDelete }) {
   const [wanted, setWanted] = useState('')
   // The keys of the selected recipes, or null when not selecting.
   const [on, setOn] = useState(null)
@@ -123,6 +125,7 @@ export function Recipes({ shelf, here, everything, onOpen, onDeleteBook, records
         <div class="row">
           <a class="btn go" href="#add">Add your first recipe</a>
           {open}
+          {drive && !drive.on && <a class="btn plain" href="#connect">Connect Google Drive</a>}
         </div>
         <p class="soft">Free, no account. Your recipes stay on this device.</p>
       </>
@@ -197,8 +200,11 @@ export function Recipes({ shelf, here, everything, onOpen, onDeleteBook, records
         <SelectBar picked={picked} hidden={picked.filter((r) => !inSight.includes(r.key)).length} others={others} many={many} from={isBook && here.name} onTakeOut={removeWith(onTakeOut)} onDelete={removeWith(onDelete)} />
       ) : (
         <div class="keep row split">
-          <p>{many ? 'All your books are' : 'Your recipes are'} kept on this device only.</p>
+          <p>{many ? 'All your books are' : 'Your recipes are'} kept on this device {drive?.on ? `and in your Google Drive (${drive.drive.account}). ${lastSync(drive)}` : 'only.'}</p>
           <div class="row">
+            {drive && !drive.on && <a class="btn" href="#connect">Connect Google Drive</a>}
+            {drive?.on && <SheetLink drive={drive} />}
+            {drive?.on && <button class="btn plain" onClick={drive.disconnect}>Disconnect</button>}
             {!many && <a class="btn plain" href="#new">Start another book</a>}
             {isBook && <button class="btn plain" onClick={onDeleteBook}>Delete this book</button>}
             {isBook && everything.length > 0 && <a class="btn" href="#choose">Choose recipes</a>}

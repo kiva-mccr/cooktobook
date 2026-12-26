@@ -194,3 +194,10 @@ test('the list of books closes with Escape and when the focus leaves it', async 
   await user.tab()
   await waitFor(() => expect(screen.queryByRole('link', { name: 'Start another book' })).toBe(null))
 })
+
+test('without a Google id, nothing is said about Google Drive', async () => {
+  await two()
+  open()
+  await screen.findByText(/on this device only/)
+  expect(document.body.textContent).not.toMatch(/Google/)
+})

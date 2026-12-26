@@ -21,11 +21,14 @@ import { all, isIn, shelfOf, withBook } from './books.js'
 import { Book } from './book.jsx'
 import { Changes } from './changes.jsx'
 import { Checker } from './checker.jsx'
+import { clientId } from './drive.js'
 import { Form } from './form.jsx'
 import { Recipe } from './recipe.jsx'
 import { ChooseRecipes, NewBook, Recipes } from './recipes.jsx'
+import { otherVersion } from './merge.js'
 import { counted } from './select.jsx'
 import { changedRecord, load, newRecord, onOtherTab, save, wholeBook } from './store.js'
+import { Connect, ManyGone, SyncButton, useDrive } from './sync.jsx'
 
 // One slot for each recipe being typed, so they never replace each other. This
 // tab's own copy comes first: another tab may be using the same slot.
@@ -194,9 +197,11 @@ export function App() {
     const moved = old ? notes.filter((n, i) => n.on !== old.book.notes[i].on).length : 0
     const text = ({ notes: _, ...rest }) => JSON.stringify(rest)
     const replaced = old && text(old.book) !== text(from.book)
+    // With Google Drive, the change is probably from another device.
+    const beside = replaced && drive.on && otherVersion(old, [...records.map(idOf), idOf(saved)])
     const place = shelf.find((b) => isIn(saved, b.id))
-    const said = ['Saved on this device.', !old && !isIn(saved, here.id) && `It is in “${place.name}”.`, replaced && 'This replaced a change made in the meantime.', lines > 0 && `${plural(lines, 'line', 'lines')} in other recipes got a weight too.`, moved > 0 && `${plural(moved, 'note', 'notes')} moved to the end, because the line is gone.`]
-    if (!(await keep({ records: [saved, ...changed], choices: picks }, said.filter(Boolean).join(' '), replaced ? () => keep({ records: [old] }, 'The other change is back.') : undefined))) return
+    const said = ['Saved on this device.', !old && !isIn(saved, here.id) && `It is in “${place.name}”.`, replaced && (beside ? 'It was changed elsewhere in the meantime, so both versions are kept.' : 'This replaced a change made in the meantime.'), lines > 0 && `${plural(lines, 'line', 'lines')} in other recipes got a weight too.`, moved > 0 && `${plural(moved, 'note', 'notes')} moved to the end, because the line is gone.`]
+    if (!(await keep({ records: [saved, ...changed, ...(beside ? [beside] : [])], choices: picks }, said.filter(Boolean).join(' '), replaced && !beside ? () => keep({ records: [old] }, 'The other change is back.') : undefined))) return
     if (typed) typing.write(slotOf(key), null)
     setDraft(null)
     go('recipe', idOf(saved))
@@ -245,7 +250,12 @@ export function App() {
   // Changes to books are made one after the other, and to what is saved by then:
   // another tab, or a quick second tap, may have changed it.
   const line = useRef(Promise.resolve())
-  const inTurn = (work) => (line.current = line.current.then(work))
+  function inTurn(work) {
+    const done = line.current.then(work)
+    line.current = done.catch(() => {}) // One failure must not stop the next.
+    return done
+  }
+  const drive = useDrive({ data, refresh, inTurn, tell: (text) => (setTrouble(''), setToast({ text })), fail: setTrouble })
   const keepBooks = (change, said, { binders, undo } = {}) =>
     inTurn(async () => {
       const latest = await load().catch(() => ({ books }))
@@ -350,9 +360,10 @@ export function App() {
     }
     if (at.screen === 'book' && mine.length) return <Book key={here.id} id={here.id} name={here.id === all.id ? undefined : here.name} onName={here.id === all.id ? undefined : nameBook} book={wholeBook(mine)} binder={binder} inBinder={mine.filter((r) => binder?.now?.sheets[r.key]).map(idOf)} onMade={(ids, look) => madePdf(wholeBinder(byId(ids), look))} onFiled={filed} onHave={(ids, look) => filed({ ...wholeBinder(byId(ids), look), contents: false })} />
     if (at.screen === 'changes' && binder?.now) return <Changes key={here.id} records={mine} binder={binder} onMade={madePdf} onFiled={filed} />
+    if (at.screen === 'connect' && clientId && !drive.on) return <Connect drive={drive} onDone={() => go('recipes')} />
     if (at.screen === 'new') return <NewBook onStart={startBook} />
     if (at.screen === 'choose' && here.id !== all.id && records.length) return <ChooseRecipes key={here.id} here={here} everything={records} onSave={chooseRecipes} />
-    return <Recipes shelf={shelf} here={here} everything={records} onOpen={openBook} onDeleteBook={deleteBook} records={mine} binder={binder} onFiled={() => filed(binder.made)} onForget={() => setBinder({ made: null })} onSaveCopy={saveCopy} onOpenCopy={openCopy} onTakeOut={takeOut} onDelete={remove} />
+    return <Recipes drive={clientId ? drive : undefined} shelf={shelf} here={here} everything={records} onOpen={openBook} onDeleteBook={deleteBook} records={mine} binder={binder} onFiled={() => filed(binder.made)} onForget={() => setBinder({ made: null })} onSaveCopy={saveCopy} onOpenCopy={openCopy} onTakeOut={takeOut} onDelete={remove} />
   }
 
   // Where Back goes from a screen: its name and address.
@@ -367,6 +378,7 @@ export function App() {
   const shown = screen()
   // An address that leads nowhere shows the list, so ask what is shown.
   const [name, up] = shown && shown.type !== Recipes ? above() : []
+  const synced = clientId && drive.on && !up
   return (
     <>
       <header class={up && 'stay'}>
@@ -376,14 +388,18 @@ export function App() {
             <span>{name}</span>
           </a>
         ) : <a class="brand" href="#recipes">CookToBook</a>}
-        {mine.length > 0 && at.screen !== 'book' && <a class="btn" href="#book">Print this book</a>}
+        <div class="row">
+          {synced && <SyncButton drive={drive} />}
+          {mine.length > 0 && at.screen !== 'book' && <a class="btn" href="#book" aria-label="Print this book">Print<span class={synced && 'word'}> this book</span></a>}
+        </div>
       </header>
       <main ref={main} tabIndex={-1}>
         {shown}
       </main>
       <div class="toast" role="status">
         {trouble && <p class="trouble" role="alert">{trouble} <button onClick={() => setTrouble('')}>Close</button></p>}
-        {toast && !trouble && (
+        {drive.many > 0 && !trouble && <ManyGone drive={drive} />}
+        {toast && !trouble && !drive.many && (
           <p>
             {toast.text} {toast.undo && <button onClick={toast.undo}>Undo</button>}
           </p>
