@@ -25,6 +25,7 @@
 import * as v from 'valibot'
 import { leaveOut, noChoices, reweigh, withSalts } from '../engine/check.js'
 import { checkBook, fields, fixed, inOrder, readRow, newId, rulesOf, settleNotes, slug } from '../engine/recipe.js'
+import { OwnStyle } from '../book/style.js'
 import { Binder } from './binder.js'
 import { booksOf } from './books.js'
 import { addressOf, readShare } from './friends.js'
@@ -87,7 +88,7 @@ function rowsOf(tab, values) {
 }
 
 function readSettings(rows) {
-  const found = { devices: {}, picks: {}, brands: {}, own: [], binders: {}, friends: {}, shares: {}, badShares: {}, damaged: {}, others: [] }
+  const found = { devices: {}, picks: {}, brands: {}, own: [], binders: {}, friends: {}, shares: {}, badShares: {}, styles: [], wears: {}, damaged: {}, others: [] }
   for (const row of rows.slice(1)) {
     const [name, ...cells] = row
     if (blank(name)) continue
@@ -98,6 +99,7 @@ function readSettings(rows) {
       else if (name === 'headings') found.headings = JSON.parse(value)
       else if (name === 'devices') found.devices = JSON.parse(value)
       else if (name === 'knows friends') found.knowsFriends = true
+      else if (name === 'knows styles') found.knowsStyles = true
       else if (name === 'moved') {
         const { service, file, seen } = JSON.parse(value)
         found.moved = { service: String(service), file, ...(seen && { seen: { ...nothingSeen, ...seen } }) }
@@ -107,11 +109,14 @@ function readSettings(rows) {
       else if (kind === 'binder') found.binders[rest] = v.parse(Binder, JSON.parse(value))
       else if (kind === 'friend' && addressOf(rest) && /^true$/i.test(value)) found.friends[rest] = true
       else if (kind === 'share') found.shares[rest] = readShare(JSON.parse(value))
+      else if (kind === 'style' && rest) found.styles.push(v.parse(v.pipe(OwnStyle, v.check(({ id }) => id === rest)), JSON.parse(value)))
+      else if (kind === 'styleOf' && rest) value && (found.wears[rest] = value)
       else found.others.push(row)
     } catch {
       if (kind === 'share') found.badShares[rest] = row
       // Also a binder from a newer app. The rest is checked below.
       if (kind === 'binder') found.damaged[rest] = row
+      if (kind === 'style') found.damaged[name] = row
       if (name === 'moved') found.moved = { service: '' }
     }
   }
@@ -151,9 +156,9 @@ function placed(rows) {
  * no row in Recipes, and what writeSheet() needs to put everything back.
  */
 export function readSheet(values) {
-  const nothing = { records: [], choices: noChoices, books: [], binders: {}, friends: {}, shares: {}, badShares: {}, unread: [], strays: [], devices: {}, damaged: {}, others: [], added: {}, extras: {} }
+  const nothing = { records: [], choices: noChoices, books: [], binders: {}, friends: {}, shares: {}, badShares: {}, styles: [], wears: {}, unread: [], strays: [], devices: {}, damaged: {}, others: [], added: {}, extras: {} }
   if (tabNames.every((tab) => values[tab].every((row) => row.every(blank)))) return { ...nothing, empty: true }
-  const { format: found, headings, devices, picks, brands, own, binders, friends, shares, badShares, knowsFriends, damaged, others, moved } = readSettings(values.Settings)
+  const { format: found, headings, devices, picks, brands, own, binders, friends, shares, badShares, knowsFriends, styles, wears, knowsStyles, damaged, others, moved } = readSettings(values.Settings)
   if (found > format) throw new Trouble('The spreadsheet was saved by a newer CookToBook. Reload the page and try again.')
   if (!found || !headings) throw new Trouble('The “Settings” tab of the spreadsheet is damaged. Bring back an older version of the file, then sync again.')
 
@@ -233,7 +238,7 @@ export function readSheet(values) {
     keepExtra('Books', book.id, row)
     return book
   })
-  return { records, choices, books: books.filter((b, i) => books.findIndex(({ id }) => id === b.id) === i), binders, friends, shares, badShares, knowsFriends, unread, strays: [...strays], devices, damaged, others, moved, added, extras }
+  return { records, choices, books: books.filter((b, i) => books.findIndex(({ id }) => id === b.id) === i), binders, friends, shares, badShares, knowsFriends, styles: styles.filter((s, i) => styles.findIndex(({ id }) => id === s.id) === i), wears, knowsStyles, unread, strays: [...strays], devices, damaged, others, moved, added, extras }
 }
 
 const long = (value) => JSON.stringify(value).match(/.{1,16000}/gsu)
@@ -242,7 +247,7 @@ const long = (value) => JSON.stringify(value).match(/.{1,16000}/gsu)
 export const withNote = (values, note) => ({ ...values, Settings: [...values.Settings.filter(([name]) => name !== 'moved'), ['moved', ...long(note)]] })
 
 /** The tabs that hold `state`. `sheet` is what readSheet() found before. */
-export function writeSheet({ records: everything, choices, books, binders, friends = {}, shares = {} }, { unread, devices, damaged, others, added, extras, badShares = {} }) {
+export function writeSheet({ records: everything, choices, books, binders, friends = {}, shares = {}, styles = [], wears = {} }, { unread, devices, damaged, others, added, extras, badShares = {} }) {
   const records = everything.filter(({ key }) => !unread.some((recipe) => recipe.key === key))
   const tabs = {}
   const table = (tab, rows) => {
@@ -272,6 +277,10 @@ export function writeSheet({ records: everything, choices, books, binders, frien
     ...Object.keys(friends).map((token) => [`friend: ${token}`, true]),
     ...Object.entries(shares).map(([id, share]) => [`share: ${id}`, JSON.stringify(share)]),
     ...Object.entries(badShares).flatMap(([id, row]) => (shares[id] ? [] : [row])),
+    // The same, for styles.
+    ['knows styles', true],
+    ...styles.filter(({ id }) => !damaged[`style: ${id}`]).map((style) => [`style: ${style.id}`, ...long(style)]),
+    ...Object.entries(wears).map(([id, style]) => [`styleOf: ${id}`, style]),
     ...others,
   ]
   for (const rows of Object.values(tabs)) {

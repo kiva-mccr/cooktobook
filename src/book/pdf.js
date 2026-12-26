@@ -37,7 +37,7 @@ async function fontFile(name) {
   const url = fonts[`./fonts/${name}.ttf`]
   if (url) return download(url)
   const own = await readFont(name)
-  if (!own) throw new FontProblem('The font of this style is not on this device. Change the style and add the font file again.')
+  if (!own) throw new FontProblem('The font of this style is not on this device. Sync on the device that has it, then here, or change the style and add the font file again.')
   return own
 }
 

@@ -14,11 +14,16 @@
 // - A recipe's id is only a name, so it is not part of its text. The one in the
 //   spreadsheet wins, or two devices would keep renaming it.
 // - `seen` may be from before there were friends, so read it through whole().
+// - Of a style changed on both sides, the one saved last wins. Its name must be unlike
+//   the others, in the order of the spreadsheet, because names are all that tells styles apart on the screen.
+// - Which style a book wears (`wears`) has no date. When both sides chose, the device
+//   that syncs last wins, except at a first meeting: there the spreadsheet does.
 // - Text leaves out empty fields and "food", which is what no kind means, so a new field does not make every recipe look
 //   changed, and rounds numbers, because a spreadsheet may drop the last digit.
 import { fields, freeId, inOrder, isWhole, newId } from '../engine/recipe.js'
 import { rename } from './backup.js'
 import { all, booksOf, first, idOf, titleOf, usualName } from './books.js'
+import { freeName } from '../book/style.js'
 import { print } from './print.js'
 import { Trouble } from './trouble.js'
 
@@ -29,10 +34,12 @@ export function textOf({ book }) {
   return JSON.stringify(Object.keys(fields).map((list) => inOrder(book[list]).map((row) => tidy(list, row))), round)
 }
 
+// The same text whatever order the parts are in.
+const steady = (value) => JSON.stringify(value, (_, part) => (part && typeof part === 'object' && !Array.isArray(part) ? Object.fromEntries(Object.entries(part).sort(([a], [b]) => (a < b ? -1 : 1))) : part))
 const byKey = (list, value, key = 'key') => Object.fromEntries(list.map((item) => [item[key], value(item)]))
 
 /** Everything that is synced, as short texts to compare. */
-export const piecesOf = ({ records, choices, books, binders, friends, shares }) => ({
+export const piecesOf = ({ records, choices, books, binders, friends, shares, styles, wears }) => ({
   text: byKey(records, (record) => print(textOf(record))),
   places: byKey(records, (record) => [...booksOf(record)].sort().join()),
   books: byKey(books, ({ name }) => name, 'id'),
@@ -42,8 +49,10 @@ export const piecesOf = ({ records, choices, books, binders, friends, shares }) 
   binders: Object.fromEntries(Object.entries(binders).filter(([, binder]) => binder?.now).map(([id, { now, changed }]) => [id, print(JSON.stringify([now, changed]))])),
   friends: { ...friends },
   shares: Object.fromEntries(Object.entries(shares ?? {}).map(([id, share]) => [id, JSON.stringify(share)])),
+  styles: byKey(styles ?? [], steady, 'id'),
+  wears: { ...wears },
 })
-export const nothingSeen = { text: {}, places: {}, books: {}, picks: {}, brands: {}, own: {}, binders: {}, friends: {}, shares: {} }
+export const nothingSeen = { text: {}, places: {}, books: {}, picks: {}, brands: {}, own: {}, binders: {}, friends: {}, shares: {}, styles: {}, wears: {} }
 const whole = (seen) => ({ ...nothingSeen, ...seen })
 
 const keysOf = (...maps) => [...new Set(maps.flatMap((map) => Object.keys(map)))]
@@ -73,7 +82,7 @@ export function waiting(state, { seen: before, unread = [] }) {
   const seen = whole(before)
   const now = piecesOf(state)
   const differ = (part) => keysOf(now[part], seen[part]).filter((key) => now[part][key] !== seen[part][key])
-  const rest = ['books', 'picks', 'brands', 'own', 'binders', 'friends', 'shares'].flatMap(differ).length
+  const rest = ['books', 'picks', 'brands', 'own', 'binders', 'friends', 'shares', 'styles', 'wears'].flatMap(differ).length
   return [...new Set([...differ('text'), ...differ('places')])].filter((key) => !unread.includes(key)).length + (rest ? 1 : 0)
 }
 
@@ -193,7 +202,32 @@ export function merge(mine, sheet, seen, { missing } = {}) {
     const share = sheet.knowsFriends && !sheet.badShares[id] ? mergeShare(mine.shares?.[id], sheet.shares[id], was.shares[id]) : mine.shares?.[id] ?? sheet.shares[id]
     if (share) shares[id] = share
   }
-  return { state: { records: named, choices: { ...(Object.keys(brands).length && { brands }), picks: settings('picks'), own }, books, binders, friends, shares }, count }
+  const wears = {}
+  for (const id of keysOf(there.wears, here.wears).filter((name) => shelf.has(name))) {
+    const [m, t] = [here.wears[id], there.wears[id]]
+    const side = sideOf(was.wears[id], m, t)
+    wears[id] = t && (!m || side === 'theirs' || (side === 'both' && !seen?.wears)) ? t : m
+  }
+  return { state: { records: named, choices: { ...(Object.keys(brands).length && { brands }), picks: settings('picks'), own }, books, binders, friends, shares, styles: mergeStyles(mine, sheet, was.styles, here.styles, there.styles), wears }, count }
+}
+
+function mergeStyles({ styles: mine = [] }, { styles: theirs, knowsStyles, damaged }, was, here, there) {
+  const [m, t] = [mine, theirs].map((list) => new Map(list.map((style) => [style.id, style])))
+  const styles = [...new Set([...t.keys(), ...m.keys()])].flatMap((id) => {
+    const [ours, other] = [m.get(id), t.get(id)]
+    // As it is written there, or two devices would keep writing their own order of its parts.
+    if (ours && other && here[id] === there[id]) return other
+    // A spreadsheet made by an app from before styles were synced says nothing about them.
+    let side = damaged[`style: ${id}`] || (!knowsStyles && !other) ? 'mine' : sideOf(was[id], here[id], there[id])
+    if (side === 'both') side = !ours || (other && later(other.changed, ours.changed)) ? 'theirs' : 'mine'
+    return (side === 'theirs' ? other : ours) ?? []
+  })
+  const taken = []
+  return styles.map((style) => {
+    const name = freeName(style.name, taken)
+    taken.push(name)
+    return name === style.name ? style : { ...style, name }
+  })
 }
 
 // Off wins, and so do stories that stay private.
@@ -240,6 +274,8 @@ export function changesTo(state, mine) {
     ...(!same('books') && { books: state.books }),
     ...(!same('friends') && { friends: state.friends }),
     ...(!same('shares') && { shares: state.shares }),
+    ...(!same('styles') && { styles: state.styles }),
+    ...(!same('wears') && { wears: state.wears }),
     // null removes one, but not a PDF that was only just made.
     binders: Object.fromEntries(keysOf(next.binders, now.binders).filter((id) => next.binders[id] !== now.binders[id]).map((id) => [id, state.binders[id] ?? (mine.binders[id].made ? { ...mine.binders[id], now: null } : null)])),
   }

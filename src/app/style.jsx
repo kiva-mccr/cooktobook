@@ -92,7 +92,7 @@ function OwnFont({ font, onChange, onBusy }) {
         <label class="btn">{font ? 'Choose another' : 'Add a font file'}<input type="file" multiple accept=".ttf,.otf,font/ttf,font/otf" onChange={add} /></label>
         {font && <button class="btn plain" onClick={() => onChange(undefined)}>Remove</button>}
       </div>
-      <small role="status">{state || 'A .ttf or .otf file. Pick its bold and italic files at the same time, if it has them. It stays on this device and in your backups.'}</small>
+      <small role="status">{state || 'A .ttf or .otf file. Pick its bold and italic files at the same time, if it has them. It stays on your devices, in your backups and, if you sync there, in your Dropbox.'}</small>
     </div>
   )
 }

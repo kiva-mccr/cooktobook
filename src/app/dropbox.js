@@ -17,6 +17,7 @@ import { busy, offline, Overtaken, SignedOut, Trouble } from './trouble.js'
 
 const clientId = import.meta.env.VITE_DROPBOX_APP_KEY ?? ''
 const path = '/CookToBook recipes.xlsx'
+const fontAt = (hash) => `/Fonts/${hash}.ttf`
 const shared = '/Shared with friends'
 const scopes = ['account_info.read', 'files.metadata.read', 'files.content.read', 'files.content.write', 'sharing.write']
 const kept = keeper('dropbox pass')
@@ -116,6 +117,19 @@ export const dropbox = {
     const { toExcel } = await excel()
     const done = await call(pass, 'filesUpload', { path: file, contents: await toExcel(values, others), mode: { '.tag': 'update', update: rev }, mute: true })
     if (!done) throw new Overtaken() // Deleted just now.
+  },
+  fonts: {
+    async list(pass) {
+      const { entries = [] } = (await call(pass, 'filesListFolder', { path: '/Fonts' })) ?? {}
+      // Other files that people put there are left alone.
+      return entries.flatMap((entry) => (entry['.tag'] === 'file' && /^[\da-f]{64}\.ttf$/.test(entry.name) ? [{ hash: entry.name.slice(0, 64), at: entry.server_modified }] : []))
+    },
+    async read(pass, hash) {
+      const file = await call(pass, 'filesDownload', { path: fontAt(hash) })
+      return file ? new Uint8Array(file.fileBlob ? await file.fileBlob.arrayBuffer() : file.fileBinary) : null
+    },
+    write: (pass, hash, bytes) => call(pass, 'filesUpload', { path: fontAt(hash), contents: new Blob([bytes]), mode: { '.tag': 'overwrite' }, mute: true }),
+    remove: (pass, hash) => call(pass, 'filesDeleteV2', { path: fontAt(hash) }),
   },
   sharing: {
     async list(pass) {

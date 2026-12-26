@@ -29,6 +29,10 @@ const letters = { clear: kitchenLegible, classic: editorial, sturdy, old, warm, 
 const sizes = { small: -1, medium: 0, large: 1.5 }
 const ready = { 'kitchen-legible': kitchenLegible, editorial }
 
+/** The styles that come with the app, and the one a book has until another is chosen. */
+export const readyStyles = { 'kitchen-legible': 'Kitchen legible', editorial: 'Editorial' }
+export const usualStyle = 'kitchen-legible'
+
 const filled = v.pipe(v.string(), v.nonEmpty())
 const hash = v.pipe(v.string(), v.regex(/^[0-9a-f]{64}$/))
 export const OwnStyle = v.strictObject({
@@ -47,6 +51,15 @@ export const OwnStyle = v.strictObject({
 export const Style = v.union([v.picklist(Object.keys(ready)), OwnStyle])
 
 export const black = '#1a1a1a'
+const plain = (name) => name.trim().toLowerCase()
+/** This name, or with a number when a style that comes with the app or one of `names` has it. */
+export function freeName(name, names) {
+  const taken = [...Object.values(readyStyles), ...names].map(plain)
+  let free = name
+  for (let n = 2; taken.includes(plain(free)); n++) free = `${name} ${n}`
+  return free
+}
+
 /** The choices that come closest to a style that comes with the app. */
 export const choicesOf = {
   'kitchen-legible': { letters: 'clear', size: 'medium', title: 'left', steps: 'circles', weights: 'bold', color: black },

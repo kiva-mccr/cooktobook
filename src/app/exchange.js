@@ -123,7 +123,7 @@ export async function syncOnce(service, pass, options = {}, tries = 3) {
     update((latest) => {
       if (changed(latest)) return {}
       // What was edited while we were busy stays as it is, and goes along next time.
-      const { records, gone, choices, books, binders, friends, shares } = changesTo(state, mine)
+      const { records, gone, choices, books, binders, friends, shares, styles, wears } = changesTo(state, mine)
       const [was, now] = [piecesOf(mine), piecesOf(latest)]
       const still = (...parts) => parts.every((part) => same(was[part], now[part]))
       const untouched = (key) => was.text[key] === now.text[key] && was.places[key] === now.places[key]
@@ -134,6 +134,8 @@ export async function syncOnce(service, pass, options = {}, tries = 3) {
         ...(still('books') && { books }),
         ...(still('friends') && { friends }),
         ...(still('shares') && { shares }),
+        ...(still('styles') && { styles }),
+        ...(still('wears') && { wears }),
         binders: still('binders') ? Object.fromEntries(Object.entries(binders).map(([id, binder]) => [id, binder && { ...binder, made: latest.binders[id]?.made ?? null }])) : {},
       }
       const put = new Set([...changes.gone, ...changes.records.map(({ key }) => key)])
@@ -143,6 +145,8 @@ export async function syncOnce(service, pass, options = {}, tries = 3) {
         books: changes.books ?? latest.books,
         friends: changes.friends ?? latest.friends,
         shares: changes.shares ?? latest.shares,
+        styles: changes.styles ?? latest.styles,
+        wears: changes.wears ?? latest.wears,
         binders: { ...latest.binders, ...changes.binders },
       }
       const seenNow = agreedOn(state, [mine, held], old)
@@ -152,7 +156,7 @@ export async function syncOnce(service, pass, options = {}, tries = 3) {
       if (wrote) log = [...log.slice(0, -1), { ...entry, first: seenNow, seen: seenNow }]
       else if (same(entry?.devices, devices)) log = [...log.slice(0, -1), { ...entry, seen: seenNow }]
       else add({ devices, first: seenNow, seen: seenNow })
-      const whole = changes.records.length === records.length && changes.gone.length === gone.length && still('picks', 'brands', 'own', 'books', 'binders', 'friends', 'shares')
+      const whole = changes.records.length === records.length && changes.gone.length === gone.length && still('picks', 'brands', 'own', 'books', 'binders', 'friends', 'shares', 'styles', 'wears')
       after = { ...facts, devices: whole ? devices : drive?.devices ?? {}, seen: seenNow, log, at: new Date().toISOString() }
       return { ...changes, drive: after }
     }),

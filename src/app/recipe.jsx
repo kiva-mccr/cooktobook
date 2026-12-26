@@ -39,11 +39,11 @@ export const Heading = ({ recipe, batch = 1 }) => (
 
 // Give it a `key` that holds everything the page depends on, so that an outdated
 // PDF is never offered. `children` are the other buttons of the recipe.
-function Print({ book, batch, disabled, look, binder, styles, units, children }) {
+function Print({ book, batch, disabled, look, binder, styles, wears, units, children }) {
   const maker = useMaker()
   const name = batch === 1 ? '' : batchName(batch).toLowerCase()
   const make = () => {
-    const { style, paper, notes } = remembered(look, binder)
+    const { style, paper, notes } = remembered(look, binder, { wears, styles })
     return maker.make(book, { style: styleOf(style, styles), paper, notes, units, binding: 'binder', batch })
   }
   return (
@@ -70,7 +70,7 @@ function Print({ book, batch, disabled, look, binder, styles, units, children })
 // id, and `inBooks` the ids of those this recipe is in. `others` are the recipes it can link to, as
 // { key, id, title }. With `children` it can only be read, and they take the
 // place of its buttons.
-export function Recipe({ book, from = [], look, binder, styles, books, inBooks, onBooks, others = [], children }) {
+export function Recipe({ book, from = [], look, binder, styles, wears, books, inBooks, onBooks, others = [], children }) {
   const { recipes: [recipe], notes } = book
   const trail = [recipe.id, ...from]
   const [size, setSize] = useState('x1')
@@ -108,7 +108,7 @@ export function Recipe({ book, from = [], look, binder, styles, books, inBooks, 
   return (
     <>
       <div class="title"><Heading recipe={recipe} batch={batch} /></div>
-      {children ?? <Print key={JSON.stringify([batch, book, look, units])} book={book} look={look} binder={binder} styles={styles} units={units} batch={batch} disabled={size === 'other' && own === null}>
+      {children ?? <Print key={JSON.stringify([batch, book, look, units])} book={book} look={look} binder={binder} styles={styles} wears={wears} units={units} batch={batch} disabled={size === 'other' && own === null}>
         <a class="btn" href={linkTo('lines', recipe.id)}>Edit {waiting > 0 && <span class="flag" title={`${waiting} without a weight`}>{waiting}</span>}</a>
         <a class="btn" href={linkTo('share', recipe.id)}>Share</a>
       </Print>}
