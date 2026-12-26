@@ -58,6 +58,7 @@ test('after printing the binder, a new recipe is printed alone', async () => {
   await screen.findByText('Your binder is up to date, except its indexes.')
   await follow('Print the indexes')
   await press('Make the PDF')
+  await waitFor(async () => expect((await load()).binders.first.made).toBeTruthy())
   await press('They’re in my binder')
   expect(printed()).toMatchObject({ recipes: [], contents: [] })
   expect(printed().index).toHaveLength(3)

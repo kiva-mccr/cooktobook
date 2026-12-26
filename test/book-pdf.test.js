@@ -105,6 +105,14 @@ test('a section page of a long chapter stays one page, and changed ones print th
   expect(named.map((p) => p.text.trim())).toEqual([name])
 })
 
+test('a chapter list longer than a page reads in order, and a very long word stays whole', async () => {
+  const titles = Array.from({ length: 80 }, (_, i) => `Salad ${i + 10}x`)
+  const category = 'Weihnachtsplätzchenrezeptesammlung'
+  const pages = await print({ binding: 'binder', sections: 'list' }, sampleBook(titles.map((title) => ({ title, category }))))
+  expect(pages[2].text).toContain(category)
+  expect(`${pages[2].text} ${pages[3].text}`.match(/Salad \d+x/g)).toEqual(titles)
+})
+
 test('awkward recipes print whole', async () => {
   const words = Array.from({ length: 1500 }, (_, i) => `word${i}`)
   const pages = await print(
