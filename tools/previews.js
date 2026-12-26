@@ -5,8 +5,9 @@
 // - One file for each style, paper and binding, with eight pages under each
 //   other: page n has the story note if n & 1, the tip if n & 2, the warning if
 //   n & 4. src/app/book.jsx counts the same way.
+// - The picture in the readme is the last of those pages in both styles.
 import { createHash } from 'node:crypto'
-import { readFile, readdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 
 const folder = 'src/app/previews'
@@ -28,6 +29,10 @@ async function makeAll() {
   globalThis.fetch = async (url) => new Response(await readFile(url.startsWith('/@fs') ? url.replace('/@fs', '') : `.${url}`))
   const { makePdf } = await vite.ssrLoadModule('/src/book/pdf.js')
   const { sampleBook } = await vite.ssrLoadModule('/test/data/sample-book.js')
+  const front = createCanvas(1920, 1000)
+  const paint = front.getContext('2d')
+  paint.fillStyle = '#dfe5de'
+  paint.fillRect(0, 0, 1920, 1000)
   for (const style of ['kitchen-legible', 'editorial']) for (const paper of ['us-letter', 'a4']) for (const binding of ['binder', 'bound']) {
     let canvas
     for (let n = 0; n < 8; n++) {
@@ -41,10 +46,13 @@ async function makeAll() {
       const one = createCanvas(width, height)
       await page.render({ canvas: one, canvasContext: one.getContext('2d'), viewport }).promise
       canvas.getContext('2d').drawImage(one, 0, n * height)
+      if (n === 7 && paper === 'us-letter' && binding === 'bound') paint.drawImage(one, style === 'editorial' ? 980 : 60, 50)
       await doc.loadingTask.destroy()
     }
     await writeFile(`${folder}/${style}-${paper}-${binding}.webp`, await canvas.encode('webp', 80))
   }
+  await mkdir('docs', { recursive: true })
+  await writeFile('docs/pages.webp', await front.encode('webp', 80))
   await writeFile(`${folder}/design.txt`, `${await designHash()}\n`)
   await vite.close()
   process.exit(0)
