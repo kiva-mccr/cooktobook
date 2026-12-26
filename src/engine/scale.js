@@ -212,7 +212,9 @@ export function scaleLine(line, by, measures = 'us') {
   after = after.slice(closing.length)
   // The size of one can, "1 can (14 oz)", stays true.
   const others = size ? after.replace(/^\s*\([^)]*\)/, '') : after
-  const other = [...`${original.slice(0, first.start)} ; ${others}`.replace(harmless, ' ; ').matchAll(leftover)].map(([found]) => `“${found.trim()}”`)
+  // The 8 in "V-8" is a name.
+  const unbranded = `${original.slice(0, first.start)} ; ${others}`.replace(line.brand || '', ' ')
+  const other = [...unbranded.replace(harmless, ' ; ').matchAll(leftover)].map(([found]) => `“${found.trim()}”`)
   if (other.length) flag = [flag, `${other.join(' and ')} ${other.length > 1 ? 'are' : 'is'} as first written.`].filter(Boolean).join(' ')
 
   let grams = null

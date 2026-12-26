@@ -11,7 +11,7 @@
 // - What is being typed is kept in localStorage until it is saved, because
 //   phones close pages in the background.
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { addPicks, noChoices, pickFor, reweigh } from '../engine/check.js'
+import { addPicks, learnBrands, noChoices, pickFor, reweigh } from '../engine/check.js'
 import { freeId, makeRecipe, reviseRecipe, settleNotes, typedText } from '../engine/recipe.js'
 import { makeCopy, mergeCopy, readCopy, rename } from './backup.js'
 import { wholeBinder } from './binder.js'
@@ -177,7 +177,8 @@ export function App() {
     setDraft({ ...base, books: placeOf(slotOf(key)), book, typed: true })
     go('check')
   }
-  async function saveChecked({ key, books: into, book, choices: picked, from, typed }) {
+  async function saveChecked({ key, books: into, book, choices: chosen, from, typed, branded = [] }) {
+    const picked = branded.length ? learnBrands(chosen, book.ingredients.filter((line) => branded.includes(line.id))) : chosen
     const old = records.find((r) => r.key === key)
     // Notes are never changed in a draft, so the saved ones count.
     const notes = settleNotes(old ? old.book.notes : book.notes, book)

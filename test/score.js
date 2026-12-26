@@ -14,6 +14,14 @@ import { parseLine } from '../src/engine/parse-line.js'
 const lines = JSON.parse(readFileSync(new URL('./data/real-lines.json', import.meta.url), 'utf8'))
 const near = (a, b) => (a === null || b === null ? a === b : Math.abs(a - b) < 0.002)
 
+// The labels are from before there were brands, so a brand in front of the
+// ingredient counts as part of its name.
+const name = ({ original, marks, ingredient, brand }) => {
+  const [first] = marks.filter((m) => m.part === 'ingredient')
+  const own = marks.find((m) => m.part === 'brand')
+  return brand && own.start < first.start ? `${original.slice(own.start, first.start)}${ingredient}` : ingredient
+}
+
 export function score() {
   const misses = { amount: [], ingredient: [], risky: [], overcautious: [] }
   const results = []
@@ -21,7 +29,7 @@ export function score() {
     const got = parseLine(want.line)
     results.push(got)
     if (!near(got.quantity, want.quantity) || !near(got.quantityMax, want.quantityMax) || got.unit !== want.unit) misses.amount.push([want, got])
-    if (got.ingredient.toLowerCase() !== want.ingredient.toLowerCase()) misses.ingredient.push([want, got])
+    if (name(got).toLowerCase() !== want.ingredient.toLowerCase()) misses.ingredient.push([want, got])
     if (want.unclear && want.unit && !got.doubts.length) misses.risky.push([want, got])
     if (!want.unclear && got.doubts.length) misses.overcautious.push([want, got])
   }

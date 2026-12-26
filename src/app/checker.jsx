@@ -6,12 +6,13 @@
 //   rely on colour alone.
 import { useRef, useState } from 'preact/hooks'
 import { addOwn, canMatch, leaveOut, ownMark, partNames, pick, pickFor, reweigh, search, setPart, suggest, withoutSalts, withSalts } from '../engine/check.js'
-import { entryName, formatGrams } from '../engine/weigh.js'
+import { entryName, formatGrams, weigh } from '../engine/weigh.js'
 import table from '../engine/weights.json'
 
 const icons = {
   quantity: 'M7 3 5 15M13 3l-2 12M3 7h13M2 11h13',
   unit: 'M3 5h10l-1 10H4zM13 7h2.5v4H12.6',
+  brand: 'M9.5 2.5H15v5.5L8 15.5 2.5 10zM12 5.7v.1',
   ingredient: 'M4 14C4 8 8 4 14 4c0 6-4 10-10 10zM4 14l5-5',
   preparation: 'M3 15 13 4.5c1.6-1.6 3.2 0 2 1.6L9 13zM3 15l3.2-.8',
 }
@@ -74,8 +75,10 @@ function Line({ line, measures, choices, onLine, onPick, onOwn }) {
   const now = tapped && pieces.find((p) => p.start === tapped.start)
   const flagged = line.status === 'flagged'
   const salt = line.reason === 'which salt?'
+  const brand = line.reason === 'new brand'
   const near = flagged && canMatch(line) ? suggest(line, choices) : []
   const entry = line.match && [...choices.own, ...table].find((e) => entryName(e) === line.match)
+  const yes = (e) => `Yes, ${formatGrams(weigh({ ...line, kind: 'ingredient', doubts: [] }, { measures, extra: choices.own, pick: entryName(e) }).grams)}`
   const close = () => (setChoosing(false), setWanted(''))
   const use = (e) => (stay(), onPick(line, entryName(e)), close())
   const typed = Number(grams.replace(',', '.'))
@@ -97,9 +100,9 @@ function Line({ line, measures, choices, onLine, onPick, onOwn }) {
       <div class="result">
         {flagged ? (
           <>
-            <p><strong>{reasons[line.reason] ?? `No weight for “${line.ingredient}”`}</strong></p>
+            <p><strong>{brand && near.length ? `First time with this brand. Weigh it as plain ${entryName(near[0])}?` : reasons[line.reason] ?? `No weight for “${line.ingredient}”`}</strong></p>
             <div class="row">
-              {near.slice(0, salt ? 3 : 1).map((e) => <button key={entryName(e)} class="btn" onClick={() => use(e)}>{salt ? shortName(e) : `Use “${entryName(e)}”`}</button>)}
+              {near.slice(0, salt ? 3 : 1).map((e) => <button key={entryName(e)} class="btn" onClick={() => use(e)}>{salt ? shortName(e) : brand ? yes(e) : `Use “${entryName(e)}”`}</button>)}
               {canMatch(line) && <button class="btn plain" onClick={() => (setChoosing(!choosing), setTapped(null))}>{near.length ? 'Choose another' : 'Choose a match'}</button>}
               <button class="btn plain" onClick={() => (stay(), onLine(leaveOut(line)))}>No weight</button>
             </div>
@@ -124,7 +127,7 @@ function Line({ line, measures, choices, onLine, onPick, onOwn }) {
           <p>“{now.text}” is the</p>
           <div class="row">
             {[...partNames, 'none'].map((part) => (
-              <button key={part} class={`mark ${part}`} aria-pressed={now.part === part} onClick={() => onLine(setPart(line, now.start, now.end, part, { measures, choices }))}>
+              <button key={part} class={`mark ${part}`} aria-pressed={now.part === part} onClick={() => onLine(setPart(line, now.start, now.end, part, { measures, choices }), now.part === 'brand' || part === 'brand')}>
                 <Icon part={part} />
                 <span>{part === 'none' ? 'none of these' : part}</span>
               </button>
@@ -164,7 +167,8 @@ export function Checker({ draft, onChange, onSave, back, onBack }) {
   const count = (...states) => lines.filter((line) => states.includes(line.status)).length
   const waiting = count('flagged')
   const put = (ingredients, next) => onChange({ ...draft, choices: next ? withoutSalts(next) : draft.choices, book: { ...book, ingredients } })
-  const onLine = (next) => put(book.ingredients.map((line) => (line.id === next.id ? next : line)))
+  // `branded` are the lines whose brand the user changed, to learn from on saving.
+  const onLine = (next, brand) => onChange({ ...draft, ...(brand && { branded: [...(draft.branded ?? []), next.id] }), book: { ...book, ingredients: book.ingredients.map((line) => (line.id === next.id ? next : line)) } })
   // The same ingredient further down gets its weight too.
   const choose = (picked, next) => put(book.ingredients.map((line) => (line.id === picked.id || (line.status === 'flagged' && pickFor(line, next)) ? reweigh(line, { measures, choices: next }) : line)), next)
   return (

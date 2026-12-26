@@ -42,9 +42,10 @@ const Ingredient = v.strictObject({
   unit: v.nullable(filled),
   size: measure,
   also: measure,
+  brand: v.optional(text), // missing in lines from before there were brands
   ingredient: text,
   preparation: text,
-  marks: v.array(v.strictObject({ part: v.picklist(['quantity', 'unit', 'ingredient', 'preparation']), start: v.pipe(v.number(), v.integer()), end: v.pipe(v.number(), v.integer()) })),
+  marks: v.array(v.strictObject({ part: v.picklist(['quantity', 'unit', 'brand', 'ingredient', 'preparation']), start: v.pipe(v.number(), v.integer()), end: v.pipe(v.number(), v.integer()) })),
   match: v.nullable(filled), // the table entry it was weighed with
   grams: amount,
   gramsMax: amount,
@@ -91,13 +92,13 @@ export function makeRecipe({ title, ingredients = '', steps = '', ...details }, 
   if (!measureNames.includes(recipe.measures)) throw new Error(`Unknown measures "${recipe.measures}". Use one of: ${measureNames.join(', ')}.`)
   const rows = []
   let section = ''
-  const typed = lines(ingredients).map((line) => parseLine(line))
+  const typed = lines(ingredients).map((line) => parseLine(line, { known: choices.brands }))
   typed.forEach(({ kind, doubts, ...parts }, i) => {
     if (kind === 'section') {
       const next = typed[i + 1]
       if (next && next.kind !== 'section') return (section = parts.ingredient)
       // A heading with nothing under it is kept as a line of its own.
-      Object.assign(parts, { ingredient: '', preparation: '', marks: [] })
+      Object.assign(parts, { brand: '', ingredient: '', preparation: '', marks: [] })
     }
     rows.push({ id: newId(), recipeId: recipe.id, order: rows.length + 1, section, ...parts, ...weigh({ kind, doubts, ...parts }, { measures: recipe.measures, extra: choices.own, pick: pickFor(parts, choices) }) })
   })

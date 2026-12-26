@@ -14,10 +14,14 @@
 //   said about them: "1 tsp oregano" is dried, "oregano, chopped" is not.
 // - `alone` entries stand for several foods, so any remark after the name, such
 //   as "chopped nuts (I use almonds)", means no weight.
+// - A brand can be another food on the scale: "Better Than Bouillon chicken stock"
+//   is a paste. So a brand that is not in the table is never weighed as the plain
+//   food by itself; the user is asked, and check.js remembers the answer.
 // - King Arthur's chart is copyrighted: add single figures with credit, never
 //   copy it wholesale.
 // - Do not round here. formatGrams() rounds for printing only.
 import { convertUnit, unitsOfMeasure } from 'parse-ingredient'
+import { saidAs } from './parse-line.js'
 import table from './weights.json' with { type: 'json' }
 
 // Millilitres where they differ from the US measures.
@@ -71,7 +75,40 @@ export function afterIngredient({ original, marks }) {
 /** The name a table entry goes by, such as "pecans, chopped". */
 export const entryName = (entry) => (entry.prep && !entry.prep.includes('') ? `${entry.names[0]}, ${entry.prep[0]}` : entry.names[0])
 
+// "butter (like Kerrygold)" is any butter.
+const example = /[(,;]?\s*(?:preferably|ideally|such as|like|i use|we use|e\.g\.,?)\s*$/i
+
+/** The line as if no brand was written. Spaces take its place, so marks still fit. */
+export function withoutBrand(line) {
+  const brands = line.marks.filter((m) => m.part === 'brand')
+  if (!brands.length) return line
+  let { original } = line
+  for (const m of brands) {
+    let { start, end } = m
+    start -= original.slice(0, start).match(example)?.[0].length ?? 0
+    const [open, close] = [original.slice(0, start).match(/\(\s*$/), original.slice(end).match(/^\s*\)/)]
+    if (/^\s*\(/.test(original.slice(start)) && close) end += close[0].length
+    else if (open && close) [start, end] = [open.index, end + close[0].length]
+    original = original.slice(0, start) + ' '.repeat(end - start) + original.slice(end)
+  }
+  const marks = line.marks.filter((m) => m.part !== 'brand' && original.slice(m.start, m.end).trim())
+  return { ...line, original, brand: '', marks }
+}
+/** What a brand would weigh as when it is taken for the plain food. */
+export const plainEntry = (line, own = []) => findEntry(withoutBrand(line), [...own, ...table]).entry
+
 function findEntry(parsed, entries) {
+  const brand = parsed.marks.find((m) => m.part === 'brand')
+  if (brand) {
+    // Some brands have their own figure, such as Diamond Crystal salt.
+    const first = brand.start < parsed.marks.find((m) => m.part === 'ingredient')?.start
+    const marks = parsed.marks.flatMap((m) => (m !== brand ? [m] : first ? [{ ...m, part: 'ingredient' }] : []))
+    const whole = findEntry({ ...parsed, marks, ingredient: saidAs({ ...parsed, marks }, 'ingredient') }, entries)
+    if (whole.entry) return whole
+    const unbranded = findEntry(withoutBrand(parsed), entries)
+    if (!unbranded.entry || example.test(parsed.original.slice(0, brand.start))) return unbranded
+    return { reason: 'new brand' }
+  }
   const full = plain(parsed.ingredient)
   const short = full.replace(extras, ' ').replace(/\s+/g, ' ').trim()
   const named = [full, short].map((name) => entries.filter((e) => e.names.some((n) => plain(n) === name))).find((list) => list.length)
@@ -159,7 +196,7 @@ export function weigh(parsed, { measures = 'us', extra = [], pick } = {}) {
   }
 
   if (unit === 'stick') {
-    if (!['butter', 'margarine'].includes(entry?.names[0])) return result('flagged', 'not in the table')
+    if (!['butter', 'margarine'].includes(entry?.names[0])) return result('flagged', reason === 'new brand' ? reason : 'not in the table')
     return result('weighed', '', (n) => (n * gramsPerMl(entry) * millilitres(1, 'cup')) / 2, entry)
   }
   if (kindOf(measured.unit) !== 'volume') return result('skipped', 'counted')
