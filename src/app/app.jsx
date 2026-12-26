@@ -21,13 +21,14 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { addPicks, learnBrands, noChoices, pickFor, reweigh } from '../engine/check.js'
 import { freeId, isDrink, makeRecipe, newId, putSwap, reviseRecipe, rulesOf, settleNotes, slug, typedText } from '../engine/recipe.js'
+import { sortPhoto } from '../engine/photo-text.js'
 import { isOn, linesOf, regroup, sortText, titleOf as foundTitle, typedOf } from '../engine/sort-text.js'
 import { addFontText, fontsAsText, keepFonts } from '../book/own-fonts.js'
 import { makeCopy, mergeCopy, readCopy, rename } from './backup.js'
 import { wholeBinder } from './binder.js'
 import { all, idOf, isIn, shelfOf, titleOf, withBook } from './books.js'
 import { Book, newStyle, readyStyles, remembered, useStyle } from './book.jsx'
-import { BringBox, Found, Paste, SortLines } from './bring.jsx'
+import { BringBox, Found, Paste, Reading, SortLines } from './bring.jsx'
 import { Changes } from './changes.jsx'
 import { Checker } from './checker.jsx'
 import { Form, isTyped } from './form.jsx'
@@ -253,6 +254,50 @@ export function App() {
     } catch (error) {
       setTrouble(error instanceof Unreadable ? error.message : 'This file could not be opened. Try again, or copy the text and paste it.')
     }
+  }
+  const [photo, setPhoto] = useState(null) // { file, more } being read
+  const reading = useRef() // stops it
+  function stopReading() {
+    reading.current?.abort()
+    reading.current = null
+    setPhoto(null)
+  }
+  /** Reads a photo, of a new recipe or `more` of the one that was found. */
+  async function bringPhoto(file, more = false) {
+    stopReading()
+    const mine = (reading.current = new AbortController())
+    const before = typing.read('found')
+    setPhoto({ file, more })
+    setTrouble('')
+    go('photo')
+    let said = ''
+    try {
+      const { readPhoto } = await import('./photo.js')
+      const { lines, stripOf } = await readPhoto(file, mine.signal)
+      if (mine.signal.aborted) return
+      const sorted = sortPhoto(lines, more).map(({ of, ...line }) => (of && (line.ask || line.kind === 'ingredient') ? { ...line, strip: stripOf(of) } : line))
+      const now = typing.read('found')
+      if (!sorted.some((line) => line.kind !== 'skip')) said = 'No text was found in this photo. Try one that is sharper, or closer to the page.'
+      // Reading takes a while, and other things may have been brought in or added.
+      else if (more && !(now?.length === 1 && typing.read('found by') === 'photo' && foundTitle(now[0]) === foundTitle(before[0]))) said = 'The recipe this photo belongs to is not waiting here any more, so its lines were not added.'
+      else if (more) setFound([{ ...now[0], lines: [...now[0].lines, ...sorted] }])
+      else if (now && now !== before) {
+        const named = sorted.some((line) => line.kind === 'title') ? sorted : [{ kind: 'title', text: 'Recipe from a photo' }, ...sorted]
+        setFound(regroup([...now, { lines: named }]))
+      } else {
+        setFound(regroup([{ lines: sorted }]))
+        typing.write('found by', 'photo')
+      }
+    } catch (error) {
+      if (mine.signal.aborted) return
+      said = error instanceof Unreadable ? error.message : 'This photo could not be read. The reader may not have downloaded, or this device may not have enough memory for it. Try again, or use a computer.'
+    }
+    stopReading()
+    if (said) setTrouble(said)
+    // Do not pull someone away from what they do now. Replaced, so that Back does
+    // not lead to a page for a photo that was read.
+    if (place().screen === 'photo') location.replace(linkTo(typing.read('found') && (!said || more) ? 'found' : 'add'))
+    else if (!said) setToast({ text: 'The photo has been read. It is waiting under “Add a recipe”.' })
   }
   function forgetFound() {
     if (typing.read('found by') === 'paste') typing.write('pasted', null)
@@ -522,7 +567,7 @@ export function App() {
       return (
         <Form
           key={key ?? 'new'}
-          bring={!key && ((empty) => <BringBox empty={empty} waiting={found ? regroup(found).length : 0} onFile={bringFile} />)}
+          bring={!key && ((empty) => <BringBox empty={empty} waiting={found ? regroup(found).length : 0} onFile={bringFile} onPhoto={(file) => bringPhoto(file)} />)}
           notes={key ? undefined : typing.read('new')?.notes}
           onNotes={(notes) => typing.write('new', { ...typing.read('new'), notes })}
           book={typing.read(slotOf(key))?.start ?? (key ? record.book : undefined)}
@@ -538,6 +583,7 @@ export function App() {
       )
     }
     if (at.screen === 'paste') return <Paste start={typing.read('pasted') ?? ''} onType={(text) => typing.write('pasted', text)} onNext={(text) => bring(linesOf(text), true) && go('found')} />
+    if (at.screen === 'photo' && photo) return <Reading photo={photo.file} onCancel={() => (stopReading(), go(photo.more && found ? 'found' : 'add'))} />
     if (at.screen === 'found' && found) {
       // While lines are being corrected nothing is regrouped, or they would jump.
       const one = at.id ? Number(at.id) - 1 : found.length === 1 ? 0 : -1
@@ -548,7 +594,7 @@ export function App() {
         setFound(recipes)
         go('found')
       }
-      return <SortLines key={one} recipe={found[one]} only={found.length === 1} first={one === 0} onChange={(lines) => setFound(found.with(one, { ...found[one], lines }))} onNext={done} />
+      return <SortLines key={one} recipe={found[one]} only={found.length === 1} first={one === 0} onChange={(lines) => setFound(found.with(one, { ...found[one], lines }))} onNext={done} onPhoto={found.length === 1 && typing.read('found by') === 'photo' ? (file) => bringPhoto(file, true) : undefined} />
     }
     if (at.screen === 'check' && !at.id && draft) return <Checker key="draft" draft={draft} onChange={setDraft} onSave={saveChecked} />
     if (at.screen === 'check' && record) {
@@ -591,7 +637,7 @@ export function App() {
   // Where Back goes from a screen: its name and address.
   function above() {
     if (at.screen === 'check' && !at.id) return draft.key ? ['Edit recipe', linkTo('edit', idOf(draft))] : ['Add a recipe', '#add']
-    if (at.screen === 'paste') return ['Add a recipe', '#add']
+    if (['paste', 'photo'].includes(at.screen)) return ['Add a recipe', '#add']
     if (at.screen === 'found') return found.length > 1 && at.id ? ['Recipes found', '#found'] : ['Add a recipe', '#add']
     if (at.screen === 'recipe') {
       const step = at.from.findIndex((id) => records.some((r) => idOf(r) === id))

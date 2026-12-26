@@ -5,8 +5,12 @@
 //   from /cooktobook/. If it is wrong, the page loads without its styles.
 // - A new version is fetched in the background and shown the next time the app
 //   is opened. It never reloads the page, because someone may be typing.
-// - What only the book needs is large, so it is kept from its first use on.
+// - PaddleOCR.js does its work in a worker file that holds OpenCV and the rest.
+//   Its other file imports them again for use without a worker, which is 8 MB
+//   for nothing. Here those imports are left empty.
+// - What only the book or a photo needs is large, so it is kept from its first use on.
 import { statSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
@@ -18,7 +22,8 @@ export default defineConfig({
   base: '/cooktobook/',
   define: { __TYPST_BYTES__: statSync(new URL(typst, import.meta.url)).size },
   oxc: { jsx },
-  optimizeDeps: { rolldownOptions: { transform: { jsx } } },
+  resolve: { alias: [{ find: /^(?:@techstark\/opencv-js|clipper-lib|onnxruntime-web)$/, replacement: fileURLToPath(new URL('src/app/nothing.js', import.meta.url)) }] },
+  optimizeDeps: { exclude: ['@paddleocr/paddleocr-js'], include: ['@paddleocr/paddleocr-js > js-yaml'], rolldownOptions: { transform: { jsx } } },
   plugins: [
     VitePWA({
       registerType: 'autoUpdate',
@@ -40,7 +45,8 @@ export default defineConfig({
         clientsClaim: true,
         skipWaiting: true,
         globPatterns: ['**/*.{html,js,css,woff2,svg,png}'],
-        runtimeCaching: [keep('typst', /\/assets\/.*\.wasm$/, 2), keep('book', /\/assets\/.*\.(?:ttf|webp)$/, 60)],
+        globIgnores: ['**/worker-entry-*'],
+        runtimeCaching: [keep('photo reader', /\/(?:reader\/|assets\/(?:worker-entry|ort-wasm))/, 6), keep('typst', /\/assets\/.*\.wasm$/, 2), keep('book', /\/assets\/.*\.(?:ttf|webp)$/, 60)],
       },
     }),
   ],

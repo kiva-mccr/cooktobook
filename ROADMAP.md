@@ -23,7 +23,7 @@ Each step should leave something usable on its own.
 - [x] **Light or dark:** the app follows the device, and the sun or moon at the end of the list flips it.
 - [ ] **Sync through your own online storage,** optional, for your own devices. Google Drive, Dropbox and OneDrive, and moving between them, are built and tested against stand-ins. Dropbox can be tried now. Google Drive and OneDrive stay hidden until the site has their ids. Next: real accounts.
 - [x] **Importers, text:** paste recipes or open a Word file, one or many at once.
-- [ ] **Importers, photos** of printed pages.
+- [x] **Importers, photos** of printed pages and screenshots, read on the device.
 - [x] **Sharing a recipe by link.** The recipe is inside the link, so there is no server.
 - [x] **Friends:** a link to a whole book that keeps up with it, and a page with your friends' books. There is no server: the copy is in the sharer's own Dropbox, and friends need no account.
 - [ ] **Shared fixes:** ask once, then share ingredient matches anonymously. They only show which names to look up; weights still come from King Arthur or USDA. Build it just before opening to the public.
@@ -46,7 +46,7 @@ Later, maybe: nutrition, baker's percentages.
 - Making the PDF in Safari, Firefox and on phones. It works in Chromium.
 - The app in Safari, Firefox and on real phones. It works in Chromium at phone size.
 - Google sign-in from a static page, and Google's review before going public.
-- Reading text from phone photos in the browser.
+- Reading photos on real phones: it needs about 0.9 GB of memory for a moment, which an iPhone may refuse.
 - Whether messaging apps keep a recipe's link whole. Of 123 home recipes half are under 1,200 characters, and the longest is 2,800.
 - Sharing a book from a real Dropbox account. A made-up one was used in the tests.
 - Sharing a book from Google Drive or OneDrive: whether a friend can read it without signing in. Until then, only Dropbox offers it.

@@ -310,6 +310,22 @@ header .btn { gap: 0.3em; }
   .tagged select { width: 160px; }
 }
 
+/* Reading a photo */
+.asks { display: grid; gap: 12px; }
+.asks li { background: var(--warn); border: 1px solid var(--on-warn); border-radius: 10px; padding: 14px 16px; display: grid; gap: 10px; }
+.asks .done { background: var(--card); border-color: var(--line); }
+.asks .choices { gap: 6px; }
+.asks .choices span { min-width: 44px; padding: 8px; justify-content: center; font-size: 21px; }
+.strip { display: block; max-width: 100%; border-radius: 4px; border: 1px solid var(--line); }
+.lined .row { flex-wrap: nowrap; }
+.lined select, .asks select { width: 130px; flex: none; min-height: 44px; padding: 4px 8px; font-size: 16px; }
+.lined li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 20px; align-items: center; border-top: 1px solid var(--line); padding: 7px 0; }
+.reading { display: grid; gap: 14px; max-width: 460px; }
+.reading img { width: 100%; max-height: 300px; object-fit: cover; object-position: top; border-radius: 10px; border: 1px solid var(--line); }
+@media (max-width: 700px) {
+  .lined li { grid-template-columns: minmax(0, 1fr); padding: 12px 0; }
+}
+
 /* Sharing a recipe */
 .tick { display: flex; gap: 12px; align-items: center; min-height: 44px; cursor: pointer; }
 .tick small { display: block; }
