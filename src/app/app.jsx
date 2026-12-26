@@ -255,10 +255,14 @@ export function App() {
     const { binders: latest } = await load().catch(() => ({ binders }))
     return keep({ binders: { [here.id]: { now: null, made: null, changed: new Date().toISOString(), ...latest[here.id], ...parts } } }, said, undo)
   }
-  const madePdf = (pages) => (setBinder({ made: pages }), pages)
+  // A quick tap on "They're in my binder" has to wait until this is saved.
+  const noting = useRef()
+  const madePdf = (pages) => ((noting.current = setBinder({ made: pages })), pages)
   async function filed(pages) {
     if (!pages) return
-    const back = () => keep({ binders: { [here.id]: binder } }, 'Undone.')
+    await noting.current
+    const { binders: latest } = await load().catch(() => ({ binders }))
+    const back = () => keep({ binders: { [here.id]: latest[here.id] ?? null } }, 'Undone.')
     if (await setBinder({ now: pages, made: null, changed: new Date().toISOString() }, 'Noted: the sheets are in your binder.', back)) go('recipes')
   }
   async function openCopy(file) {

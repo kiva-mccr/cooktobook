@@ -81,7 +81,10 @@ function Line({ line, rules, choices, onLine, onPick, onOwn }) {
   const brand = line.reason === 'new brand'
   const near = flagged && canMatch(line) ? suggest(line, choices) : []
   const entry = line.match && [...choices.own, ...table].find((e) => entryName(e) === line.match)
-  const yes = (e) => `Yes, ${formatGrams(weigh({ ...line, kind: 'ingredient', doubts: [] }, { ...rules, extra: choices.own, pick: entryName(e) }).grams)}`
+  const yes = (e) => {
+    const { grams } = weigh({ ...line, kind: 'ingredient', doubts: [] }, { ...rules, extra: choices.own, pick: entryName(e) })
+    return grams === null ? 'Yes' : `Yes, ${formatGrams(grams)}`
+  }
   const close = () => (setChoosing(false), setWanted(''))
   const use = (e) => (stay(), onPick(line, entryName(e)), close())
   const typed = Number(grams.replace(',', '.'))

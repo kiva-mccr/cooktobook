@@ -53,7 +53,7 @@ test('changing food to drink reads the lines again', () => {
   expect(reviseRecipe(food, { ...typedText(food), title: 'New' }).ingredients).toEqual(food.ingredients)
 })
 
-test.each([[15, '½ oz'], [20, '⅔ oz'], [22.5, '¾ oz'], [25, '⅞ oz'], [13, '0.4 oz'], [40, '1⅓ oz'], [30, '1 oz'], [29.6, '1 oz'], [60, '2 oz'], [5, '0.2 oz'], [750, '25 oz'], [1000, '33 oz']])('%s ml is %s', (ml, oz) => expect(formatOz(ml)).toBe(oz))
+test.each([[15, '½ oz'], [20, '⅔ oz'], [22.5, '¾ oz'], [25, '⅞ oz'], [13, '0.43 oz'], [40, '1⅓ oz'], [30, '1 oz'], [29.6, '1 oz'], [60, '2 oz'], [5, '0.17 oz'], [4, '0.13 oz'], [315, '10½ oz'], [750, '25 oz'], [1000, '33⅓ oz']])('%s ml is %s', (ml, oz) => expect(formatOz(ml)).toBe(oz))
 test('millilitres keep the halves on a jigger', () => expect([7.5, 37.5, 10, 118.3].map(formatMl)).toEqual(['7.5 ml', '37.5 ml', '10 ml', '118 ml']))
 
 test('the measuring page says what the units are', () => {
@@ -63,4 +63,18 @@ test('the measuring page says what the units are', () => {
   expect(titles([drink])).toEqual(['Cups and spoons', 'Drinks'])
   expect(titles([food, drink], { food: 'cups', drink: 'ml' })).toEqual(['Cups and spoons', 'Drinks'])
   expect(JSON.stringify(bookPages(negroni, { units: { food: 'both', drink: 'ml' } }).measuring)).toContain('Drinks are in millilitres.')
+})
+
+test.each(['4 oz blackberries', '2 oz fresh ginger', '8 oz cucumber, sliced', '6 oz watermelon, cubed', '4 oz raspberries, frozen', '4 oz Driscoll strawberries'])('"%s" in a drink is a weight', (line) => {
+  expect(make(line).ingredients[0]).toMatchObject({ status: 'weighed' })
+})
+test.each(['1 cup mint leaves', '1 cup watermelon', '1 oz coffee beans'])('"%s" in a drink does not become millilitres', (line) => expect(make(line).ingredients[0].status).not.toBe('poured'))
+test.each(['1 oz Campari', '4 oz ginger beer', '2 oz orange juice', '1 oz orgeat', '1 oz strawberry puree', '1 oz falernum', '1 oz honey syrup', '1 oz cream of coconut', '½ oz crème de cacao', '1 oz egg white', '1 oz agave nectar', '1 oz honey'])('"%s" in a drink is poured', (line) => {
+  expect(make(line).ingredients[0].status).toBe('poured')
+})
+
+test('words in brackets stay when only grams are shown', () => {
+  const lines = make('1 cup (chopped) walnuts\n½ cup (plus more for dusting) flour\n1 cup (8 oz) cream cheese', 'food')
+  expect(all(lines, { ...both, food: 'grams' })).toEqual(['*113 g* (chopped) walnuts', '*60 g* (plus more for dusting) flour', '*227 g* cream cheese'])
+  expect(all(make('2 oz (white) rum\n1½ oz (3 tbsp) lemon juice'), { ...both, drink: 'ml' })).toEqual(['*60 ml* (white) rum', '*45 ml* lemon juice'])
 })

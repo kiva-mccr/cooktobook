@@ -22,7 +22,7 @@
 //   holds scaled recipes, and nothing about batches may show in what a book
 //   prints: binder.js would take every sheet for changed.
 import * as v from 'valibot'
-import { formatMl, formatOz, isMetricPour, toMl } from '../engine/pour.js'
+import { formatMl, formatOz, isMetricPour, isPourUnit, toMl } from '../engine/pour.js'
 import { isDrink } from '../engine/recipe.js'
 import { formatNumber, scaleLine, spoonFlags } from '../engine/scale.js'
 import { formatGrams, measureNames } from '../engine/weigh.js'
@@ -71,6 +71,9 @@ const typedGrams = /\d\s*(?:g|gr|gm|gms|grams?|kg|kilos?|kilograms?)(?![\p{L}\d]
 // the bracket that closes "tahini (1 c)".
 const rest = /^\.?(?:\s*\/\s*[\d.,/⁄\s½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞]+[a-z]+\.?)?(\s*\([^)]*\))?\)?/i
 
+// "(8 oz)", but not "(8 oz, softened)".
+const onlyAmount = /^\s*\((?:(?:about|approximately|or)\s+)?[\d.,/⁄\s½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞–-]+[a-z]+(?: [a-z]+)?\.?\)$/i
+
 // Puts the weight or the other measure beside the amount, or in its place.
 function inUnits({ before, grams, after, ...line }, lead, show) {
   if (!grams || show === 'both') return { ...line, before, grams, after }
@@ -93,7 +96,7 @@ function showOf({ status, unit, size }, units) {
 }
 
 export function printedLine(saved, { units = usualUnits, measures } = {}) {
-  const { id, section, original, marks, status, quantity, grams, gramsMax, size, also } = saved
+  const { id, section, original, marks, status, unit, quantity, grams, gramsMax, size, also } = saved
   const line = { id, section, before: withFractions(original), grams: null, after: '' }
   const amounts = marks.filter((m) => m.part === 'unit' || m.part === 'quantity')
   const amount = amounts.filter((m) => m.part === 'unit').at(-1) ?? amounts.at(-1)
@@ -101,9 +104,12 @@ export function printedLine(saved, { units = usualUnits, measures } = {}) {
   // Keep "tsp." and "1 cup (8 oz)" in one piece.
   const aside = original.slice(amount.end).match(rest)
   const end = amount.end + aside[0].length
-  const put = (text) => inUnits({ ...line, before: withFractions(original.slice(0, end)), grams: text, after: withFractions(original.slice(end)) }, original.slice(0, amounts[0].start), showOf(saved, units))
+  // "1 cup (chopped) walnuts": those words stay when the cup goes.
+  const words = aside[1] && !onlyAmount.test(aside[1]) ? aside[1] : ''
+  const show = showOf(saved, units)
+  const put = (text) => inUnits({ ...line, before: withFractions(original.slice(0, end)), grams: text, after: withFractions((show === 'other' ? words : '') + original.slice(end)) }, original.slice(0, amounts[0].start), show)
   // "1½ oz (45 ml)" already says both.
-  if (status === 'poured') return also ? line : put(beside(saved, 1, measures))
+  if (status === 'poured') return also && isPourUnit(also.unit) && isMetricPour(also.unit) !== isMetricPour(unit) ? line : put(beside(saved, 1, measures))
   if (grams === null || (typedGrams.test(original) && !(size && quantity > 1))) return line
   const givenInOunces = status === 'given' && aside[1] && ['ounce', 'pound'].includes(also?.unit)
   if (status !== 'weighed' && !givenInOunces) return line

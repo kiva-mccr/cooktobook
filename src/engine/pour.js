@@ -19,14 +19,13 @@ export const formatMl = (ml) => `${ml < 100 ? Math.max(0.5, Math.round(ml * 2) /
 const signs = [[0, ''], [1 / 8, '⅛'], [1 / 4, '¼'], [1 / 3, '⅓'], [3 / 8, '⅜'], [1 / 2, '½'], [5 / 8, '⅝'], [2 / 3, '⅔'], [3 / 4, '¾'], [7 / 8, '⅞'], [1, '']]
 // The usual jigger marks win from eighths that are hardly closer.
 const usual = [0, 1 / 4, 1 / 3, 1 / 2, 2 / 3, 3 / 4, 1]
-/** 45 ml is "1½ oz". What no fraction comes near is "0.2 oz". */
+/** 45 ml is "1½ oz". What no fraction comes near is "0.17 oz". */
 export function formatOz(ml) {
   const oz = ml / 30
-  if (oz >= 10) return `${Math.round(oz)} oz`
   const whole = Math.floor(oz + 1e-9)
   const off = ([part]) => Math.abs(whole + part - oz) / oz
   const near = (list, limit) => list.filter((sign) => whole + sign[0] > 0 && off(sign) <= limit).sort((a, b) => off(a) - off(b))[0]
-  const found = near(signs.filter(([part]) => usual.includes(part)), 0.03) ?? near(signs, 0.05)
-  if (!found) return `${Number(oz.toPrecision(oz < 1 ? 1 : 2))} oz`
+  const found = near(signs, 0.002) ?? near(signs.filter(([part]) => usual.includes(part)), 0.03) ?? near(signs, 0.05)
+  if (!found) return `${Number(oz.toPrecision(2))} oz`
   return `${found[0] === 1 ? whole + 1 : whole || ''}${found[1]} oz`
 }

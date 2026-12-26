@@ -143,7 +143,11 @@ export function scaleLine(line, by, measures = 'us') {
   if (quantity === null) return asWritten(unit || /[\d¼-¾⅐-⅞]/.test(original) || amountInWords.test(original.trim()) ? unscaled : '')
   if (!(quantity > 0) || !first || type === 'length' || doubtsOf(line).some((doubt) => !sureAmount.includes(doubt))) return asWritten(unscaled)
   const count = amounts.find((m) => m.part === 'quantity')
-  const noun = unit === null && line.marks.find((m) => m.part === 'ingredient' && m.start >= count.end)
+  if (!count && !bare) return asWritten(unscaled)
+  // In "1 ripe Dole banana" the last part is what there is more of.
+  const nouns = line.marks.filter((m) => m.part === 'ingredient' && m.start >= (count?.end ?? 0))
+  const split = line.marks.some((m) => m.part === 'brand' && m.start > nouns[0]?.start && m.end <= nouns.at(-1).start)
+  const noun = unit === null && nouns.at(split ? -1 : 0)
   // "1 and a half cups flour", "2 (to 3) cups": the amount was not understood.
   const upToNoun = noun ? original.slice(count.end, noun.end).replace(harmless, '') : ''
   if (!size && new RegExp(`\\d|\\b(?:${numberWord}|${measureWord})`, 'iu').test(upToNoun)) return asWritten(unscaled)

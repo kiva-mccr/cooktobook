@@ -105,7 +105,7 @@ function findEntry(parsed, entries) {
     const first = brand.start < parsed.marks.find((m) => m.part === 'ingredient')?.start
     const marks = parsed.marks.flatMap((m) => (m !== brand ? [m] : first ? [{ ...m, part: 'ingredient' }] : []))
     const whole = findEntry({ ...parsed, marks, ingredient: saidAs({ ...parsed, marks }, 'ingredient') }, entries)
-    if (whole.entry) return whole
+    if (whole.entry?.names.some((name) => plain(name).includes(plain(saidAs(parsed, 'brand'))))) return whole
     const unbranded = findEntry(withoutBrand(parsed), entries)
     if (!unbranded.entry || example.test(parsed.original.slice(0, brand.start))) return unbranded
     return { reason: 'new brand' }
@@ -151,6 +151,15 @@ function findEntry(parsed, entries) {
 // An ounce of these may well be a fluid ounce.
 const pours = /\b(?:water|milk|cream|juice|broth|stock|wine|beer|ale|stout|cider|vinegar|oil|sauce|syrup|liqueur|rum|gin|vodka|whiske?y|bourbon|scotch|rye|tequila|mezcal|brandy|cognac|vermouth|sherry|port|soda|tonic|coffee|tea|espresso|champagne|prosecco|soup|extract|bitters|buttermilk|half and half|kirsch|campari|aperol|kefir|cola|coke|lemonade|limeade|seltzer|eggnog|nectar|schnapps|absinthe|amaretto|cointreau|triple sec|grand marnier|curacao|kahlua|chartreuse|calvados|armagnac|marsala|madeira|sake|mirin|liquor|spirits?|concentrate)\b(?! (?:cheese|chocolate|sausage))/
 
+// What is eaten or muddled, not poured. Judged by its last word: "ginger" is
+// solid, "ginger beer" and "cream of coconut" are not. plain() has taken an s off.
+const lastWord = (text) => plain(text).split(' of ')[0].split(' ').at(-1)
+const solids = new Set([
+  ...table.filter((e) => !e.liquid).flatMap((e) => e.names.map(lastWord)).filter((word) => !pours.test(word) && !/^(?:puree|pulp|honey|agave|grenadine|cordial|bitter|tonic)$/.test(word)),
+  ...'fruit berry berrie strawberrie blackberry blackberrie raspberry raspberrie blueberrie cranberrie cherry cherrie currant grape melon watermelon cantaloupe honeydew pineapple peach peache mango mangoe papaya kiwi plum pear apple apricot fig date lychee guava passionfruit pomegranate rhubarb cucumber celery carrot beet tomato tomatoe jalapeno chile chili chilie pepper ginger lemongrass mint basil rosemary thyme sage cilantro lavender leaf leave sprig petal flower zest peel rind wheel wedge slice chunk piece cube bean seed nut pod stick powder sugar salt chocolate cocoa candy cookie marshmallow bacon butter'.split(' '),
+])
+const isSolid = (ingredient) => solids.has(lastWord(ingredient))
+
 /**
  * Weighs one line read by parseLine().
  * @param {object} options
@@ -185,7 +194,7 @@ export function weigh(parsed, { measures = 'us', drink = false, extra = [], pick
     if (size) return result('skipped', 'counted')
     // "4 oz strawberries" is a weight, also in a drink.
     const food = entry ?? plainEntry(parsed, extra)
-    if (isPourUnit(unit) && !(food && !food.liquid) && !(kindOf(also?.unit) === 'mass' && also.unit !== 'ounce')) {
+    if (isPourUnit(unit) && !(food ? !food.liquid : isSolid(parsed.ingredient)) && !(kindOf(also?.unit) === 'mass' && also.unit !== 'ounce')) {
       return measures !== 'us' && ['pint', 'quart', 'gallon'].includes(unit) ? result('flagged', 'which country\'s measure?') : result('poured', '')
     }
   }

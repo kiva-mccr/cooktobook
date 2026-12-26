@@ -102,3 +102,18 @@ test('a recipe saved before there were brands stays as it was', () => {
   expect(reviseRecipe(book, { ...typedText(book), title: 'New' }).ingredients).toEqual([old])
   expect(setPart(old, 7, 18, 'brand', options)).toMatchObject({ brand: 'King Arthur', ingredient: 'flour', reason: 'new brand' })
 })
+
+test.each(['1 cup granulated Splenda sugar', '1 cup brown Swerve sugar', '1 cup sugar Truvia', '1 tbsp cold Better Than Bouillon milk'])('"%s" is asked about, wherever the brand is', (line) => {
+  expect(read(line)).toMatchObject({ status: 'flagged', grams: null })
+})
+
+test('a choice next to a brand stays in doubt when the line is read again', () => {
+  const book = makeRecipe({ title: 'Test', ingredients: '8 oz flour (King Arthur) or cornmeal\n1 lb butter (Kerrygold) or margarine' })
+  const metric = reviseRecipe(book, { ...typedText(book), measures: 'metric' })
+  expect(metric.ingredients.map((line) => line.reason)).toEqual(['a choice of ingredients', 'a choice of ingredients'])
+})
+
+test('in a bigger batch the food gets its plural, not the word before the brand', () => {
+  const { before, after } = scaleLine(read('1 ripe Dole banana'), 2)
+  expect(before + after).toBe('2 ripe Dole bananas')
+})

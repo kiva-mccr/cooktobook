@@ -70,8 +70,9 @@ export const withoutSalts = ({ salts, ...choices }) => choices
 
 /** Everything unsettled about a line, given which parts it now has. */
 export function doubtsOf(line) {
-  const plain = withoutBrand(line)
-  const fresh = parseLine(plain.original, { brand: '' })
+  const brand = saidAs(line, 'brand')
+  const inPlace = parseLine(line.original, { brand })
+  const fresh = inPlace.brand === brand ? inPlace : parseLine(withoutBrand(line).original, { brand: '' })
   const oneSpace = (text) => text.replace(/\s+/g, ' ')
   const sameAmount = amountOf(line) === amountOf(fresh)
   const doubts = fresh.doubts.filter((doubt) => doubt === 'inexact measure' || (amountDoubts.includes(doubt) ? sameAmount : oneSpace(line.ingredient) === oneSpace(fresh.ingredient)))
