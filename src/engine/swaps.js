@@ -5,8 +5,8 @@
 // found (December 2026).
 //
 // Rules and pitfalls:
-// - Every row is one figure from the source it names, checked by hand. Do not
-//   add one from memory, and do not copy a source's whole table.
+// - Every row is one figure from the source it names, checked against the text
+//   of its page (all of them on 2026-12-26). Do not add one from memory, and do not copy a source's whole table.
 // - Names are matched whole. "Buttermilk pancake mix" is not buttermilk.
 // - No suggestion is better than a wrong one: none for a line that was not read
 //   with certainty, or when no spoon comes near the amount.
@@ -30,7 +30,7 @@ export const table = [
   ['1 cup buttermilk', ['1 cup milk', '1 tbsp lemon juice'], arthur, 'let it stand 10 to 15 minutes first'],
   ['1 cup buttermilk', ['1 cup plain yogurt'], dakota],
   ['1 cup plain yogurt', ['1 cup sour cream'], dakota],
-  ['1 cup sour cream', ['1 cup plain yogurt'], dakota],
+  ['1 cup sour cream', ['1 cup plain yogurt'], dakota, 'when cooking, add 1 tbsp cornstarch per cup so it does not separate'],
   ['1 cup milk', ['1/2 cup evaporated milk', '1/2 cup water'], dakota],
   ['1 cup half-and-half', ['7/8 cup milk', '1 1/2 tbsp butter'], colorado],
   ['1 cup half-and-half', ['1 cup evaporated milk'], dakota],
@@ -49,7 +49,7 @@ export const table = [
   ['1 tsp pumpkin pie spice', ['1/2 tsp cinnamon', '1/4 tsp ground ginger', '1/8 tsp allspice', '1/8 tsp nutmeg'], dakota],
   ['1 tsp apple pie spice', ['1/2 tsp cinnamon', '1/4 tsp nutmeg', '1/8 tsp cardamom'], dakota],
   ['1 tsp dry mustard', ['1 tbsp prepared mustard'], dakota],
-  ['1 clove garlic', ['1/8 tsp garlic powder'], dakota],
+  ['1 clove garlic', ['1/8 tsp garlic powder'], dakota, 'for small cloves'],
   ['1 tsp lemon juice', ['1/2 tsp vinegar'], dakota],
   ['1 cup tomato juice', ['1/2 cup tomato sauce', '1/2 cup water'], dakota],
   ['2 cups tomato sauce', ['3/4 cup tomato paste', '1 cup water'], colorado],
