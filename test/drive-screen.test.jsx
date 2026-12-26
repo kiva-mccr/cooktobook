@@ -9,7 +9,7 @@ import { load, newRecord, save } from '../src/app/store.js'
 import { makeRecipe } from '../src/engine/recipe.js'
 import { makeGoogle } from './data/google.js'
 
-vi.mock('../src/book/pdf.js', () => ({ makePdf: vi.fn() }))
+vi.mock('../src/book/background.js', () => ({ makePdf: vi.fn(), makePages: vi.fn() }))
 vi.stubEnv('VITE_GOOGLE_CLIENT_ID', 'an-id')
 const { App } = await import('../src/app/app.jsx')
 
@@ -62,6 +62,7 @@ test('connecting puts the recipes in the spreadsheet, and later changes follow b
 
   await user.click(await screen.findByRole('link', { name: 'Soup' }))
   await user.click(await screen.findByRole('link', { name: 'Edit' }))
+  await user.click(await screen.findByRole('button', { name: 'Edit as text' }))
   const title = await screen.findByLabelText(/^Title/)
   await user.clear(title)
   await user.type(title, 'Broth')
@@ -134,6 +135,7 @@ test('a change that arrives while you type is kept beside yours', async () => {
   await connect()
   await user.click(await screen.findByRole('link', { name: 'Soup' }))
   await user.click(await screen.findByRole('link', { name: 'Edit' }))
+  await user.click(await screen.findByRole('button', { name: 'Edit as text' }))
   await user.type(await screen.findByLabelText(/^Title/), ' of mine')
   const [record] = (await load()).records
   const book = { ...record.book, recipes: [{ ...record.book.recipes[0], intro: 'From the phone' }] }

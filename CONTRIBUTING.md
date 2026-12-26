@@ -17,7 +17,7 @@ Changes go through a pull request, with a test for anything new. Merging one upd
 Every code file starts with its purpose, then its rules and pitfalls. Read those before changing it.
 
 - `src/engine` reads ingredient lines and turns them into grams. Start with `recipe.js`, the recipe format.
-- `src/book` makes the PDF with [Typst](https://typst.app). `pages.js` decides what is printed, `book.typ` is the layout, and `style.js` turns a style, also one that somebody made, into the settings of the layout, with one small file per lettering in `styles`.
+- `src/book` makes the PDF with [Typst](https://typst.app). `pages.js` decides what is printed, `book.typ` is the layout, and `style.js` turns a style, also one that somebody made, into the settings of the layout, with one small file per lettering in `styles`. The app asks for all of it through `background.js`, which runs it in a worker.
 - `src/app` is the screens, made with [Preact](https://preactjs.com). Start with `app.jsx`, which picks the screen, and `store.js`, which keeps the recipes on the device.
 
 ## Adding or correcting a weight

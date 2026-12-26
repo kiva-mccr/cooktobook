@@ -11,7 +11,7 @@ import { load, newRecord, save } from '../src/app/store.js'
 import { makeRecipe } from '../src/engine/recipe.js'
 import { makeOneDrive } from './data/onedrive.js'
 
-vi.mock('../src/book/pdf.js', () => ({ makePdf: vi.fn() }))
+vi.mock('../src/book/background.js', () => ({ makePdf: vi.fn(), makePages: vi.fn() }))
 vi.stubEnv('VITE_ONEDRIVE_CLIENT_ID', 'an-id')
 vi.stubEnv('VITE_DROPBOX_APP_KEY', 'a-key')
 if (!globalThis.crypto.subtle) vi.stubGlobal('crypto', webcrypto)

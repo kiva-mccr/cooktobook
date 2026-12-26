@@ -21,8 +21,9 @@ import sturdy from './styles/sturdy.json'
 import typed from './styles/typed.json'
 import warm from './styles/warm.json'
 
+// `weight` is what food is weighed in, and missing for grams.
 export const usualUnits = { food: 'both', drink: 'both' }
-export const Units = v.strictObject({ food: v.picklist(['cups', 'grams', 'both']), drink: v.picklist(['oz', 'ml', 'both']) })
+export const Units = v.strictObject({ food: v.picklist(['cups', 'grams', 'both']), drink: v.picklist(['oz', 'ml', 'both']), weight: v.optional(v.picklist(['oz'])) })
 
 const letters = { clear: kitchenLegible, classic: editorial, sturdy, old, warm, typed }
 const sizes = { small: -1, medium: 0, large: 1.5 }

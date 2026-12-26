@@ -21,6 +21,7 @@ const keep = (cacheName, urlPattern, maxEntries) => ({ urlPattern, handler: 'Cac
 export default defineConfig({
   base: '/cooktobook/',
   define: { __TYPST_BYTES__: statSync(new URL(typst, import.meta.url)).size },
+  worker: { format: 'es' }, // it is in several files
   oxc: { jsx },
   resolve: { alias: [{ find: /^(?:@techstark\/opencv-js|clipper-lib|onnxruntime-web)$/, replacement: fileURLToPath(new URL('src/app/nothing.js', import.meta.url)) }] },
   optimizeDeps: { exclude: ['@paddleocr/paddleocr-js'], include: ['@paddleocr/paddleocr-js > js-yaml'], rolldownOptions: { transform: { jsx } } },

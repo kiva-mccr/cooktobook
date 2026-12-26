@@ -13,7 +13,7 @@ CookToBook turns the recipes you type into a typeset cookbook, and adds the weig
 - **Keeps your words.** Write ingredients the way you always do. "1 1/2 cups all-purpose flour" prints as "1½ cups **180 g** all-purpose flour".
 - **Never guesses a weight.** If it isn't sure what an ingredient is, it asks you or leaves the weight out.
 - **Brings in what you have.** Paste recipes as text or open a Word file, one recipe or a whole collection. Or take a photo of a printed page: it is read on your own device, and you check the amounts it isn't sure of.
-- **Makes a real book.** You get a PDF with chapters, a table of contents and indexes, in two type styles or one you make yourself, on letter or A4.
+- **Makes a real book.** You get a PDF with chapters, a table of contents and indexes, in two type styles or one you make yourself, on letter or A4. You see your own pages before you print.
 - **Lets you design it.** Choose the lettering or add your own font, pick a color, size and units, and see a sample page change as you go. Any AI you use can choose for you, by copy and paste.
 - **Works with a binder.** When a recipe changes, print only the sheets that changed.
 - **Scales a recipe.** Print half, double or a size of your own.

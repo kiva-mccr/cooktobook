@@ -328,3 +328,6 @@
     }))
   }
 })
+
+// Tells pdf.js on which page each part starts. It prints nothing.
+#context [#metadata(starts()) <places>]
