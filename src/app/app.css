@@ -227,3 +227,26 @@ header .btn { gap: 0.3em; }
   .cloud { padding-inline: 11px; }
   header .word { display: none; }
 }
+
+/* Bringing recipes in */
+.bring { background: var(--card); border: 1px dashed var(--edge); border-radius: 10px; padding: 16px; display: grid; gap: 12px; }
+.group { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 4px 24px; border-top: 1px solid var(--edge); padding-top: 10px; }
+.group h2 { padding-top: 13px; }
+.found li { border-top: 1px solid var(--line); display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 2px 14px; align-items: center; padding: 9px 0; }
+.found li:first-child { border-top: 0; }
+.found input { width: 22px; height: 22px; margin: 0; accent-color: var(--go); }
+.found label { cursor: pointer; }
+.found b { font: 400 23px/1.3 var(--serif); }
+.found small { display: block; }
+.found .odd { color: var(--on-warn); font-weight: 600; }
+.tagged li { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 4px 16px; align-items: center; border-top: 1px solid var(--line); padding: 5px 0; }
+.tagged select { min-height: 44px; padding: 4px 8px; font-size: 16px; }
+.tagged .title { font: 600 25px/1.2 var(--serif); }
+.tagged .heading, .tagged .chapter { display: block; border: 0; padding: 0; font-weight: 600; }
+.tagged .skip { color: var(--soft); text-decoration: line-through; }
+@media (max-width: 700px) {
+  .group, .tagged li { grid-template-columns: minmax(0, 1fr); }
+  .group h2 { padding-top: 0; }
+  .tagged li { padding: 10px 0; }
+  .tagged select { width: 160px; }
+}

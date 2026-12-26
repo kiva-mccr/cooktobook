@@ -15,10 +15,13 @@ export function recall(name, where = 'localStorage') {
   }
 }
 
-/** Keeps a value. Nothing, such as null, removes what was there. */
+/** Keeps a value. Nothing, such as null, removes what was there. Returns whether that worked. */
 export function remember(name, value, where = 'localStorage') {
   try {
     if (value) globalThis[where].setItem(name, JSON.stringify(value))
     else globalThis[where].removeItem(name)
-  } catch {}
+    return true
+  } catch {
+    return false
+  }
 }
