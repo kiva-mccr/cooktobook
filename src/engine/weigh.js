@@ -21,6 +21,7 @@
 //   copy it wholesale.
 // - Do not round here. formatGrams() rounds for printing only.
 import { convertUnit, unitsOfMeasure } from 'parse-ingredient'
+import { isPourUnit } from './pour.js'
 import { saidAs } from './parse-line.js'
 import table from './weights.json' with { type: 'json' }
 
@@ -154,11 +155,12 @@ const pours = /\b(?:water|milk|cream|juice|broth|stock|wine|beer|ale|stout|cider
  * Weighs one line read by parseLine().
  * @param {object} options
  * @param {'us'|'metric'|'australian'} [options.measures] which cup and spoon
+ * @param {boolean} [options.drink] an ounce is a fluid ounce, and nothing poured is weighed
  * @param {object[]} [options.extra] the user's own entries, tried first
  * @param {string} [options.pick] entryName() the user chose by hand
- * @returns {{status: 'weighed'|'given'|'skipped'|'flagged', reason: string, match: string|null, grams: number|null, gramsMax: number|null}}
+ * @returns {{status: 'weighed'|'given'|'poured'|'skipped'|'flagged', reason: string, match: string|null, grams: number|null, gramsMax: number|null}}
  */
-export function weigh(parsed, { measures = 'us', extra = [], pick } = {}) {
+export function weigh(parsed, { measures = 'us', drink = false, extra = [], pick } = {}) {
   const result = (status, reason, grams = null, entry = null) => ({
     status,
     reason,
@@ -167,14 +169,26 @@ export function weigh(parsed, { measures = 'us', extra = [], pick } = {}) {
     gramsMax: grams && parsed.quantityMax !== null ? grams(parsed.quantityMax) : null,
   })
   const { quantity, unit, size, also } = parsed
+  const entries = [...extra, ...table]
+  const chosen = pick && entries.find((e) => entryName(e) === pick)
+  const { entry, reason } = chosen ? { entry: chosen } : parsed.kind === 'section' ? {} : findEntry(parsed, entries)
   if (parsed.kind === 'section') return result('skipped', 'heading')
-  if (parsed.doubts.length) return result('flagged', parsed.doubts[0])
+  // Which of two juices it is does not matter for the millilitres.
+  const unsure = drink && isPourUnit(unit) && isPoured() ? parsed.doubts.filter((doubt) => !['a choice of ingredients', 'more than one ingredient'].includes(doubt)) : parsed.doubts
+  if (unsure.length) return result('flagged', unsure[0])
   if (['pinch', 'dash', 'drop', 'handful'].includes(unit)) return result('skipped', 'too vague to weigh')
   if (quantity === null) return result('skipped', 'no amount')
 
-  const entries = [...extra, ...table]
-  const chosen = pick && entries.find((e) => entryName(e) === pick)
-  const { entry, reason } = chosen ? { entry: chosen } : findEntry(parsed, entries)
+
+  if (drink) {
+    if (['tablespoon', 'teaspoon'].includes(unit)) return result('skipped', 'spoon')
+    if (size) return result('skipped', 'counted')
+    // "4 oz strawberries" is a weight, also in a drink.
+    const food = entry ?? plainEntry(parsed, extra)
+    if (isPourUnit(unit) && !(food && !food.liquid) && !(kindOf(also?.unit) === 'mass' && also.unit !== 'ounce')) {
+      return measures !== 'us' && ['pint', 'quart', 'gallon'].includes(unit) ? result('flagged', 'which country\'s measure?') : result('poured', '')
+    }
+  }
 
   // Spoons and cups were added up in US sizes, and a pint is not the same everywhere.
   const foreign = measures !== 'us'

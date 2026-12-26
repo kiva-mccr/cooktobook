@@ -88,9 +88,9 @@ export function doubtsOf(line) {
 const parseAmount = (line) => parseLine(`${saidAs(line, 'quantity')} ${saidAs(line, 'unit')} x`)
 
 /** Weighs a saved or corrected line again. */
-export const reweigh = (line, { measures, choices = noChoices }) => ({
+export const reweigh = (line, { measures, drink, choices = noChoices }) => ({
   ...line,
-  ...weigh({ ...line, kind: 'ingredient', doubts: doubtsOf(line) }, { measures, extra: choices.own, pick: pickFor(line, choices) }),
+  ...weigh({ ...line, kind: 'ingredient', doubts: doubtsOf(line) }, { measures, drink, extra: choices.own, pick: pickFor(line, choices) }),
 })
 
 /** Says that the text from start to end is this part, or 'none'. */

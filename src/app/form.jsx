@@ -4,8 +4,9 @@
 // - The form remembers which version of the recipe its text came from, because
 //   another tab may save the recipe while this form is open.
 import { useState } from 'preact/hooks'
+import { Choice } from './choice.jsx'
 
-const blank = { title: '', intro: '', category: '', yield: '', prepTime: '', cookTime: '', source: '', measures: 'us', ingredients: '', steps: '' }
+const blank = { title: '', intro: '', category: '', yield: '', prepTime: '', cookTime: '', source: '', measures: 'us', kind: 'food', ingredients: '', steps: '' }
 
 export function Form({ start, book, categories, onType, onNext, onCancel, onDelete }) {
   const [text, setText] = useState({ ...blank, ...start })
@@ -43,6 +44,11 @@ export function Form({ start, book, categories, onType, onNext, onCancel, onDele
           <input type="text" aria-invalid={missing && !text.title.trim()} {...field('title')} />
           {missing && !text.title.trim() && <small class="wrong">Give the recipe a title.</small>}
         </label>
+        <div class="field">
+          This recipe is a
+          <Choice label="This recipe is a" options={{ food: 'Food', drink: 'Drink' }} value={text.kind} onChange={(kind) => field('kind').onInput({ target: { value: kind } })} />
+          {text.kind === 'drink' && <small>“oz” means fluid ounces.</small>}
+        </div>
         <label class="field">
           Ingredients
           <small>One per line, however you write them. For a heading, end the line with a colon, like “For the icing:”.</small>

@@ -80,3 +80,16 @@ test('another cup size changes only the measuring sheet, if no line has a weight
   expect(brief(changes)).toEqual({ ...nothing, measuring: true })
   expect(changes.next.sheets[dust.key].measures).toBe('metric')
 })
+
+test('a binder keeps the units it was printed in', () => {
+  const records = [newRecord(makeRecipe({ title: 'Negroni', kind: 'drink', ingredients: '1 oz gin' }))]
+  const look = { style: 'editorial', paper: 'a4', notes: [] }
+  const before = wholeBinder(records, look)
+  expect(before.look).toEqual(look)
+  expect(binderChanges(before, records)).toMatchObject({ print: [], measuring: false })
+  const units = { food: 'both', drink: 'ml' }
+  const ml = wholeBinder(records, { ...look, units })
+  expect(ml.look.units).toEqual(units)
+  expect(binderChanges(ml, records)).toMatchObject({ print: [], measuring: false, next: { look: { units } } })
+  expect(Object.values(ml.sheets)[0].print).not.toBe(Object.values(before.sheets)[0].print)
+})

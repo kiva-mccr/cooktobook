@@ -12,7 +12,7 @@
 //   phones close pages in the background.
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { addPicks, learnBrands, noChoices, pickFor, reweigh } from '../engine/check.js'
-import { freeId, makeRecipe, reviseRecipe, settleNotes, typedText } from '../engine/recipe.js'
+import { freeId, makeRecipe, reviseRecipe, rulesOf, settleNotes, typedText } from '../engine/recipe.js'
 import { makeCopy, mergeCopy, readCopy, rename } from './backup.js'
 import { wholeBinder } from './binder.js'
 import { all, isIn, shelfOf, withBook } from './books.js'
@@ -68,11 +68,11 @@ function fillIn(records, choices) {
   let lines = 0
   const changed = []
   for (const record of records) {
-    const { measures } = record.book.recipes[0]
+    const rules = rulesOf(record.book.recipes[0])
     let some = false
     const ingredients = record.book.ingredients.map((line) => {
       if (line.status !== 'flagged' || !pickFor(line, choices)) return line
-      const next = reweigh(line, { measures, choices })
+      const next = reweigh(line, { ...rules, choices })
       if (next.status !== 'weighed') return line
       some = true
       lines++

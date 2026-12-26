@@ -116,9 +116,12 @@
 #let section-line(name) = if name != "" { block(above: 1.1em, below: 0.75em, sticky: true, strong(name)) }
 
 #let ingredient(r, i) = {
+  // Alone it takes the place of the amount: "240 g flour".
+  let alone = i.at("alone", default: false)
   let grams = if i.grams != none {
     let weight = i.grams.replace(" ", "\u{a0}")
-    if s.grams == "bold" [ #strong(weight)] else [ (#weight)]
+    if alone [#if i.before != "" and not i.before.ends-with("(") [ ]#if s.grams == "bold" { strong(weight) } else { weight }]
+    else if s.grams == "bold" [ #strong(weight)] else [ (#weight)]
   }
   keep-together(below: 0.68em, {
     par(hanging-indent: 0.9em, i.before + grams + i.after)

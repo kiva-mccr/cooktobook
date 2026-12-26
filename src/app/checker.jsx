@@ -6,6 +6,8 @@
 //   rely on colour alone.
 import { useRef, useState } from 'preact/hooks'
 import { addOwn, canMatch, leaveOut, ownMark, partNames, pick, pickFor, reweigh, search, setPart, suggest, withoutSalts, withSalts } from '../engine/check.js'
+import { formatMl, formatOz, isMetricPour, toMl } from '../engine/pour.js'
+import { rulesOf } from '../engine/recipe.js'
 import { entryName, formatGrams, weigh } from '../engine/weigh.js'
 import table from '../engine/weights.json'
 
@@ -29,6 +31,7 @@ const reasons = {
   'too vague to weigh': 'Too vague to weigh',
   'left as written': 'Left without a weight',
   heading: 'A heading',
+  spoon: 'In a drink, spoons stay as you typed them',
   'which salt?': 'Which salt in this recipe? They weigh very differently.',
   'inexact measure': 'Not an exact measure, so we did not weigh it.',
   'each or in total': 'Is that amount for each one, or for all together?',
@@ -62,7 +65,7 @@ function piecesOf({ original, marks }, split) {
   return pieces.map((p, i) => ({ ...p, text: original.slice(p.start, p.end), after: original.slice(p.end, pieces[i + 1]?.start ?? original.length).trim(), before: i ? '' : original.slice(0, p.start).trim() }))
 }
 
-function Line({ line, measures, choices, onLine, onPick, onOwn }) {
+function Line({ line, rules, choices, onLine, onPick, onOwn }) {
   const [tapped, setTapped] = useState(null)
   const [split, setSplit] = useState(null)
   const [choosing, setChoosing] = useState(false)
@@ -78,7 +81,7 @@ function Line({ line, measures, choices, onLine, onPick, onOwn }) {
   const brand = line.reason === 'new brand'
   const near = flagged && canMatch(line) ? suggest(line, choices) : []
   const entry = line.match && [...choices.own, ...table].find((e) => entryName(e) === line.match)
-  const yes = (e) => `Yes, ${formatGrams(weigh({ ...line, kind: 'ingredient', doubts: [] }, { measures, extra: choices.own, pick: entryName(e) }).grams)}`
+  const yes = (e) => `Yes, ${formatGrams(weigh({ ...line, kind: 'ingredient', doubts: [] }, { ...rules, extra: choices.own, pick: entryName(e) }).grams)}`
   const close = () => (setChoosing(false), setWanted(''))
   const use = (e) => (stay(), onPick(line, entryName(e)), close())
   const typed = Number(grams.replace(',', '.'))
@@ -107,10 +110,15 @@ function Line({ line, measures, choices, onLine, onPick, onOwn }) {
               <button class="btn plain" onClick={() => (stay(), onLine(leaveOut(line)))}>No weight</button>
             </div>
           </>
+        ) : line.status === 'poured' ? (
+          <>
+            <b>{[line.quantity, line.quantityMax].filter((n) => n !== null).map((n) => (isMetricPour(line.unit) ? formatOz : formatMl)(toMl(n, line.unit, rules.measures))).join(' to ')}</b>
+            <p class="soft">1 oz is 30 ml, as on a jigger</p>
+          </>
         ) : line.status === 'skipped' ? (
           <p class="soft">
             {reasons[line.reason] ?? line.reason}
-            {line.reason === 'left as written' && <button class="btn plain small" onClick={() => (stay(), onLine(reweigh(line, { measures, choices })))}>Undo</button>}
+            {line.reason === 'left as written' && <button class="btn plain small" onClick={() => (stay(), onLine(reweigh(line, { ...rules, choices })))}>Undo</button>}
           </p>
         ) : (
           <>
@@ -127,7 +135,7 @@ function Line({ line, measures, choices, onLine, onPick, onOwn }) {
           <p>“{now.text}” is the</p>
           <div class="row">
             {[...partNames, 'none'].map((part) => (
-              <button key={part} class={`mark ${part}`} aria-pressed={now.part === part} onClick={() => onLine(setPart(line, now.start, now.end, part, { measures, choices }), now.part === 'brand' || part === 'brand')}>
+              <button key={part} class={`mark ${part}`} aria-pressed={now.part === part} onClick={() => onLine(setPart(line, now.start, now.end, part, { ...rules, choices }), now.part === 'brand' || part === 'brand')}>
                 <Icon part={part} />
                 <span>{part === 'none' ? 'none of these' : part}</span>
               </button>
@@ -161,7 +169,9 @@ function Line({ line, measures, choices, onLine, onPick, onOwn }) {
 export function Checker({ draft, onChange, onSave, back, onBack }) {
   const { book } = draft
   const choices = withSalts(draft.choices, book.ingredients)
-  const [{ title, measures }] = book.recipes
+  const [recipe] = book.recipes
+  const { title } = recipe
+  const rules = rulesOf(recipe)
   const [saving, setSaving] = useState(false)
   const lines = [...book.ingredients].sort((a, b) => a.order - b.order)
   const count = (...states) => lines.filter((line) => states.includes(line.status)).length
@@ -170,15 +180,15 @@ export function Checker({ draft, onChange, onSave, back, onBack }) {
   // `branded` are the lines whose brand the user changed, to learn from on saving.
   const onLine = (next, brand) => onChange({ ...draft, ...(brand && { branded: [...(draft.branded ?? []), next.id] }), book: { ...book, ingredients: book.ingredients.map((line) => (line.id === next.id ? next : line)) } })
   // The same ingredient further down gets its weight too.
-  const choose = (picked, next) => put(book.ingredients.map((line) => (line.id === picked.id || (line.status === 'flagged' && pickFor(line, next)) ? reweigh(line, { measures, choices: next }) : line)), next)
+  const choose = (picked, next) => put(book.ingredients.map((line) => (line.id === picked.id || (line.status === 'flagged' && pickFor(line, next)) ? reweigh(line, { ...rules, choices: next }) : line)), next)
   return (
     <>
       <div class="title">
         <h1>{title}</h1>
         {lines.length ? (
           <>
-            <p role="status"><strong>{waiting ? `${waiting} ${waiting === 1 ? 'line needs' : 'lines need'} you.` : 'Nothing needs you.'}</strong> <span class="soft">{count('weighed', 'given')} with a weight, {count('skipped')} left as written.</span></p>
-            <p class="soft narrow">Tap a marked part if we read it wrong. The book prints every line as you typed it; this only decides the weight beside it.</p>
+            <p role="status"><strong>{waiting ? `${waiting} ${waiting === 1 ? 'line needs' : 'lines need'} you.` : 'Nothing needs you.'}</strong> <span class="soft">{count('weighed', 'given')} with a weight, {rules.drink && `${count('poured')} in ounces and millilitres, `}{count('skipped')} left as written.</span></p>
+            <p class="soft narrow">Tap a marked part if we read it wrong. Your line is kept as you typed it; this only decides {rules.drink ? 'the amount' : 'the weight'} beside it.</p>
           </>
         ) : <p>No ingredients to check.</p>}
       </div>
@@ -187,7 +197,7 @@ export function Checker({ draft, onChange, onSave, back, onBack }) {
         {lines.map((line, i) => (
           <>
             {line.section && line.section !== lines[i - 1]?.section && <li><h3>{line.section}</h3></li>}
-            <Line key={line.id} line={line} measures={measures} choices={choices} onLine={onLine} onPick={(l, name) => choose(l, pick(choices, l, name))} onOwn={(l, grams) => choose(l, addOwn(choices, l, grams))} />
+            <Line key={line.id} line={line} rules={rules} choices={choices} onLine={onLine} onPick={(l, name) => choose(l, pick(choices, l, name))} onOwn={(l, grams) => choose(l, addOwn(choices, l, grams))} />
           </>
         ))}
       </ul>
