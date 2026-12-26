@@ -51,6 +51,11 @@ test('uncategorised recipes join a chapter already called Other recipes', () => 
   expect(chapters.map((c) => c.name)).toEqual(['Soups', 'Other recipes'])
 })
 
+test('recipes without any chapter get no section pages, and keep their contents', () => {
+  const { chapters, contents } = bookPages(sampleBook([{ title: 'A' }, { title: 'B' }]), { binding: 'binder', sections: 'list' })
+  expect([chapters.map((c) => c.opener), contents.length]).toEqual([[null], 1])
+})
+
 test('the index uses the words of the recipes', () => {
   const { index } = bookPages(sampleBook())
   expect(index.find((i) => i.name === 'Active dry yeast').recipes).toEqual(['overnight-cinnamon-rolls'])

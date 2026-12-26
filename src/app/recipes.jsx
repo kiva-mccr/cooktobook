@@ -4,6 +4,7 @@ import { linkTo } from './app.jsx'
 import { all, isIn } from './books.js'
 import { BinderLine } from './changes.jsx'
 import { Choice } from './choice.jsx'
+import { counted, SelectBar } from './select.jsx'
 import { wholeBook } from './store.js'
 import { lastSync, SheetLink } from './sync.jsx'
 
@@ -23,10 +24,7 @@ function Switcher({ shelf, here, everything, onOpen }) {
     return () => (document.removeEventListener('pointerdown', outside), document.removeEventListener('keydown', escape))
   }, [open])
   const left = (e) => e.relatedTarget && !box.current.contains(e.relatedTarget) && setOpen(false)
-  const count = (id) => {
-    const n = everything.filter((r) => isIn(r, id)).length
-    return n === 1 ? '1 recipe' : `${n} recipes`
-  }
+  const count = (id) => counted(everything.filter((r) => isIn(r, id)).length)
   return (
     <div class="switch" ref={box} onFocusOut={left}>
       <h1>
@@ -102,8 +100,14 @@ export function ChooseRecipes({ here, everything, onSave }) {
 // `records` are the recipes of the book that is open (`here`), and `everything`
 // those of all books. With one book only, nothing about books is shown.
 // `drive` is Google Drive (see sync.jsx), if the site has it.
-export function Recipes({ drive, shelf, here, everything, onOpen, onDeleteBook, records, binder, onFiled, onForget, onSaveCopy, onOpenCopy }) {
+export function Recipes({ drive, shelf, here, everything, onOpen, onDeleteBook, records, binder, onFiled, onForget, onSaveCopy, onOpenCopy, onTakeOut, onDelete }) {
   const [wanted, setWanted] = useState('')
+  // The keys of the selected recipes, or null when not selecting.
+  const [on, setOn] = useState(null)
+  const selecting = on !== null && records.length > 0
+  const find = useRef()
+  // The button that was tapped is replaced, so the keyboard would lose its place.
+  const select = (keys) => (setOn(keys), setTimeout(() => find.current?.querySelector('button')?.focus()))
   const book = wholeBook(records)
   const many = shelf.length > 1
   const isBook = many && here.id !== all.id
@@ -132,26 +136,59 @@ export function Recipes({ drive, shelf, here, everything, onOpen, onDeleteBook, 
   const found = book.recipes.filter(has).sort((a, b) => byName(a.title, b.title))
   const chapters = [...new Set(found.map((r) => r.category.trim()))].sort((a, b) => !a - !b || byName(a, b))
   const waiting = (r) => book.ingredients.filter((i) => i.recipeId === r.id && i.status === 'flagged').length
+  const recordOf = new Map(records.map((r) => [r.book.recipes[0], r]))
+  const inSight = found.map((r) => recordOf.get(r).key)
+  // Another tab may have removed some meanwhile.
+  const picked = selecting ? records.filter((r) => on.includes(r.key)) : []
+  const everyOne = inSight.length > 0 && inSight.every((key) => on?.includes(key))
+  const flip = (key) => setOn(on.includes(key) ? on.filter((k) => k !== key) : [...on, key])
+  const flipAll = () => setOn(everyOne ? on.filter((k) => !inSight.includes(k)) : [...new Set([...on, ...inSight])])
+  const others = (r) => (isBook ? shelf.filter((b) => b.id !== all.id && b.id !== here.id && isIn(r, b.id)).map((b) => b.name) : [])
+  const row = (r) => {
+    if (!selecting) {
+      return (
+        <a href={linkTo('recipe', r.id)}>
+          <span>{r.title}</span>
+          {waiting(r) > 0 && <span class="flag">{waiting(r)} to check</span>}
+        </a>
+      )
+    }
+    const { key } = recordOf.get(r)
+    const also = others(recordOf.get(r))
+    return (
+      <label class="pick">
+        <input type="checkbox" checked={on.includes(key)} onChange={() => flip(key)} />
+        <span>{r.title}</span>
+        {also.length > 0 && <small>also in {also.join(', ')}</small>}
+      </label>
+    )
+  }
+  const removeWith = (work) => async () => (await work(picked.map((r) => r.key))) && setOn(null)
   return (
     <>
       <div class="row split">
-        {many ? <Switcher shelf={shelf} here={here} everything={everything} onOpen={(id) => (setWanted(''), onOpen(id))} /> : <h1>Recipes</h1>}
-        <a class="btn go" href="#add">Add a recipe</a>
+        {many ? <Switcher shelf={shelf} here={here} everything={everything} onOpen={(id) => (setWanted(''), setOn(null), onOpen(id))} /> : <h1>Recipes</h1>}
+        {!selecting && <a class="btn go" href="#add">Add a recipe</a>}
       </div>
-      <BinderLine binder={binder} records={records} onFiled={onFiled} onForget={onForget} />
-      {records.length > 0 && <input type="search" placeholder="Search by title or ingredient" aria-label="Search recipes" value={wanted} onInput={(e) => setWanted(e.target.value)} />}
+      {!selecting && <BinderLine binder={binder} records={records} onFiled={onFiled} onForget={onForget} />}
+      {records.length > 0 && (
+        <div class={`find ${selecting ? 'selecting' : ''}`} ref={find}>
+          <input type="search" placeholder="Search by title or ingredient" aria-label="Search recipes" value={wanted} onInput={(e) => setWanted(e.target.value)} />
+          {selecting ? (
+            <>
+              <button class="btn" key="all" disabled={!found.length} onClick={flipAll}>{everyOne ? 'Select none' : 'Select all'}</button>
+              <button class="btn" key="done" onClick={() => select(null)}>Done</button>
+            </>
+          ) : <button class="btn" key="select" onClick={() => select([])}>Select</button>}
+        </div>
+      )}
       <div class="contents">
         {chapters.map((name) => (
           <section class="chapter" key={name}>
             <h2>{name || 'Other recipes'}</h2>
             <ul>
               {found.filter((r) => r.category.trim() === name).map((r) => (
-                <li key={r.id}>
-                  <a href={linkTo('recipe', r.id)}>
-                    <span>{r.title}</span>
-                    {waiting(r) > 0 && <span class="flag">{waiting(r)} to check</span>}
-                  </a>
-                </li>
+                <li key={r.id}>{row(r)}</li>
               ))}
             </ul>
           </section>
@@ -159,19 +196,23 @@ export function Recipes({ drive, shelf, here, everything, onOpen, onDeleteBook, 
         {!records.length && <p class="narrow">Nothing in this book yet.{everything.length > 0 && ' Add a new recipe, or choose some you already have.'}</p>}
         {records.length > 0 && !found.length && <p>No recipe has “{wanted}” in it.</p>}
       </div>
-      <div class="keep row split">
-        <p>{many ? 'All your books are' : 'Your recipes are'} kept on this device {drive?.on ? `and in your Google Drive (${drive.drive.account}). ${lastSync(drive)}` : 'only.'}</p>
-        <div class="row">
-          {drive && !drive.on && <a class="btn" href="#connect">Connect Google Drive</a>}
-          {drive?.on && <SheetLink drive={drive} />}
-          {drive?.on && <button class="btn plain" onClick={drive.disconnect}>Disconnect</button>}
-          {!many && <a class="btn plain" href="#new">Start another book</a>}
-          {isBook && <button class="btn plain" onClick={onDeleteBook}>Delete this book</button>}
-          {isBook && everything.length > 0 && <a class="btn" href="#choose">Choose recipes</a>}
-          <button class="btn" onClick={onSaveCopy}>Save a copy</button>
-          {open}
+      {selecting ? (
+        <SelectBar picked={picked} hidden={picked.filter((r) => !inSight.includes(r.key)).length} others={others} many={many} from={isBook && here.name} onTakeOut={removeWith(onTakeOut)} onDelete={removeWith(onDelete)} />
+      ) : (
+        <div class="keep row split">
+          <p>{many ? 'All your books are' : 'Your recipes are'} kept on this device {drive?.on ? `and in your Google Drive (${drive.drive.account}). ${lastSync(drive)}` : 'only.'}</p>
+          <div class="row">
+            {drive && !drive.on && <a class="btn" href="#connect">Connect Google Drive</a>}
+            {drive?.on && <SheetLink drive={drive} />}
+            {drive?.on && <button class="btn plain" onClick={drive.disconnect}>Disconnect</button>}
+            {!many && <a class="btn plain" href="#new">Start another book</a>}
+            {isBook && <button class="btn plain" onClick={onDeleteBook}>Delete this book</button>}
+            {isBook && everything.length > 0 && <a class="btn" href="#choose">Choose recipes</a>}
+            <button class="btn" onClick={onSaveCopy}>Save a copy</button>
+            {open}
+          </div>
         </div>
-      </div>
+      )}
     </>
   )
 }
