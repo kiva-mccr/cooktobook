@@ -21,6 +21,7 @@
 import { openDB } from 'idb'
 import { noChoices } from '../engine/check.js'
 import { first, usualName } from './books.js'
+import { linksInside } from './links.js'
 import { recall } from './remember.js'
 
 let opening
@@ -95,9 +96,10 @@ export async function update(change) {
 export const newRecord = (book, books = [first]) => ({ key: crypto.randomUUID(), changed: new Date().toISOString(), books, book })
 export const changedRecord = (record, book) => ({ ...record, changed: new Date().toISOString(), book })
 
-/** These recipes as one book. */
+/** These recipes as one book. A link to another of them says its id in `to`. */
 export function wholeBook(records) {
   const all = { recipes: [], ingredients: [], steps: [], notes: [] }
   for (const { book } of records) for (const list in all) all[list].push(...book[list])
+  all.ingredients = all.ingredients.map(linksInside(records))
   return all
 }

@@ -20,13 +20,13 @@
 //   See exchange.js.
 import * as v from 'valibot'
 import { leaveOut, noChoices, reweigh, withSalts } from '../engine/check.js'
-import { checkBook, fields, inOrder, makeRecipe, newId, rulesOf, settleNotes, slug } from '../engine/recipe.js'
+import { checkBook, fields, fixed, inOrder, readRow, newId, rulesOf, settleNotes, slug } from '../engine/recipe.js'
 import { Binder } from './binder.js'
 import { booksOf } from './books.js'
 import { nothingSeen } from './merge.js'
 import { Trouble } from './trouble.js'
 
-const format = 2 // 2: notes at the top
+const format = 3 // 2: notes at the top, 3: swaps
 const lists = { Recipes: 'recipes', Ingredients: 'ingredients', Steps: 'steps', Notes: 'notes' }
 const more = { Recipes: ['books', 'changed', 'sorted', 'key'], Ingredients: ['readAs'] }
 const columns = {
@@ -58,7 +58,7 @@ function fromCell(schema, cell) {
     if (inner.type === 'nullable') none = null
     inner = inner.wrapped
   }
-  if (schema.type === 'optional' && inner.type === 'string') none = ''
+  if (schema.type === 'optional' && v.is(schema, '')) none = ''
   if (blank(cell) || (!['string', 'picklist'].includes(inner.type) && !String(cell).trim())) return inner !== schema ? none : inner.type === 'string' ? '' : inner.type === 'array' ? [] : undefined
   if (inner.type === 'number') return typeof cell === 'string' ? Number(cell) : cell
   if (inner.type === 'boolean') return cell === true || /^true$/i.test(cell)
@@ -121,9 +121,9 @@ function readLine(line, readAs, { choices, ...rules }) {
   }
   const text = textRead(readAs)
   // Only the size of the cups, or food or drink, was changed.
-  if (text === line.original) return ['left as written', 'heading'].includes(line.reason) ? line : reweigh(line, { ...rules, choices })
-  const [read] = makeRecipe({ title: 'x', ingredients: original, measures: rules.measures, kind: rules.drink ? 'drink' : 'food' }, { choices }).ingredients
-  return { ...read, id: line.id, recipeId: line.recipeId, order: line.order, section: line.section }
+  if (text === line.original) return fixed.includes(line.reason) ? line : reweigh(line, { ...rules, choices })
+  // A linked recipe with another title typed over it is found again by that.
+  return { ...readRow({ ...line, original }, { ...rules, choices }), id: line.id, recipeId: line.recipeId, order: line.order, section: line.section }
 }
 
 /** In order, with a place and an id for the rows that people added. */

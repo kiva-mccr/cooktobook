@@ -7,6 +7,12 @@
 //   truth for weights and never change on their own.
 // - Rows keep their id when they are edited or moved, because notes point at it.
 // - Changing a field here means migrating saved recipes. Add, do not rename.
+// - What can be used instead of an ingredient is rows of its own, right behind it:
+//   `swap` is "or" for what to use, "and" for what goes with that, and "make" for a
+//   recipe, whose title is then in `original`. So they are weighed and scaled
+//   like any line. Read them with withSwaps().
+// - `link` is the key of that recipe's record. It is missing until the recipe is
+//   found, by its title (see app/links.js).
 import * as v from 'valibot'
 import { noChoices, pickFor, reweigh, withMatches } from './check.js'
 import { parseLine } from './parse-line.js'
@@ -44,6 +50,8 @@ const Ingredient = v.strictObject({
   size: measure,
   also: measure,
   brand: v.optional(text), // missing in lines from before there were brands
+  swap: v.optional(v.picklist(['or', 'and', 'make'])),
+  link: v.optional(filled),
   ingredient: text,
   preparation: text,
   marks: v.array(v.strictObject({ part: v.picklist(['quantity', 'unit', 'brand', 'ingredient', 'preparation']), start: v.pipe(v.number(), v.integer()), end: v.pipe(v.number(), v.integer()) })),
@@ -72,6 +80,9 @@ export const fields = { recipes: Recipe.entries, ingredients: Ingredient.entries
 /** Whether a note is about the whole recipe, and not on one line. */
 export const isWhole = ({ on }) => on === null || on === 'top'
 
+/** Reasons for having no weight that no other cup size changes. */
+export const fixed = ['left as written', 'heading', 'a recipe']
+
 export const isDrink = (recipe) => recipe.kind === 'drink'
 /** What weigh() has to know about a recipe. */
 export const rulesOf = (recipe) => ({ measures: recipe.measures, drink: isDrink(recipe) })
@@ -94,7 +105,80 @@ export function freeId(wanted, taken) {
 /** A copy of the rows in their order. Notes have none, and stay as they are. */
 export const inOrder = (rows) => [...rows].sort((a, b) => a.order - b.order || 0)
 
+/** The lines in order, each with what can be used instead: { line, swaps }, where a swap is a list of rows. */
+export function withSwaps(rows) {
+  const found = []
+  for (const row of inOrder(rows)) {
+    const swaps = found.at(-1)?.swaps
+    if (!row.swap || !swaps) found.push({ line: row, swaps: [] })
+    else if (row.swap === 'and' && swaps.length && swaps.at(-1)[0].swap !== 'make') swaps.at(-1).push(row)
+    else swaps.push([row])
+  }
+  return found
+}
+
 const lines = (value) => value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+
+// "or 2 cups milk + 2 tbsp lemon juice" is one swap of two rows. A sum such as
+// "1 cup plus 2 tbsp milk" stays whole.
+function partsOf(text) {
+  const isWhole = (part) => {
+    const { quantity, ingredient } = parseLine(part)
+    return quantity !== null && Boolean(ingredient)
+  }
+  const parts = []
+  let from = 0
+  for (const m of text.matchAll(/\s+(?:\+|&|and|plus)\s+(?=[\d¼-¾⅐-⅞])/gi)) {
+    if (!isWhole(text.slice(from, m.index)) || !isWhole(text.slice(m.index + m[0].length))) continue
+    parts.push(text.slice(from, m.index))
+    from = m.index + m[0].length
+  }
+  return [...parts, text.slice(from)].map((original, i) => ({ swap: i ? 'and' : 'or', original }))
+}
+// "or make your own" names no recipe.
+const makes = /^make:?\s+(?!(?:(?:your|my|our) own|it|them|some|one)\b)(?=\S)/i
+function swapsIn(line) {
+  const said = line.match(/^or\s+(\S.*)$/i)?.[1]
+  if (!said) return []
+  return makes.test(said) ? [{ swap: 'make', original: said.replace(makes, '') }] : partsOf(said)
+}
+const heading = { brand: '', ingredient: '', preparation: '', marks: [] }
+const nothingRead = { quantity: null, quantityMax: null, unit: null, size: null, also: null, ...heading }
+/** What a line or a part of a swap says and weighs, without its place in the recipe. */
+export function readRow({ swap, original }, { choices = noChoices, ...rules }) {
+  if (swap === 'make') return { swap, original, ...nothingRead, match: null, grams: null, gramsMax: null, status: 'skipped', reason: 'a recipe' }
+  return { ...(swap && { swap }), ...rowOf(parseLine(original, { known: choices.brands }), { ...rules, choices }) }
+}
+function rowOf({ kind, doubts, ...read }, { choices, ...rules }) {
+  // A heading with nothing under it is kept as a line of its own.
+  const parts = kind === 'section' ? { ...read, ...heading } : read
+  return { ...parts, ...weigh({ kind, doubts, ...parts }, { ...rules, extra: choices.own, pick: pickFor(parts, choices) }) }
+}
+
+/**
+ * The recipe with a swap put on the line `on`: `text` has what to use, one part
+ * per line, and `make` is a recipe to make it with, { title, link }. It takes the
+ * place of the swap that starts with the row `was`, if there is one. Without
+ * text and recipe that one is only removed.
+ */
+export function putSwap(book, on, { text = '', make, was }, choices = noChoices) {
+  const rules = rulesOf(book.recipes[0])
+  const options = { ...rules, choices: withMatches(choices, book.ingredients) }
+  const fresh = [...lines(text).flatMap((line) => partsOf(line.replace(/^(?:or|\+|and|plus)\s+/i, ''))).map((part, i) => ({ ...part, swap: i ? 'and' : 'or' })), ...(make ? [{ swap: 'make', original: make.title }] : [])]
+  const rows = withSwaps(book.ingredients).flatMap(({ line, swaps }) => {
+    if (line.id !== on) return [line, ...swaps.flat()]
+    const at = swaps.findIndex(([first]) => first.id === was)
+    // What reads the same keeps its row, with the weight someone chose for it.
+    const old = at < 0 ? [] : [...swaps[at]]
+    const added = fresh.map((part) => {
+      const same = old.find((row) => row.original === part.original && (row.swap === 'make') === (part.swap === 'make'))
+      if (same) old.splice(old.indexOf(same), 1)
+      return { id: newId(), ...readRow(part, options), ...same, swap: part.swap, ...(part.swap === 'make' && { link: make.link || undefined }), recipeId: line.recipeId, section: line.section }
+    })
+    return [line, ...swaps.toSpliced(at < 0 ? swaps.length : at, at < 0 ? 0 : 1, added).flat()]
+  })
+  return { ...book, ingredients: rows.map((row, i) => ({ ...row, order: i + 1 })) }
+}
 
 /**
  * Turns typed text into rows. `taken` are the recipe ids already in use, and
@@ -106,15 +190,20 @@ export function makeRecipe({ title, ingredients = '', steps = '', ...details }, 
   if (!measureNames.includes(recipe.measures)) throw new Error(`Unknown measures "${recipe.measures}". Use one of: ${measureNames.join(', ')}.`)
   const rows = []
   let section = ''
+  let last = false // whether there is a line above that a swap can belong to
+  const add = (row) => rows.push({ id: newId(), recipeId: recipe.id, order: rows.length + 1, section, ...row })
   const typed = lines(ingredients).map((line) => parseLine(line, { known: choices.brands }))
-  typed.forEach(({ kind, doubts, ...parts }, i) => {
-    if (kind === 'section') {
+  const options = { ...rulesOf(recipe), choices }
+  typed.forEach((line, i) => {
+    const isHeading = line.kind === 'section'
+    const swaps = last && !isHeading ? swapsIn(line.original) : []
+    if (swaps.length) return swaps.forEach((part) => add(readRow(part, options)))
+    last = !isHeading
+    if (isHeading) {
       const next = typed[i + 1]
-      if (next && next.kind !== 'section') return (section = parts.ingredient)
-      // A heading with nothing under it is kept as a line of its own.
-      Object.assign(parts, { brand: '', ingredient: '', preparation: '', marks: [] })
+      if (next && next.kind !== 'section') return (section = line.ingredient)
     }
-    rows.push({ id: newId(), recipeId: recipe.id, order: rows.length + 1, section, ...parts, ...weigh({ kind, doubts, ...parts }, { ...rulesOf(recipe), extra: choices.own, pick: pickFor(parts, choices) }) })
+    add(rowOf(line, options))
   })
   return {
     recipes: [recipe],
@@ -127,7 +216,12 @@ export function makeRecipe({ title, ingredients = '', steps = '', ...details }, 
 /** The text a recipe was typed as, for editing it. */
 export function typedText({ recipes: [recipe], ingredients, steps }) {
   const { id, photo, ...details } = recipe
-  const typed = inOrder(ingredients).flatMap((line, i, all) => (line.section && (line.section !== all[i - 1]?.section || all[i - 1].reason === 'heading') ? [`${line.section}:`, line.original] : [line.original]))
+  const said = ([first, ...more]) => `or ${first.swap === 'make' ? 'make ' : ''}${[first, ...more].map((row) => row.original).join(' + ')}`
+  const typed = withSwaps(ingredients).flatMap(({ line, swaps }, i, all) => {
+    const before = all[i - 1]?.line
+    const heading = line.section && (line.section !== before?.section || before.reason === 'heading') ? [`${line.section}:`] : []
+    return [...heading, line.original, ...swaps.map(said)]
+  })
   return { ...details, ingredients: typed.join('\n'), steps: inOrder(steps).map((step) => step.text).join('\n') }
 }
 
@@ -143,14 +237,15 @@ function likeness(a, b) {
 }
 // Finds the old row for each new one: the same text in the same section, then
 // the same text, then the most alike.
-function matchRows(rows, old, textOf) {
+// Of `kindOf`, only the same kind is ever matched.
+function matchRows(rows, old, textOf, kindOf = () => '') {
   const left = new Set(old)
   const found = new Map()
   const take = (row, was) => was && left.delete(was) && found.set(row, was)
-  const same = (row, was) => textOf(was) === textOf(row)
+  const same = (row, was) => textOf(was) === textOf(row) && kindOf(was) === kindOf(row)
   for (const row of rows) take(row, [...left].find((was) => same(row, was) && was.section === row.section))
   for (const row of rows) if (!found.has(row)) take(row, [...left].find((was) => same(row, was)))
-  const pairs = rows.filter((row) => !found.has(row)).flatMap((row) => [...left].map((was) => ({ row, was, score: likeness(textOf(row), textOf(was)) })))
+  const pairs = rows.filter((row) => !found.has(row)).flatMap((row) => [...left].map((was) => ({ row, was, score: kindOf(row) === kindOf(was) ? likeness(textOf(row), textOf(was)) : 0 })))
   for (const { row, was, score } of pairs.sort((a, b) => b.score - a.score)) if (score >= 0.5 && left.has(was) && !found.has(row)) take(row, was)
   return found
 }
@@ -171,14 +266,14 @@ export function reviseRecipe(old, typed, { choices = noChoices, ...rest } = {}) 
   const next = makeRecipe(typed, options)
   const [was] = old.recipes
   const recipe = { ...next.recipes[0], id: was.id, photo: was.photo }
-  const lineOf = matchRows(next.ingredients, old.ingredients, (line) => line.original)
+  const lineOf = matchRows(next.ingredients, old.ingredients, (line) => line.original, (line) => line.swap ?? '')
   const stepOf = matchRows(next.steps, old.steps, (step) => step.text)
   const ingredients = next.ingredients.map((line) => {
     const before = lineOf.get(line)
     if (!before) return { ...line, recipeId: was.id }
     if (before.original !== line.original) return { ...line, recipeId: was.id, id: before.id }
     const kept = { ...before, order: line.order, section: line.section }
-    const sameCups = (recipe.measures === was.measures && isDrink(recipe) === isDrink(was)) || ['left as written', 'heading'].includes(kept.reason)
+    const sameCups = (recipe.measures === was.measures && isDrink(recipe) === isDrink(was)) || fixed.includes(kept.reason)
     return sameCups ? kept : reweigh(kept, { ...rulesOf(recipe), choices: options.choices })
   })
   const steps = next.steps.map((step) => ({ ...step, recipeId: was.id, id: stepOf.get(step)?.id ?? step.id, section: stepOf.get(step)?.section ?? '' }))

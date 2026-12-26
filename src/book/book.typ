@@ -126,7 +126,7 @@
 #let heading-line(body) = block(above: 1.9em, below: 0.95em, sticky: true, label(body, fill: tint))
 #let section-line(name) = if name != "" { block(above: 1.1em, below: 0.75em, sticky: true, strong(name)) }
 
-#let ingredient(r, i) = {
+#let line-text(i) = {
   // Alone it takes the place of the amount: "240 g flour".
   let alone = i.at("alone", default: false)
   let grams = if i.grams != none {
@@ -134,12 +134,29 @@
     if alone [#if i.before != "" and not i.before.ends-with("(") [ ]#if s.grams == "bold" { strong(weight) } else { weight }]
     else if s.grams == "bold" [ #strong(weight)] else [ (#weight)]
   }
+  i.before + grams + i.after
+}
+// What can be used instead, or the recipe to make it with.
+#let swap(w) = {
+  set text(size: s.noteSize * 1pt)
+  if "make" in w {
+    let to = w.at("to", default: none)
+    let place = if to == none { none } else if bound [, page #place-of(to)] else if w.chapter != "" [, in #w.chapter]
+    named("Make it", linked(to, w.make + place))
+  } else {
+    named("Or", w.lines.map(line-text).join(" + "))
+    for flag in w.lines.map(i => i.at("flag", default: "")).filter(f => f != "") { block(above: 0.5em, named("Check", flag)) }
+  }
+}
+#let ingredient(r, i) = {
   let notes = notes-on(r, i.id)
+  let swaps = i.at("swaps", default: ())
   let flag = i.at("flag", default: "")
-  keep-together(below: 0.68em, short: notes.len() == 0 and is-short(i.before + i.after + flag, 200), {
-    par(hanging-indent: 0.9em, i.before + grams + i.after)
+  keep-together(below: 0.68em, short: notes.len() == 0 and swaps.len() == 0 and is-short(i.before + i.after + flag, 200), {
+    par(hanging-indent: 0.9em, line-text(i))
     // Only a line of a scaled batch can have a flag.
     if flag != "" { block(above: 0.5em, inset: (left: 0.9em), text(size: s.noteSize * 1pt, named("Check", flag))) }
+    for w in swaps { block(above: 0.5em, inset: (left: 0.9em), swap(w)) }
     for n in notes { block(above: 0.5em, inset: (left: 0.9em), note(n)) }
   })
 }

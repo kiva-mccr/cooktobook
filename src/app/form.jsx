@@ -72,7 +72,7 @@ export function Form({ bring, notes = [], onNotes, start, book, categories, chec
         </div>
         <label class="field">
           Ingredients
-          <small>One per line, however you write them. For a heading, end the line with a colon, like “For the icing:”.</small>
+          <small>One per line, however you write them. For a heading, end the line with a colon, like “For the icing:”. Start a line with “or” for what can be used instead.</small>
           <textarea rows={9} {...field('ingredients')} />
         </label>
         <label class="field">

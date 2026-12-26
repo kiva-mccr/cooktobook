@@ -69,10 +69,20 @@ function inWords({ paper, sections, notes }, style) {
   return `${style}, ${papers[paper]}, ${sections === 'none' ? 'no chapter pages' : 'chapter pages'}, ${kept}.`
 }
 
-// `inBinder` are the ids of the recipes in the printed binder, and `keyOf` gives
+/** The recipes that `some` link to, also by way of another, and that are not among them. */
+function reached(some, { recipes, ingredients }) {
+  const links = ingredients.filter((row) => row.to)
+  const seen = new Set(some.map((r) => r.id))
+  // A set also goes over what is added on the way.
+  for (const id of seen) for (const row of links) if (row.recipeId === id) seen.add(row.to)
+  return recipes.filter((r) => seen.has(r.id) && !some.includes(r))
+}
+
+// `linked` are the ids of recipes in `book` that are not in this book themselves, but that others in it link
+// to. `inBinder` are the ids of the recipes in the printed binder, and `keyOf` gives
 // the key of a recipe's record. The title of a
 // book is also its name, so changing one changes the other.
-export function Book({ id = first, styles: mine = [], onStyle, name, onName, book, binder, keyOf = (recipe) => recipe, inBinder = [], onMade, onFiled, onHave }) {
+export function Book({ id = first, styles: mine = [], onStyle, name, onName, book, linked = [], binder, keyOf = (recipe) => recipe, inBinder = [], onMade, onFiled, onHave }) {
   const [look, setLook] = useState(() => ({ ...remembered(id, binder), ...(name && { title: name }) }))
   const style = styleOf(look.style, mine)
   // The binder may be in a style that is not on this device, or deleted.
@@ -111,8 +121,12 @@ export function Book({ id = first, styles: mine = [], onStyle, name, onName, boo
   const units = look.units ?? style.units ?? myUnits()
   const title = look.title.trim() || name || usual.title
 
-  const recipes = [...book.recipes].sort((a, b) => !a.category.trim() - !b.category.trim() || byName(a.category.trim(), b.category.trim()) || byName(a.title, b.title))
-  const chosen = choosing ? recipes.filter((r) => !without.includes(r.id)) : recipes
+  const recipes = book.recipes.filter((r) => !linked.includes(r.id)).sort((a, b) => !a.category.trim() - !b.category.trim() || byName(a.category.trim(), b.category.trim()) || byName(a.title, b.title))
+  const picked = choosing ? recipes.filter((r) => !without.includes(r.id)) : recipes
+  // Asked each time, unless they are in the binder already.
+  const [along, setAlong] = useState(() => linked.some((r) => inBinder.includes(r)))
+  const missing = reached(picked, book)
+  const chosen = along ? [...picked, ...missing] : picked
   const ids = new Set(chosen.map((r) => r.id))
   const waiting = book.ingredients.filter((line) => ids.has(line.recipeId) && line.status === 'flagged').length
 
@@ -120,7 +134,7 @@ export function Book({ id = first, styles: mine = [], onStyle, name, onName, boo
   // gift booklet, so it never replaces what is known about the binder.
   const isBinder = look.binding === 'binder' && Boolean(onMade) && (!binder?.now || inBinder.every((id) => ids.has(id)))
   const made = useRef() // what this PDF holds
-  const left = choosing ? recipes.filter((r) => without.includes(r.id)).map((r) => r.title) : []
+  const left = choosing ? recipes.filter((r) => without.includes(r.id) && !chosen.includes(r)).map((r) => r.title) : []
   async function make() {
     keepLook(look)
     const date = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
@@ -140,7 +154,13 @@ export function Book({ id = first, styles: mine = [], onStyle, name, onName, boo
           <div class="field">
             Recipes
             <Choice label="Recipes" options={{ all: `All ${recipes.length}`, some: 'Choose' }} value={choosing ? 'some' : 'all'} onChange={(v) => (setChoosing(v === 'some'), leaveOut([]))} />
-            {choosing && <Choice many label="Which recipes" options={Object.fromEntries(recipes.map((r) => [r.id, r.title]))} value={chosen.map((r) => r.id)} onChange={(on) => leaveOut(recipes.map((r) => r.id).filter((id) => !on.includes(id)))} />}
+            {choosing && <Choice many label="Which recipes" options={Object.fromEntries(recipes.map((r) => [r.id, r.title]))} value={picked.map((r) => r.id)} onChange={(on) => leaveOut(recipes.map((r) => r.id).filter((id) => !on.includes(id)))} />}
+            {missing.length > 0 && (
+              <label class="tick">
+                <input type="checkbox" checked={along} onChange={() => (setAlong(!along), again())} />
+                <span>Also print {missing.length > 3 ? `${missing.length} recipes` : missing.map((r) => r.title).join(', ')}<small>{missing.length === 1 ? 'A recipe here links to it.' : 'Recipes here link to them.'}</small></span>
+              </label>
+            )}
           </div>
           <div class="field">
             It will live in

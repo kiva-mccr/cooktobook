@@ -43,10 +43,10 @@ test.each([
 })
 
 test('a choice of ingredients is settled by naming one', () => {
-  const line = read('1 cup butter or margarine')
+  const line = read('1 cup honey or maple syrup')
   expect(line.reason).toBe('a choice of ingredients')
-  const fixed = say(say(line, 'or', 'none'), 'margarine', 'none')
-  expect([fixed.match, formatGrams(fixed.grams)]).toEqual(['butter', '226 g'])
+  const fixed = say(say(line, 'or', 'none'), 'maple syrup', 'none')
+  expect([fixed.match, formatGrams(fixed.grams)]).toEqual(['honey', '339 g'])
 })
 
 test('corrected lines are still a valid book', () => {

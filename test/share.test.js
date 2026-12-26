@@ -42,7 +42,7 @@ test('a broken, foreign, newer or huge link is refused in plain words', async ()
   await expect(unpack(whole.slice(0, -20))).rejects.toThrow('not complete')
   await expect(unpack('%%%')).rejects.toThrow('not complete')
   await expect(unpack(link('x'.repeat(2_000_000)))).rejects.toThrow('not complete')
-  await expect(unpack(link({ version: 3 }))).rejects.toThrow('newer')
+  await expect(unpack(link({ version: 99 }))).rejects.toThrow('newer')
   for (const data of [null, 7, { version: 1 }, { version: 1, recipe: { title: 5 }, ingredients: [], steps: [], notes: [] }]) await expect(unpack(link(data))).rejects.toThrow('cannot be read')
 })
 
