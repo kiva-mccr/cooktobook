@@ -268,7 +268,7 @@ test('deleting a book ends selecting', async () => {
 test('units chosen for every recipe count in a book without its own', async () => {
   await two(); localStorage.setItem('open book', 'first')
   open('#book')
-  await tick('Grams')
+  await tick('Weights')
   open('#recipe/soup')
   await tick('Cups and spoons')
   localStorage.setItem('open book', 'x')

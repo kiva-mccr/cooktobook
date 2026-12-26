@@ -18,9 +18,9 @@
 //   country.
 import pluralize from 'pluralize'
 import { doubtsOf } from './check.js'
-import { allUnits } from './parse-line.js'
+import { allUnits, vague } from './parse-line.js'
 import { formatOz, toMl } from './pour.js'
-import { formatGrams } from './weigh.js'
+import { formatGrams, formatWeight } from './weigh.js'
 
 for (const [one, many] of [['chili', 'chilies'], ['cookie', 'cookies'], ['brownie', 'brownies']]) pluralize.addIrregularRule(one, many)
 
@@ -29,7 +29,7 @@ const teaspoons = {
   metric: { cup: 50, tablespoon: 3, teaspoon: 1 },
   australian: { cup: 50, tablespoon: 4, teaspoon: 1 },
 }
-const cupsIn = { pint: 2, quart: 4, gallon: 16 }
+const cupsIn = { gill: 1 / 2, 'half pint': 1, pint: 2, quart: 4, 'half gallon': 8, gallon: 16 }
 const tolerance = 0.05
 const near = (a, b) => Math.abs(a - b) < 0.005
 const isWhole = (n) => near(n, Math.round(n))
@@ -75,8 +75,7 @@ export function measure(quantity, unit, measures = 'us') {
 
 // Doubts that say nothing against the amount.
 const sureAmount = ['a choice of ingredients', 'more than one ingredient']
-const vague = ['pinch', 'dash', 'drop', 'handful']
-const containers = ['bag', 'bottle', 'box', 'can', 'carton', 'container', 'envelope', 'jar', 'pack', 'package', 'packet', 'tin']
+const containers = ['bag', 'bottle', 'box', 'can', 'carton', 'container', 'envelope', 'jar', 'pack', 'package', 'packet', 'pouch', 'sachet', 'sleeve', 'tin', 'tub', 'tube']
 const unscaled = 'Not scaled. This amount is as first written.'
 const [tooSmall, notExact] = ['Too small for a measuring spoon.', 'Nearest spoon measure, not exact.']
 /** Finds the remarks that are only about spoons. */
@@ -115,7 +114,7 @@ function numbered(word, was, n) {
   return word.slice(0, -last.length) + (n > 1 ? pluralize.plural(last) : pluralize.singular(last))
 }
 // Abbreviations such as "oz" stay as they are.
-const numberedUnit = (word, unit, was, n) => (/^lbs?$/i.test(word) ? (n > 1 ? 'lbs' : 'lb') : [unit, allUnits[unit].plural].includes(word.toLowerCase()) ? numbered(word, was, n) : word)
+const numberedUnit = (word, unit, was, n) => (/^(?:lbs?|#)$/i.test(word) ? (n > 1 ? 'lbs' : 'lb') : [unit, allUnits[unit].plural].includes(word.toLowerCase().replace('-', ' ')) ? numbered(word, was, n) : word)
 // "1 cube bouillon" becomes "2 cubes bouillon".
 const portion = /^(?:racks?|cubes?|scoops?|pieces?|squares?|knobs?|balls?|blocks?|wedges?|links?|bulbs?|pods?|rings?|batch(?:es)?|leaf|leaves|mugs?|glass(?:es)?|parts?|recipes?|rolls?|shots?|slabs?|sleeves?|thumbs?|tubs?|tubes?)\b|^[^,(]+?(?=\s+of\b)/i
 function numberedFood(food, was, n) {
@@ -129,7 +128,7 @@ function numberedFood(food, was, n) {
  * `flag` says what the cook has to decide, or is empty. `lead` is what `before`
  * has in front of the amount, and is missing when nothing was scaled.
  */
-export function scaleLine(line, by, measures = 'us') {
+export function scaleLine(line, by, measures = 'us', weight = 'g') {
   const { original, unit, size, also } = line
   const type = allUnits[unit]?.type
   const asWritten = (flag = '') => ({ before: original, grams: null, after: '', flag })
@@ -212,7 +211,7 @@ export function scaleLine(line, by, measures = 'us') {
 
   // The writer's own second measure goes, because it is for the old amount.
   if (also) {
-    const without = after.replace(/^\s*\/\s*[\d.,/⁄\s¼-¾⅐-⅞]+\p{L}+\.?|^([^(]*?)\s*\([^)]*\d[^)]*\)/u, '$1')
+    const without = after.replace(/^\s*\/\s*[\d.,/⁄\s¼-¾⅐-⅞]+(?:fl\.?\s?)?\p{L}+\.?|^([^(]*?)\s*\([^)]*\d[^)]*\)/u, '$1')
     if (without === after) return asWritten(unscaled)
     after = without
   }
@@ -228,10 +227,8 @@ export function scaleLine(line, by, measures = 'us') {
   if (other.length) flag = [flag, `${other.join(' and ')} ${other.length > 1 ? 'are' : 'is'} as first written.`].filter(Boolean).join(' ')
 
   let grams = null
-  const alreadySaid = ['gram', 'kilogram', 'milligram'].includes(unit) || (size && near(n, 1) && ['gram', 'kilogram'].includes(size.unit))
-  if (line.grams !== null && !alreadySaid) {
-    const [low, high] = [line.grams * by, line.gramsMax === null ? null : line.gramsMax * by].map((g) => g && formatGrams(g))
-    grams = high && high !== low ? `${low.replace(' g', '')}–${high}` : low
-  }
+  const said = weight === 'oz' ? ['ounce', 'pound'] : ['gram', 'kilogram', 'milligram']
+  const alreadySaid = said.includes(unit) || (size && near(n, 1) && said.includes(size.unit))
+  if (line.grams !== null && !alreadySaid) grams = formatWeight(line.grams * by, line.gramsMax && line.gramsMax * by, weight)
   return { before, grams, after, flag, lead: original.slice(0, first.start) }
 }

@@ -10,6 +10,8 @@
 // - `units` can leave out the amount as typed ("240 g flour") or what is beside it
 //   ("2 cups flour"). A line that has only one of the two prints that one.
 //   Nothing here changes the saved line.
+// - Someone who weighs in ounces gets them beside typed grams too, and none beside
+//   typed ounces. Under half an ounce the line stays as typed.
 // - What is beside the amount is in `grams`, also when it is ounces or millilitres.
 // - With the usual units a page must stay exactly the same, key by key: binder.js
 //   compares it with what was printed. So `alone` is only there when it is true.
@@ -32,7 +34,7 @@ import * as v from 'valibot'
 import { formatMl, formatOz, isMetricPour, isPourUnit, toMl } from '../engine/pour.js'
 import { inOrder, isDrink, withSwaps } from '../engine/recipe.js'
 import { formatNumber, scaleLine, spoonFlags } from '../engine/scale.js'
-import { formatGrams, measureNames } from '../engine/weigh.js'
+import { formatWeight, measureNames } from '../engine/weigh.js'
 import { Style, Units, usualUnits } from './style.js'
 
 export { Units, usualUnits }
@@ -80,9 +82,10 @@ export const withFractions = (line) =>
 export const { compare: byName } = new Intl.Collator('en', { sensitivity: 'base', numeric: true })
 
 const typedGrams = /\d\s*(?:g|gr|gm|gms|grams?|kg|kilos?|kilograms?)(?![\p{L}\d])/iu
+const typedOunces = /[\d¼-¾⅐-⅞][\s-]*(?:oz|ozs|ounces?|lbs?|pounds?|#)(?![\p{L}\d])/iu
 // What belongs to the amount after its unit: "tsp.", "/240 ml", "(8 oz)", and
 // the bracket that closes "tahini (1 c)".
-const rest = /^\.?(?:\s*\/\s*[\d.,/⁄\s½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞]+[a-z]+\.?)?(\s*\([^)]*\))?\)?/i
+const rest = /^\.?(?:\s*\/\s*[\d.,/⁄\s½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞]+(?:fl\.?\s?)?[a-z]+\.?)?(\s*\([^)]*\))?\)?/i
 
 // "(8 oz)", but not "(8 oz, softened)".
 const onlyAmount = /^\s*\((?:(?:about|approximately|or)\s+)?[\d.,/⁄\s½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞–-]+[a-z]+(?: [a-z]+)?\.?\)$/i
@@ -123,17 +126,20 @@ export function printedLine(saved, { units = usualUnits, measures } = {}) {
   const put = (text) => inUnits({ ...line, before: withFractions(original.slice(0, end)), grams: text, after: withFractions((show === 'other' ? words : '') + original.slice(end)) }, original.slice(0, amounts[0].start), show)
   // "1½ oz (45 ml)" already says both.
   if (status === 'poured') return also && isPourUnit(also.unit) && isMetricPour(also.unit) !== isMetricPour(unit) ? line : put(beside(saved, 1, measures))
-  if (grams === null || (typedGrams.test(original) && !(size && quantity > 1))) return line
+  const inOunces = units.weight === 'oz'
+  // "half a pound of butter"
+  if (inOunces && ['ounce', 'pound'].some((one) => one === unit || one === also?.unit)) return line
+  if (grams === null || ((inOunces ? typedOunces : typedGrams).test(original) && !(size && quantity > 1))) return line
   const givenInOunces = status === 'given' && aside[1] && ['ounce', 'pound'].includes(also?.unit)
-  if (status !== 'weighed' && !givenInOunces) return line
-  const range = gramsMax === null || formatGrams(gramsMax) === formatGrams(grams) ? '' : `${formatGrams(grams).replace(' g', '')}–`
-  return put(range + formatGrams(gramsMax ?? grams))
+  if (status !== 'weighed' && !givenInOunces && !(inOunces && status === 'given')) return line
+  const weight = formatWeight(grams, gramsMax, units.weight)
+  return weight ? put(weight) : line
 }
 
 /** The same for a scaled batch, with `flag` for what the cook has to decide. */
 export function batchLine(line, batch, { units = usualUnits, measures } = {}) {
   if (batch === 1) return printedLine(line, { units, measures })
-  const { before, grams, after, flag, lead } = scaleLine(line, batch, measures)
+  const { before, grams, after, flag, lead } = scaleLine(line, batch, measures, units.weight)
   const scaled = { id: line.id, section: line.section, before: withFractions(before), grams, after: withFractions(after), flag: withFractions(flag) }
   if (lead === undefined) return scaled
   const shown = inUnits({ ...scaled, grams: grams ?? beside(line, batch, measures) }, lead, showOf(line, units))
@@ -176,10 +182,13 @@ export function measuring(recipes, units = usualUnits) {
   const [food, drinks] = [recipes.filter((r) => !isDrink(r)), recipes.filter(isDrink)]
   const used = [...new Set(recipes.map((r) => r.measures))]
   const cupText = used.length === 1 ? [cups[used[0]]] : used.map((m) => `${cups[m]} Used in: ${recipes.filter((r) => r.measures === m).map((r) => r.title).join(', ')}.`)
-  const together = (text) => text.replace(/(?<=\d) (?=mL|g\b)/g, '\u00a0')
+  const inOunces = units.weight === 'oz'
+  const [name, cupOfFlour] = inOunces ? ['ounces', '4.2 oz'] : ['grams', '120 g']
+  const scaleOnly = inOunces ? ' These are ounces on a scale, not fluid ounces. Amounts under half an ounce have no weight.' : ''
+  const together = (text) => text.replace(/(?<=\d) (?=mL|g\b|oz\b)/g, '\u00a0')
   const weights = {
-    both: 'The weight beside a cup or spoon measure is in grams. Use either one. A line without a weight is measured as written.',
-    grams: 'Amounts are in grams. A line without a weight is measured as written.',
+    both: `The weight beside a cup or spoon measure is in ${name}. Use either one.${scaleOnly} A line without a weight is measured as written.`,
+    grams: `Amounts are in ${name}.${scaleOnly} A line without a weight is measured as written.`,
   }[units.food]
   const weighed = food.length > 0 && Boolean(weights)
   const ounces = { both: 'The millilitres and ounces are the same amount. Use either one.', oz: 'Drinks are in fluid ounces.', ml: 'Drinks are in millilitres.' }[units.drink]
@@ -187,8 +196,8 @@ export function measuring(recipes, units = usualUnits) {
     weighed && { title: 'Weights', text: [weights] },
     { title: 'Cups and spoons', text: used.length === 1 ? [`${cupText[0]} All are level.`] : [...cupText, 'All are level.'] },
     drinks.length > 0 && { title: 'Drinks', text: [`${ounces} An ounce is 30 mL, as on a jigger.`] },
-    weighed && food.some((r) => r.measures === 'us') && { title: 'Flour', text: ['A cup of all-purpose flour is 120 g: fluffed up, spooned into the cup and leveled off. Scooping straight from the bag packs in more.'] },
-    weighed && { title: 'Liquids', text: [drinks.length ? 'Except in drinks, liquids are given in grams too, so everything can go in one bowl on the scale.' : 'Liquids are given in grams too, so everything can go in one bowl on the scale.'] },
+    weighed && food.some((r) => r.measures === 'us') && { title: 'Flour', text: [`A cup of all-purpose flour is ${cupOfFlour}: fluffed up, spooned into the cup and leveled off. Scooping straight from the bag packs in more.`] },
+    weighed && { title: 'Liquids', text: [drinks.length ? `Except in drinks, liquids are given in ${name} too, so everything can go in one bowl on the scale.` : `Liquids are given in ${name} too, so everything can go in one bowl on the scale.`] },
     weighed && { title: 'Sources', text: ['Dry ingredients mostly follow the King Arthur Baking ingredient weight chart, and liquids USDA FoodData Central.'] },
   ].filter(Boolean).map((m) => ({ ...m, text: m.text.map(together) }))
 }

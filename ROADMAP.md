@@ -17,6 +17,7 @@ Each step should leave something usable on its own.
 - [x] **Removing several recipes** from the list, out of one book or out of all.
 - [x] **Simpler screens:** the recipe before its settings, a book's actions under its name, the usual print choices first, and a weight check that asks its questions first.
 - [x] **Brands and drinks:** a brand on any ingredient, drinks in ounces or millilitres, and everyone picks the units they see and print.
+- [x] **More units:** other spellings, dessertspoon, gill, and names such as square and knob when typing. Weights in grams or ounces.
 - [x] **Your own book style:** lettering or your own font, size, layout, one color and units, by hand or with the help of any AI, by copy and paste.
 - [x] **Swaps and linked recipes:** what can be used instead of an ingredient, with its own weights, and a link to the recipe that makes it. Added to its line or typed as an “or” line.
 - [x] **Suggested swaps:** a short list with named sources, offered while adding a swap.
@@ -65,4 +66,4 @@ Later, maybe: nutrition, baker's percentages.
 - The book prints emoji, and Chinese, Japanese, Hebrew and Arabic letters, as empty boxes.
 - A line with a second packed amount, such as "8 ounces Gruyère, about 2 loosely packed cups", gets marks that overlap. A recipe with one is refused when a saved copy is opened.
 - About 1 in 5 guessed brands is a place or a variety. One tap corrects it.
-- Ingredient lines read wrongly: "1 000 g flour" (space inside the number), "0 cups flour" (prints 0.1 g), "8 fl. oz. milk" and "1 cup (warm) water" (no weight).
+- Ingredient lines read wrongly: "1 000 g flour" (space inside the number), "0 cups flour" (prints 0.1 g), "one pound four ounces flour" (weighed as one pound) and "1 cup (warm) water" (no weight).
