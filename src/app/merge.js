@@ -5,8 +5,10 @@
 // - Changes are found by comparing with `seen`, how everything was at the last
 //   sync, and never by date: nobody dates an edit made in the spreadsheet.
 // - Nothing is lost. Changed on both sides keeps both versions, and changed on
-//   one side wins over deleted on the other. Only at a first meeting, when there
-//   is nothing to compare with, the latest date wins, as with a copy file.
+//   one side wins over deleted on the other. At a first meeting there is nothing
+//   to compare with, so what differs counts as changed on both sides.
+// - A recipe or binder that cannot be read in the spreadsheet is left alone on
+//   both sides until someone mends it.
 // - The text of a recipe and the books it is in are compared apart, so ticking a
 //   book here and editing the text there are not a clash.
 // - A recipe's id is only a name, so it is not part of its text. The one in the
@@ -25,27 +27,66 @@ export function textOf({ book }) {
   const inOrder = (rows) => [...rows].sort((a, b) => a.order - b.order || 0)
   return JSON.stringify(Object.keys(fields).map((list) => inOrder(book[list]).map((row) => tidy(list, row))), round)
 }
+
+// Long texts are only compared, so a fingerprint of 53 bits will do (cyrb53, by
+// bryc, public domain). It keeps what is remembered small.
+function print(text) {
+  let [a, b] = [0xdeadbeef, 0x41c6ce57]
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i)
+    a = Math.imul(a ^ code, 2654435761)
+    b = Math.imul(b ^ code, 1597334677)
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909)
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909)
+  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36)
+}
 const byKey = (list, value, key = 'key') => Object.fromEntries(list.map((item) => [item[key], value(item)]))
 
-/** Everything that is synced, as plain texts to compare. */
+/** Everything that is synced, as short texts to compare. */
 export const piecesOf = ({ records, choices, books, binders }) => ({
-  text: byKey(records, textOf),
+  text: byKey(records, (record) => print(textOf(record))),
   places: byKey(records, (record) => [...booksOf(record)].sort().join()),
   books: byKey(books, ({ name }) => name, 'id'),
   picks: { ...choices.picks },
   own: Object.fromEntries(choices.own.map(({ names, grams }) => [names[0], grams])),
-  binders: Object.fromEntries(Object.entries(binders).filter(([, binder]) => binder?.now).map(([id, { now, changed }]) => [id, JSON.stringify([now, changed])])),
+  binders: Object.fromEntries(Object.entries(binders).filter(([, binder]) => binder?.now).map(([id, { now, changed }]) => [id, print(JSON.stringify([now, changed]))])),
 })
 export const nothingSeen = { text: {}, places: {}, books: {}, picks: {}, own: {}, binders: {} }
 
 const keysOf = (...maps) => [...new Set(maps.flatMap((map) => Object.keys(map)))]
 
-/** How many changes here are not in the spreadsheet yet. */
-export function waiting(state, seen) {
+/** `seen` without what is not in the spreadsheet: there it was never deleted. */
+export function onlyIn(sheet, seen) {
+  const there = piecesOf(sheet)
+  return Object.fromEntries(Object.entries(seen).map(([part, pieces]) => [part, Object.fromEntries(Object.entries(pieces).filter(([key]) => key in there[part]))]))
+}
+
+/**
+ * What to remember as agreed: `state` is in the spreadsheet, and `heres` is what
+ * the device held before and holds after. Where the device never had what is in
+ * the spreadsheet, it stays with what it last saw, `old`.
+ */
+export function agreedOn(state, heres, old) {
+  const next = piecesOf(state)
+  const pieces = heres.map(piecesOf)
+  const agreed = {}
+  for (const part of Object.keys(nothingSeen)) {
+    agreed[part] = {}
+    for (const key of keysOf(next[part], old[part], ...pieces.map((p) => p[part]))) {
+      const value = pieces.some((p) => p[part][key] === next[part][key]) ? next[part][key] : old[part][key]
+      if (value !== undefined) agreed[part][key] = value
+    }
+  }
+  return agreed
+}
+
+/** How many changes here are not in the spreadsheet yet. `unread` are the keys that cannot go there. */
+export function waiting(state, { seen, unread = [] }) {
   const now = piecesOf(state)
   const differ = (part) => keysOf(now[part], seen[part]).filter((key) => now[part][key] !== seen[part][key])
   const rest = ['books', 'picks', 'own', 'binders'].flatMap(differ).length
-  return new Set([...differ('text'), ...differ('places')]).size + (rest ? 1 : 0)
+  return [...new Set([...differ('text'), ...differ('places')])].filter((key) => !unread.includes(key)).length + (rest ? 1 : 0)
 }
 
 // Whose version counts: 'mine', 'theirs', or 'both' when both changed it.
@@ -55,7 +96,8 @@ function sideOf(seen, mine, theirs) {
 }
 const later = (a, b) => (Date.parse(a) || 0) > (Date.parse(b) || 0)
 
-function otherVersion(record, taken) {
+/** The same recipe as one of its own, to keep beside the first. */
+export function otherVersion(record, taken) {
   const id = freeId(`${record.book.recipes[0].id}-other-version`, taken)
   const { recipes: [recipe], ingredients, steps, notes } = rename(record, id).book
   // Rows of their own, because ids may not repeat between recipes.
@@ -75,11 +117,11 @@ export function merge(mine, sheet, seen, { missing } = {}) {
   const [here, there] = [piecesOf(mine), piecesOf(sheet)]
   const [myRecords, theirRecords] = [mine, sheet].map(({ records }) => new Map(records.map((r) => [r.key, r])))
   const unread = new Set(sheet.unread.map(({ key }) => key))
-  const lost = sheet.unread.find(({ key }) => !myRecords.has(key) && !(key in was.text))
-  if (lost) throw new Trouble(`“${lost.title}” cannot be read from the spreadsheet. Correct it there, or bring it back with File > Version history, then sync again.`)
-  const known = new Set(mine.records.map((r) => r.book.recipes[0].id))
+  // Lines without a recipe are fine when the recipe's own row was deleted.
+  const inSheet = new Set([...theirRecords.keys(), ...unread])
+  const known = new Set(mine.records.filter((r) => !inSheet.has(r.key)).map((r) => r.book.recipes[0].id))
   const stray = sheet.strays.find((id) => !known.has(id))
-  if (stray) throw new Trouble(`The spreadsheet has lines for “${stray}”, but no such id in the “Recipes” tab. Correct the recipeId of those lines or delete them, then sync again.`)
+  if (stray) throw new Trouble(`The spreadsheet has lines for “${stray}”, but no such id in the “Recipes” tab. Make the id there and the recipeId of those lines the same, or delete the lines, then sync again.`)
 
   const pick = new Map()
   for (const key of new Set([...theirRecords.keys(), ...myRecords.keys()])) {
@@ -87,16 +129,15 @@ export function merge(mine, sheet, seen, { missing } = {}) {
     let side = unread.has(key) ? 'mine' : sideOf(was.text[key], m, t)
     if (side === 'both' && m === undefined) side = 'theirs'
     else if (side === 'both' && t === undefined) side = 'mine'
-    else if (side === 'both' && !seen) side = later(theirRecords.get(key).changed, myRecords.get(key).changed) ? 'theirs' : 'mine'
     pick.set(key, side)
   }
-  const hurt = [...pick].filter(([key, side]) => side === 'theirs' && myRecords.has(key) && (!theirRecords.has(key) || ['ingredients', 'steps'].some((list) => myRecords.get(key).book[list].length && !theirRecords.get(key).book[list].length))).map(([key]) => key)
+  const hurt = [...pick].filter(([key, side]) => side === 'theirs' && myRecords.has(key) && (!theirRecords.has(key) || ['ingredients', 'steps', 'notes'].some((list) => myRecords.get(key).book[list].length && !theirRecords.get(key).book[list].length))).map(([key]) => key)
   if (hurt.length >= 5 || (hurt.length > 1 && hurt.length === mine.records.length)) {
     if (!missing) return { many: hurt.length }
     if (missing === 'keep') for (const key of hurt) pick.set(key, 'mine')
   }
 
-  const count = { added: 0, updated: 0, removed: 0, both: [], unread: unread.size }
+  const count = { added: 0, updated: 0, removed: 0, both: [], unread: sheet.unread.map(({ title }) => title) }
   const records = []
   const others = []
   for (const [key, side] of pick) {
@@ -124,10 +165,10 @@ export function merge(mine, sheet, seen, { missing } = {}) {
 
   // Ids must be unique. Those in the spreadsheet stay.
   const idOf = (record) => record.book.recipes[0].id
-  const taken = records.filter((r) => theirRecords.has(r.key)).map((r) => idOf(theirRecords.get(r.key)))
+  const taken = [...sheet.unread.map(({ id }) => id), ...records.filter((r) => theirRecords.has(r.key)).map((r) => idOf(theirRecords.get(r.key)))]
   const named = records.map((record) => {
     const theirs = theirRecords.get(record.key)
-    const id = theirs ? idOf(theirs) : freeId(idOf(record), taken)
+    const id = theirs ? idOf(theirs) : unread.has(record.key) ? idOf(record) : freeId(idOf(record), taken)
     if (!theirs) taken.push(id)
     return idOf(record) === id ? record : rename(record, id)
   })
@@ -142,9 +183,9 @@ export function merge(mine, sheet, seen, { missing } = {}) {
   const binders = {}
   for (const id of keysOf(sheet.binders, mine.binders).filter((name) => shelf.has(name))) {
     const [m, t] = [mine.binders[id], sheet.binders[id]]
-    let side = there.binders[id] === undefined ? 'mine' : sideOf(was.binders[id], here.binders[id], there.binders[id])
-    if (side === 'both') side = later(t.changed, m?.changed) ? 'theirs' : 'mine'
-    const { now, changed } = side === 'theirs' ? t : m
+    let side = sheet.damaged[id] ? 'mine' : sideOf(was.binders[id], here.binders[id], there.binders[id])
+    if (side === 'both') side = t && (!here.binders[id] || later(t.changed, m.changed)) ? 'theirs' : 'mine'
+    const { now, changed } = (side === 'theirs' ? t : m) ?? {}
     if (now) binders[id] = { now, made: m?.made ?? null, changed }
   }
   const settings = (part) => {
@@ -174,7 +215,7 @@ function mergeBooks(mine, sheet, seen) {
   return [...new Set([...there.keys(), ...here.keys()])].flatMap((id) => {
     const [m, t] = [here.get(id), there.get(id)]
     const side = sideOf(seen?.books[id], m?.name, t?.name)
-    const book = side === 'both' ? (!m || (t && later(t.changed, m.changed)) ? t : m) : side === 'theirs' ? t : m
+    const book = side === 'both' ? (!m || (t && (later(t.changed, m.changed) || (m.name === usualName && !later(m.changed, t.changed)))) ? t : m) : side === 'theirs' ? t : m
     return book ? [book] : []
   })
 }
@@ -189,6 +230,7 @@ export function changesTo(state, mine) {
     gone: mine.records.map((r) => r.key).filter((key) => !(key in next.text)),
     ...(!(same('picks') && same('own')) && { choices: state.choices }),
     ...(!same('books') && { books: state.books }),
-    binders: Object.fromEntries(Object.keys(next.binders).filter((id) => next.binders[id] !== now.binders[id]).map((id) => [id, state.binders[id]])),
+    // null removes one, but not a PDF that was only just made.
+    binders: Object.fromEntries(keysOf(next.binders, now.binders).filter((id) => next.binders[id] !== now.binders[id]).map((id) => [id, state.binders[id] ?? (mine.binders[id].made ? { ...mine.binders[id], now: null } : null)])),
   }
 }

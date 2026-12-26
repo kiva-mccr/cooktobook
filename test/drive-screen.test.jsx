@@ -114,3 +114,47 @@ test('asks before many recipes are taken off this device', async () => {
   await waitFor(() => expect(google.tab('Recipes').flat()).toContain('Soup'))
   expect((await load()).records).toHaveLength(6)
 })
+
+test('after another account was chosen, the next tap lets you choose again', async () => {
+  await connect()
+  google.account = 'other@example.com'
+  await press('Synced')
+  await screen.findByText(/^That is another Google account/)
+  google.account = 'cook@example.com'
+  await press('Sync now')
+  await screen.findByText('Synced. Everything is up to date.')
+  expect(asked[1].prompt).toBe('select_account')
+})
+
+test('a change that arrives while you type is kept beside yours', async () => {
+  await connect()
+  await user.click(await screen.findByRole('link', { name: 'Soup' }))
+  await user.click(await screen.findByRole('link', { name: 'Edit' }))
+  await user.type(await screen.findByLabelText(/^Title/), ' of mine')
+  const [record] = (await load()).records
+  const book = { ...record.book, recipes: [{ ...record.book.recipes[0], intro: 'From the phone' }] }
+  await save({ records: [{ ...record, book }] })
+  new BroadcastChannel('cooktobook').postMessage('saved')
+  await new Promise((done) => setTimeout(done, 200))
+  await press('Next: check the weights')
+  await press('Save recipe')
+  await screen.findByText(/both versions are kept/)
+  expect((await load()).records.map((r) => [r.book.recipes[0].title, r.book.recipes[0].intro]).sort()).toEqual([['Soup (other version)', 'From the phone'], ['Soup of mine', '']])
+})
+
+test('one failed save does not stop the next', async () => {
+  await connect()
+  await add('Tea')
+  const put = IDBObjectStore.prototype.put
+  let failed = 0
+  IDBObjectStore.prototype.put = function (value, key) {
+    if (key === 'drive' && value.at !== undefined && !failed++) throw new Error('full')
+    return put.call(this, value, key)
+  }
+  open()
+  await screen.findByText(/^Syncing did not work/, undefined, { timeout: 15000 })
+  IDBObjectStore.prototype.put = put
+  await user.click(await screen.findByRole('button', { name: 'Close' }))
+  await press('Disconnect')
+  await screen.findByText(/on this device only/)
+}, 25000)

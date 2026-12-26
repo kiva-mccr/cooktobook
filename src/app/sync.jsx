@@ -22,12 +22,11 @@ function readPass() {
   }
 }
 const alone = (work) => (navigator.locks ? navigator.locks.request('cooktobook drive', work) : work())
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 
-function outcome({ added, updated, removed, both, unread }) {
+function outcome({ added, updated, removed, both, unread }, quiet) {
   const news = [added && `${added} added`, updated && `${updated} updated`, removed && `${removed} removed`].filter(Boolean).join(', ')
   const clash = both.length === 1 ? `“${both[0]}” was changed in two places, so both versions are kept.` : both.length > 1 ? `${both.length} recipes were changed in two places, so both versions are kept.` : ''
-  return [news && `From your Google Drive: ${news}.`, clash, unread > 0 && `${plural(unread, 'recipe', 'recipes')} in the spreadsheet could not be read, so yours was kept.`].filter(Boolean).join(' ')
+  return [news && `From your Google Drive: ${news}.`, clash, unread.length > 0 && !quiet && `${unread.map((title) => `“${title}”`).join(', ')} cannot be read in the spreadsheet, and will not sync until you correct it there.`].filter(Boolean).join(' ')
 }
 
 /**
@@ -40,8 +39,10 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
   const [many, setMany] = useState(0)
   const running = useRef(false)
   const last = useRef(0)
+  const otherAccount = useRef(false)
+  const stuck = useRef({ left: 0, times: 0 })
   const drive = data?.drive
-  const left = data && drive ? waiting(data, drive.seen) : 0
+  const left = data && drive ? waiting(data, drive) : 0
 
   function keepPass(next) {
     setPass(next)
@@ -61,14 +62,20 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
       setMany(many ?? 0)
       if (many) return
       await refresh()
-      const said = outcome(count)
+      const said = outcome(count, quiet)
       if (said || !quiet) tell(first ? `Connected. ${said || 'Your recipes are in your Google Drive.'}` : said || 'Synced. Everything is up to date.')
       return true
     } catch (error) {
       if (error instanceof SignedOut) {
         keepPass(null)
         if (!quiet) fail('Google ended the connection. Tap Sync to connect again.')
-      } else if (!(quiet && error.passes)) fail(error instanceof Trouble ? error.message : 'Syncing did not work. Your recipes are safe on this device.')
+      } else {
+        if (error.otherAccount) {
+          otherAccount.current = true
+          keepPass(null)
+        }
+        if (!(quiet && error.passes)) fail(error instanceof Trouble ? error.message : 'Syncing did not work. Your recipes are safe on this device.')
+      }
     } finally {
       running.current = false
       setBusy(false)
@@ -76,14 +83,15 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
   }
 
   // Straight from a tap, with nothing awaited before askGoogle().
-  async function sync() {
+  async function sync(missing) {
     if (running.current) return
-    if (pass?.until > Date.now()) return run(pass)
+    if (pass?.until > Date.now()) return run(pass, { missing })
     try {
-      const next = await askGoogle(drive?.account)
+      const next = await askGoogle(drive?.account, { choose: !drive || otherAccount.current })
       if (!next) return tell('Nothing was changed.')
+      otherAccount.current = false
       keepPass(next)
-      return await run(next, { first: !drive })
+      return await run(next, { first: !drive, missing })
     } catch (error) {
       fail(error instanceof Trouble ? error.message : 'Google did not sign you in. Try again.')
     }
@@ -107,8 +115,10 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
   }, [pass])
   useEffect(() => {
     if (!drive || !pass || many || !left) return
-    // Soon after a change, but never in a tight circle.
-    const timer = setTimeout(() => run(pass, { quiet: true }), Math.max(1500, last.current + 10000 - Date.now()))
+    // Soon after a change, and ever less often when that does not help.
+    stuck.current = { left, times: stuck.current.left === left ? stuck.current.times + 1 : 0 }
+    const pause = Math.min(10000 * 2 ** Math.max(0, stuck.current.times - 3), 600000)
+    const timer = setTimeout(() => run(pass, { quiet: true }), Math.max(1500, last.current + pause - Date.now()))
     return () => clearTimeout(timer)
   }, [data, pass, many])
   // Back in the app: see whether another device changed something.
@@ -120,8 +130,7 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
     return () => document.removeEventListener('visibilitychange', look)
   }, [drive?.at, pass, many])
 
-  const answer = (missing) => run(pass, { missing })
-  return { on: Boolean(drive), signedIn: Boolean(pass), drive, busy, left, many, sync, disconnect, answer }
+  return { on: Boolean(drive), signedIn: Boolean(pass), drive, busy, left, many, sync: () => sync(), disconnect, answer: sync }
 }
 
 export function SyncButton({ drive: { signedIn, busy, left, sync } }) {

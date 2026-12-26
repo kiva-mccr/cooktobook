@@ -25,6 +25,7 @@ import { clientId } from './drive.js'
 import { Form } from './form.jsx'
 import { Recipe } from './recipe.jsx'
 import { ChooseRecipes, NewBook, Recipes } from './recipes.jsx'
+import { otherVersion } from './merge.js'
 import { counted } from './select.jsx'
 import { changedRecord, load, newRecord, onOtherTab, save, wholeBook } from './store.js'
 import { Connect, ManyGone, SyncButton, useDrive } from './sync.jsx'
@@ -195,9 +196,11 @@ export function App() {
     const moved = old ? notes.filter((n, i) => n.on !== old.book.notes[i].on).length : 0
     const text = ({ notes: _, ...rest }) => JSON.stringify(rest)
     const replaced = old && text(old.book) !== text(from.book)
+    // With Google Drive, the change is probably from another device.
+    const beside = replaced && drive.on && otherVersion(old, [...records.map(idOf), idOf(saved)])
     const place = shelf.find((b) => isIn(saved, b.id))
-    const said = ['Saved on this device.', !old && !isIn(saved, here.id) && `It is in “${place.name}”.`, replaced && 'This replaced a change made in the meantime.', lines > 0 && `${plural(lines, 'line', 'lines')} in other recipes got a weight too.`, moved > 0 && `${plural(moved, 'note', 'notes')} moved to the end, because the line is gone.`]
-    if (!(await keep({ records: [saved, ...changed], choices: picks }, said.filter(Boolean).join(' '), replaced ? () => keep({ records: [old] }, 'The other change is back.') : undefined))) return
+    const said = ['Saved on this device.', !old && !isIn(saved, here.id) && `It is in “${place.name}”.`, replaced && (beside ? 'It was changed elsewhere in the meantime, so both versions are kept.' : 'This replaced a change made in the meantime.'), lines > 0 && `${plural(lines, 'line', 'lines')} in other recipes got a weight too.`, moved > 0 && `${plural(moved, 'note', 'notes')} moved to the end, because the line is gone.`]
+    if (!(await keep({ records: [saved, ...changed, ...(beside ? [beside] : [])], choices: picks }, said.filter(Boolean).join(' '), replaced && !beside ? () => keep({ records: [old] }, 'The other change is back.') : undefined))) return
     if (typed) typing.write(slotOf(key), null)
     setDraft(null)
     go('recipe', idOf(saved))
@@ -246,7 +249,11 @@ export function App() {
   // Changes to books are made one after the other, and to what is saved by then:
   // another tab, or a quick second tap, may have changed it.
   const line = useRef(Promise.resolve())
-  const inTurn = (work) => (line.current = line.current.then(work))
+  function inTurn(work) {
+    const done = line.current.then(work)
+    line.current = done.catch(() => {}) // One failure must not stop the next.
+    return done
+  }
   const drive = useDrive({ data, refresh, inTurn, tell: (text) => (setTrouble(''), setToast({ text })), fail: setTrouble })
   const keepBooks = (change, said, { binders, undo } = {}) =>
     inTurn(async () => {

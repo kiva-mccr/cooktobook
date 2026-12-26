@@ -50,7 +50,20 @@ export function makeGoogle(account = 'cook@example.com') {
         if (grow) by(grow.sheetId)[grow.dimension === 'ROWS' ? 'rowCount' : 'columnCount'] += grow.length
         if (write) {
           const { rowCount, columnCount } = by(write.range.sheetId)
-          const cells = write.rows.map((row) => row.values.map(({ userEnteredValue: value }) => (value ? Object.values(value)[0] : '')))
+          const { startColumnIndex: from, endColumnIndex: to = Infinity } = write.range
+          const { cells: old } = by(write.range.sheetId)
+          const part = write.rows.map((row) => row.values.map(({ userEnteredValue: value }) => (value ? Object.values(value)[0] : '')))
+          if (part.some((row) => row.length > to - from)) return json({ error: { message: 'outside the range' } }, 400)
+          const cells = Array.from({ length: Math.max(old.length, part.length) }, (_, i) => {
+            const row = [...(old[i] ?? [])].slice(0, from)
+            while (row.length < from) row.push('')
+            row.push(...(part[i] ?? []))
+            if (old[i]?.length > to) {
+              while (row.length < to) row.push('')
+              row.push(...old[i].slice(to))
+            }
+            return row
+          })
           if (cells.length > rowCount || cells.some((row) => row.length > columnCount)) return json({ error: { message: 'outside the grid' } }, 400)
           if (cells.flat().some((cell) => String(cell).length > 50000)) return json({ error: { message: 'more than the maximum of 50000 characters' } }, 400)
           by(write.range.sheetId).cells = cells

@@ -3,8 +3,9 @@
 //
 // Rules and pitfalls:
 // - People edit the spreadsheet by hand. What cannot be read is never taken for
-//   deleted: it is listed in `unread`, or reading stops with a Trouble that says
-//   in plain words what to correct.
+//   deleted and never written over: its rows are kept in `unread` or `damaged`
+//   and put back as they are, or reading stops with a Trouble that says in plain
+//   words what to correct.
 // - The columns of the first four tabs follow from the recipe format (`fields`
 //   in recipe.js), and are found by their heading. So a new field needs nothing
 //   here, as long as recipes without it are still valid. Raise `format` only for
@@ -15,7 +16,7 @@
 // - Columns that people add are carried along with their row.
 // - A cell holds 50,000 characters. Long settings go on in the next cells.
 import * as v from 'valibot'
-import { noChoices, reweigh, withSalts } from '../engine/check.js'
+import { leaveOut, noChoices, reweigh, withSalts } from '../engine/check.js'
 import { checkBook, fields, makeRecipe, newId, settleNotes, slug } from '../engine/recipe.js'
 import { Binder } from './binder.js'
 import { booksOf } from './books.js'
@@ -32,6 +33,8 @@ const columns = {
   Settings: ['name', 'value'],
 }
 export const tabNames = Object.keys(columns)
+/** How many columns are ours. They come first; what people add comes after. */
+export const widthOf = (tab) => (tab === 'Settings' ? Infinity : columns[tab].length)
 
 const blank = (cell) => cell === undefined || cell === null || cell === ''
 const isDate = (text) => v.is(v.pipe(v.string(), v.isoTimestamp()), text)
@@ -43,7 +46,7 @@ function fromCell(schema, cell) {
     if (inner.type === 'nullable') none = null
     inner = inner.wrapped
   }
-  if (blank(cell)) return inner !== schema ? none : inner.type === 'string' ? '' : inner.type === 'array' ? [] : undefined
+  if (blank(cell) || (!['string', 'picklist'].includes(inner.type) && !String(cell).trim())) return inner !== schema ? none : inner.type === 'string' ? '' : inner.type === 'array' ? [] : undefined
   if (inner.type === 'number') return typeof cell === 'string' ? Number(cell) : cell
   if (inner.type === 'boolean') return cell === true || /^true$/i.test(cell)
   if (['array', 'strict_object', 'object', 'record'].includes(inner.type)) return JSON.parse(cell)
@@ -66,7 +69,7 @@ function rowsOf(tab, values) {
 }
 
 function readSettings(rows) {
-  const found = { devices: {}, picks: {}, own: [], binders: {}, others: [] }
+  const found = { devices: {}, picks: {}, own: [], binders: {}, damaged: {}, others: [] }
   for (const row of rows.slice(1)) {
     const [name, ...cells] = row
     if (blank(name)) continue
@@ -80,15 +83,24 @@ function readSettings(rows) {
       else if (kind === 'weight' && Number(value) > 0) found.own.push({ names: [rest], grams: Number(value), amount: 1, unit: 'cup', liquid: true })
       else if (kind === 'binder') found.binders[rest] = v.parse(Binder, JSON.parse(value))
       else found.others.push(row)
-    } catch {} // A damaged printed binder is left out. The rest is checked below.
+    } catch {
+      // Also a binder from a newer app. The rest is checked below.
+      if (kind === 'binder') found.damaged[rest] = row
+    }
   }
   return found
 }
 
+const textRead = (readAs) => /^\w+: (.*)$/s.exec(readAs ?? '')?.[1]
 function readLine(line, readAs, { measures, choices }) {
   const original = line.original.replace(/\s*\n\s*/g, ' ').trim()
-  if (readAs === `${measures}: ${line.original}`) return line
-  const [, text] = /^\w+: (.*)$/s.exec(readAs ?? '') ?? []
+  if (readAs === `${measures}: ${line.original}`) {
+    // A weight that was typed in, or emptied, by hand.
+    const weighed = ['weighed', 'given'].includes(line.status)
+    if (weighed && line.grams === null) return leaveOut(line)
+    return !weighed && line.grams !== null ? { ...line, status: 'given', reason: '' } : line
+  }
+  const text = textRead(readAs)
   // Only the size of the cups was changed.
   if (text === line.original) return ['left as written', 'heading'].includes(line.reason) ? line : reweigh(line, { measures, choices })
   const [read] = makeRecipe({ title: 'x', ingredients: original, measures }, { choices }).ingredients
@@ -105,13 +117,13 @@ function inOrder(rows) {
 
 /**
  * Reads the tabs, each a list of rows of cells. Returns what the app keeps, with
- * `unread` recipes ({ key, title }), `strays`: the recipe ids that have lines but
+ * `unread` recipes ({ key, id, title, rows }), `strays`: the recipe ids that have lines but
  * no row in Recipes, and what writeSheet() needs to put everything back.
  */
 export function readSheet(values) {
-  const nothing = { records: [], choices: noChoices, books: [], binders: {}, unread: [], strays: [], devices: {}, others: [], added: {}, extras: {} }
+  const nothing = { records: [], choices: noChoices, books: [], binders: {}, unread: [], strays: [], devices: {}, damaged: {}, others: [], added: {}, extras: {} }
   if (tabNames.every((tab) => values[tab].every((row) => row.every(blank)))) return { ...nothing, empty: true }
-  const { format: found, headings, devices, picks, own, binders, others } = readSettings(values.Settings)
+  const { format: found, headings, devices, picks, own, binders, damaged, others } = readSettings(values.Settings)
   if (found > format) throw new Trouble('The spreadsheet was saved by a newer CookToBook. Reload the page and try again.')
   if (!found || !headings) throw new Trouble('The “Settings” tab of the spreadsheet is damaged. In Google Sheets, use File > Version history to bring it back, then sync again.')
 
@@ -138,7 +150,7 @@ export function readSheet(values) {
       taken.add(name)
     }
     keepExtra('Recipes', key, row)
-    return { key, id, title, cells, rows: { Ingredients: [], Steps: [], Notes: [] } }
+    return { key, id, title, cells: { ...cells, key, id }, rows: { Ingredients: [], Steps: [], Notes: [] } }
   })
   const byId = new Map(recipes.map((recipe) => [recipe.id, recipe]))
   const strays = new Set()
@@ -167,9 +179,9 @@ export function readSheet(values) {
       const recipe = decode('recipes', { ...cells, id, title, measures: cells.measures || 'us' })
       const steps = inOrder(rows.Steps.map((row) => decode('steps', row)))
       const typed = rows.Ingredients.map((row) => decode('ingredients', row))
-      const options = { measures: recipe.measures, choices: withSalts(choices, typed.filter((line) => line.match && line.marks.length)) }
+      const options = { measures: recipe.measures, choices: withSalts(choices, typed.filter((line, i) => line.match && line.marks.length && textRead(rows.Ingredients[i].readAs) === line.original)) }
       const ingredients = inOrder(typed.map((line, i) => readLine(line, rows.Ingredients[i].readAs, options)))
-      const notes = settleNotes(rows.Notes.map((row) => decode('notes', row)), { ingredients, steps })
+      const notes = settleNotes(rows.Notes.map((row) => decode('notes', { ...row, kind: row.kind || 'tip' })), { ingredients, steps })
       const book = { recipes: [recipe], ingredients, steps, notes }
       if (checkBook(book).length) throw new Error('not a recipe')
       return [{
@@ -180,7 +192,7 @@ export function readSheet(values) {
         book,
       }]
     } catch {
-      unread.push({ key, title: title || id })
+      unread.push({ key, id, title: title || id, rows: { Recipes: [cells], ...rows } })
       return []
     }
   })
@@ -191,15 +203,17 @@ export function readSheet(values) {
     keepExtra('Books', book.id, row)
     return book
   })
-  return { records, choices, books: books.filter((b, i) => books.findIndex(({ id }) => id === b.id) === i), binders, unread, strays: [...strays], devices, others, added, extras }
+  return { records, choices, books: books.filter((b, i) => books.findIndex(({ id }) => id === b.id) === i), binders, unread, strays: [...strays], devices, damaged, others, added, extras }
 }
 
 /** The tabs that hold `state`. `sheet` is what readSheet() found before. */
-export function writeSheet({ records, choices, books, binders }, { devices, others, added, extras }) {
+export function writeSheet({ records: everything, choices, books, binders }, { unread, devices, damaged, others, added, extras }) {
+  const records = everything.filter(({ key }) => !unread.some((recipe) => recipe.key === key))
   const tabs = {}
   const table = (tab, rows) => {
     const names = [...columns[tab], ...(added[tab] ?? [])]
-    tabs[tab] = [names, ...rows.map(([id, row]) => [...columns[tab].map((name) => toCell(row[name])), ...(extras[`${tab} ${id}`] ?? (added[tab] ?? []).map(() => ''))])]
+    const asTheyWere = unread.flatMap((recipe) => (recipe.rows[tab] ?? []).map((cells) => [tab === 'Recipes' ? cells.key : cells.id, cells]))
+    tabs[tab] = [names, ...[...rows, ...asTheyWere].map(([id, row]) => [...columns[tab].map((name) => toCell(row[name])), ...(extras[`${tab} ${id}`] ?? (added[tab] ?? []).map(() => ''))])]
   }
   table('Recipes', records.map((r) => [r.key, { ...r.book.recipes[0], key: r.key, books: booksOf(r).join(', '), changed: r.changed, sorted: r.sorted }]))
   const all = (list) => records.flatMap((r) => [...r.book[list]].sort((a, b) => a.order - b.order || 0).map((row) => [row.id, row, r.book.recipes[0].measures]))
@@ -216,7 +230,8 @@ export function writeSheet({ records, choices, books, binders }, { devices, othe
     ['devices', ...long(devices)],
     ...Object.entries(choices.picks).map(([name, match]) => [`match: ${name}`, match]),
     ...choices.own.map(({ names, grams }) => [`weight: ${names[0]}`, grams]),
-    ...Object.entries(binders).map(([id, binder]) => [`binder ${id}`, ...long(binder)]),
+    ...Object.values(damaged),
+    ...Object.entries(binders).filter(([id]) => !damaged[id]).map(([id, binder]) => [`binder ${id}`, ...long(binder)]),
     ...others,
   ]
   for (const rows of Object.values(tabs)) {

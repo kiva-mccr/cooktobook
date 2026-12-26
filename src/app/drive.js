@@ -11,11 +11,13 @@
 // - Write the spreadsheet first, then the device. The other way round, a failed
 //   write would make a second copy of a clash at the next try.
 // - Sheets has no lock, so a device that read just before us can write over what
-//   we wrote. Each device therefore numbers its writes in "devices". If our last
-//   number is not there, our write is gone, and we compare with how it was
-//   `before` that write.
-import { changesTo, merge, nothingSeen, piecesOf } from './merge.js'
-import { readSheet, tabNames, Trouble, writeSheet } from './sheet.js'
+//   we wrote. Each device therefore numbers its writes in "devices", and `log`
+//   remembers what was agreed at each. We compare with the number that is in the
+//   spreadsheet. It is noted before writing, in case the answer never comes.
+// - Columns that people added are only written when their rows moved, because a
+//   formula or date in them then becomes plain text.
+import { agreedOn, changesTo, merge, nothingSeen, onlyIn, piecesOf } from './merge.js'
+import { readSheet, tabNames, Trouble, widthOf, writeSheet } from './sheet.js'
 import { load, update } from './store.js'
 
 export const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? ''
@@ -39,8 +41,8 @@ export function loadGoogle() {
   }))
 }
 
-/** Opens Google's window. Gives { token, until }, or null when it was closed. */
-export function askGoogle(account) {
+/** Opens Google's window, where `choose` lets the user pick an account. Gives { token, until }, or null when it was closed. */
+export function askGoogle(account, { choose = !account } = {}) {
   return new Promise((resolve, reject) => {
     const oauth = globalThis.google?.accounts?.oauth2
     if (!oauth) {
@@ -50,7 +52,7 @@ export function askGoogle(account) {
     oauth.initTokenClient({
       client_id: clientId,
       scope,
-      prompt: account ? '' : 'select_account',
+      prompt: choose ? 'select_account' : '',
       ...(account && { login_hint: account }),
       callback: (answer) => {
         if (answer.error === 'access_denied') resolve(null)
@@ -76,7 +78,9 @@ async function call(token, url, body) {
   if (response.ok) return response.json()
   if (response.status === 401) throw new SignedOut()
   const { error } = await response.json().catch(() => ({}))
-  const busy = response.status === 429 || response.status >= 500 || /rate|quota/i.test(error?.errors?.[0]?.reason ?? error?.status ?? '')
+  const reason = error?.errors?.[0]?.reason ?? error?.status ?? ''
+  if (/storageQuota/i.test(reason)) throw new Trouble('Your Google Drive is full. Make some room there, then sync again. Your changes are safe on this device.')
+  const busy = response.status === 429 || response.status >= 500 || /rateLimit|RESOURCE_EXHAUSTED/i.test(reason)
   const trouble = new Trouble(busy ? 'Google is busy. Your changes are safe on this device. Try again in a minute.' : `Google refused this: ${error?.message ?? response.status}`)
   trouble.status = response.status
   throw busy ? passing(trouble) : trouble
@@ -128,18 +132,22 @@ const trimmed = (rows) => {
 
 const cellOf = (value) => (value === '' ? {} : { userEnteredValue: { [`${typeof value === 'boolean' ? 'bool' : typeof value}Value`]: value } })
 
+const extrasOf = (rows, tab) => trimmed(rows.map((row) => row.slice(widthOf(tab))))
+
 // One request, so that it is written whole or not at all. Every tab goes along,
 // and `range` clears what is not in `rows`: if another device wrote just now, a
 // part of its rows between ours would be worse than none. Typed values, or "1/2"
-// would become a date.
-async function writeTabs(token, file, tabs, next) {
+// would become a date; and no number format, or it would stay one.
+async function writeTabs(token, file, { tabs, values }, next) {
   const requests = tabNames.flatMap((name) => {
     const { sheetId, gridProperties } = tabs.find(({ title }) => title === name)
-    const width = Math.max(...next[name].map((row) => row.length))
+    const [ours, width] = [widthOf(name), Math.max(...next[name].map((row) => row.length))]
     const short = [['ROWS', next[name].length - gridProperties.rowCount], ['COLUMNS', width - gridProperties.columnCount]].filter(([, length]) => length > 0)
+    const write = (from, to, fields) => ({ updateCells: { range: { sheetId, startColumnIndex: from, ...(to < Infinity && { endColumnIndex: to }) }, fields, rows: next[name].map((row) => ({ values: row.slice(from, to).map(cellOf) })) } })
     return [
       ...short.map(([dimension, length]) => ({ appendDimension: { sheetId, dimension, length } })),
-      { updateCells: { range: { sheetId }, fields: 'userEnteredValue', rows: next[name].map((row) => ({ values: row.map(cellOf) })) } },
+      write(0, ours, 'userEnteredValue,userEnteredFormat.numberFormat'),
+      ...(extrasOf(values[name], name) === extrasOf(next[name], name) ? [] : [write(ours, Infinity, 'userEnteredValue')]),
     ]
   })
   await call(token, `${sheets}/${file}:batchUpdate`, { requests })
@@ -153,56 +161,71 @@ export async function syncOnce(token, { missing, inTurn = (work) => work() } = {
   const mine = await load()
   const { drive } = mine
   const { user } = await call(token, 'https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)')
-  if (drive && drive.account !== user.emailAddress) throw new Trouble(`That is another Google account. This device is connected to ${drive.account}. To switch, disconnect first.`)
+  if (drive && drive.account !== user.emailAddress) throw Object.assign(new Trouble(`That is another Google account. This device is connected to ${drive.account}. Tap Sync to choose that one, or disconnect first to switch.`), { otherAccount: true })
   const file = await findFile(token, drive?.file)
   const found = await readTabs(token, file)
   const sheet = readSheet(found.values)
 
   const own = drive?.file === file ? drive : undefined
-  const device = own?.device ?? crypto.randomUUID().slice(0, 8)
-  const written = (sheet.devices[device] ?? 0) >= (own?.writes ?? 0)
-  const seen = !own || sheet.empty ? null : written ? own.seen : own.before
+  const device = drive?.device ?? crypto.randomUUID().slice(0, 8)
+  const number = sheet.devices[device] ?? 0
+  let seen = null
+  if (own && !sheet.empty) seen = number === own.writes ? own.seen : own.log.find((entry) => entry.number === number)?.seen ?? null
+  // Another file, or an emptied one: what is not in it was not deleted.
+  else if (drive) seen = onlyIn(sheet, drive.seen)
   const { many, state, count } = merge(mine, sheet, seen, { missing })
   if (many) return { many }
 
-  let writes = own?.writes ?? 0
+  const old = seen ?? nothingSeen
+  const kept = { file, account: user.emailAddress, device, unread: sheet.unread.map(({ key }) => key) }
+  // Synced in another tab, disconnected or connected again.
+  let known = drive
+  const changed = (latest) => JSON.stringify(latest.drive) !== JSON.stringify(known)
+  let [writes, log] = [own?.writes ?? number, own?.log ?? []]
   let next = writeSheet(state, sheet)
-  const write = tabNames.some((name) => trimmed(found.values[name]) !== trimmed(next[name]))
-  if (write) {
-    writes = Math.max(writes, sheet.devices[device] ?? 0) + 1
-    next = writeSheet(state, { ...sheet, devices: { ...sheet.devices, [device]: writes } })
-    await writeTabs(token, file, found.tabs, next)
+  if (tabNames.some((name) => trimmed(found.values[name]) !== trimmed(next[name]))) {
+    const last = Math.max(writes, number, ...log.map((entry) => entry.number)) + 1
+    log = [...log, { number: last, seen: agreedOn(state, [mine], old) }].slice(-10)
+    let busy = false
+    // At a first meeting nothing is noted: "connected" must not come too soon.
+    if (own) {
+      await update((latest) => {
+        busy = changed(latest)
+        return busy ? {} : { drive: { ...drive, log } }
+      })
+      known = { ...drive, log }
+    }
+    if (busy) return { count: { ...count, added: 0, updated: 0, removed: 0, both: [] } }
+    next = writeSheet(state, { ...sheet, devices: { ...sheet.devices, [device]: last } })
+    await writeTabs(token, file, found, next)
+    writes = last
   }
 
   await inTurn(() =>
     update((latest) => {
-      // Disconnected meanwhile, or synced in another tab.
-      if (JSON.stringify(latest.drive) !== JSON.stringify(drive)) return {}
-      const changes = changesTo(state, mine)
-      const [was, now, agreed] = [piecesOf(mine), piecesOf(latest), piecesOf(state)]
-      // What was edited while we were busy stays as it is. It is compared with
-      // the last sync next time, so that nothing is written over unseen.
-      const old = seen ?? nothingSeen
-      const edited = (key) => was.text[key] !== now.text[key] || was.places[key] !== now.places[key]
-      for (const part of ['text', 'places']) {
-        for (const key of new Set([...Object.keys(was.text), ...Object.keys(now.text)])) {
-          // What we wrote was the text from here: only the new edit is to come.
-          if (!edited(key) || agreed[part][key] === was[part][key]) continue
-          if (old[part][key] === undefined) delete agreed[part][key]
-          else agreed[part][key] = old[part][key]
-        }
+      if (changed(latest)) return {}
+      // What was edited while we were busy stays as it is, and goes along next time.
+      const { records, gone, choices, books, binders } = changesTo(state, mine)
+      const [was, now] = [piecesOf(mine), piecesOf(latest)]
+      const same = (...parts) => parts.every((part) => JSON.stringify(was[part]) === JSON.stringify(now[part]))
+      const untouched = (key) => was.text[key] === now.text[key] && was.places[key] === now.places[key]
+      const changes = {
+        records: records.filter(({ key }) => untouched(key)),
+        gone: gone.filter(untouched),
+        ...(same('picks', 'own') && { choices }),
+        ...(same('books') && { books }),
+        binders: same('binders') ? Object.fromEntries(Object.entries(binders).map(([id, binder]) => [id, binder && { ...binder, made: latest.binders[id]?.made ?? null }])) : {},
       }
-      const records = changes.records.filter(({ key }) => !edited(key))
-      const gone = changes.gone.filter((key) => !edited(key))
-      const same = (part) => JSON.stringify(was[part]) === JSON.stringify(now[part])
-      const parts = {}
-      if (same('picks') && same('own')) parts.choices = changes.choices
-      else Object.assign(agreed, { picks: old.picks, own: old.own })
-      if (same('books')) parts.books = changes.books
-      else agreed.books = old.books
-      if (same('binders')) parts.binders = Object.fromEntries(Object.entries(changes.binders).map(([id, binder]) => [id, { ...binder, made: latest.binders[id]?.made ?? null }]))
-      else agreed.binders = old.binders
-      return { ...parts, records, gone, drive: { file, account: user.emailAddress, device, writes, seen: agreed, before: write ? old : own?.before ?? old, at: new Date().toISOString() } }
+      const put = new Set([...changes.gone, ...changes.records.map(({ key }) => key)])
+      const after = {
+        records: [...latest.records.filter(({ key }) => !put.has(key)), ...changes.records],
+        choices: changes.choices ?? latest.choices,
+        books: changes.books ?? latest.books,
+        binders: { ...latest.binders, ...changes.binders },
+      }
+      const seenNow = agreedOn(state, [mine, after], old)
+      for (const { key } of sheet.unread) for (const part of ['text', 'places']) old[part][key] === undefined ? delete seenNow[part][key] : (seenNow[part][key] = old[part][key])
+      return { ...changes, drive: { ...kept, writes, seen: seenNow, log: log.map((entry) => (entry.number === writes ? { ...entry, seen: seenNow } : entry)), at: new Date().toISOString() } }
     }),
   )
   return { count }
