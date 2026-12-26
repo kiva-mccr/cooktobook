@@ -227,13 +227,13 @@ export function App() {
       for (const key of keys) typing.write(key, null)
       setDraft((now) => (keys.includes(now?.key) ? null : now))
       go('recipes')
-      main.current.focus({ preventScroll: true }) // The button is gone.
+      main.current?.focus({ preventScroll: true }) // The button is gone.
       return true
     })
   async function takeOut(keys) {
     const what = keys.length === 1 ? `“${records.find((r) => r.key === keys[0]).book.recipes[0].title}”` : counted(keys.length)
     if (!(await sortRecipes(keys.map((key) => [key, false]), here.id, `Took ${what} out of ${here.name}. Still under All recipes.`))) return false
-    main.current.focus({ preventScroll: true })
+    main.current?.focus({ preventScroll: true })
     return true
   }
   function openBook(id) {
@@ -270,11 +270,11 @@ export function App() {
     const back = async () => {
       if (!(await keepBooks((list) => list.toSpliced(at, 0, here), 'Put back.', { binders: { [here.id]: binder } }))) return
       openBook(here.id)
-      main.current.focus({ preventScroll: true })
+      main.current?.focus({ preventScroll: true })
     }
     if (!(await keepBooks((list) => list.filter((b) => b.id !== here.id), `Deleted the book “${here.name}”, but not its recipes.`, { binders: { [here.id]: null }, undo: back }))) return
     openBook(all.id)
-    main.current.focus({ preventScroll: true }) // The button is gone.
+    main.current?.focus({ preventScroll: true }) // The button is gone.
   }
   async function chooseRecipes(moves) {
     if (!moves.length || (await sortRecipes(moves, here.id, 'Saved on this device.'))) go('recipes')
