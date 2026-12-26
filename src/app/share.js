@@ -12,9 +12,9 @@
 //   short link can unpack to something huge.
 import { allUnits } from '../engine/parse-line.js'
 import { isPourUnit } from '../engine/pour.js'
-import { checkBook, freeId, inOrder, newId, slug } from '../engine/recipe.js'
+import { checkBook, freeId, inOrder, isWhole, newId, slug } from '../engine/recipe.js'
 
-const version = 1
+const version = 2 // 2: notes at the top
 const most = 1_000_000 // bytes
 
 async function through(bytes, stream) {
@@ -43,7 +43,7 @@ export async function pack(book, { stories = false } = {}) {
   const [{ id, photo, ...recipe }] = book.recipes
   const [ingredients, steps] = [inOrder(book.ingredients), inOrder(book.steps)]
   const places = [...ingredients, ...steps].map((row) => row.id)
-  const notes = book.notes.filter((n) => stories || n.kind !== 'story').map(({ on, kind, text }) => ({ on: on === null ? null : places.indexOf(on), kind, text }))
+  const notes = book.notes.filter((n) => stories || n.kind !== 'story').map((n) => ({ on: isWhole(n) ? n.on : places.indexOf(n.on), kind: n.kind, text: n.text }))
   const plain = new TextEncoder().encode(JSON.stringify({ version, recipe, ingredients: ingredients.map(bare), steps: steps.map(bare), notes }))
   const bytes = await through(plain, new CompressionStream('deflate-raw'))
   const packed = btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
@@ -70,7 +70,7 @@ export async function unpack(packed, taken = []) {
       recipes: [{ ...data.recipe, id: recipeId, photo: '' }],
       ingredients,
       steps,
-      notes: data.notes.map(({ on, kind, text }) => ({ id: newId(), recipeId, on: on === null ? null : places[on].id, kind, text })),
+      notes: data.notes.map((n) => ({ id: newId(), recipeId, on: isWhole(n) ? n.on : places[n.on].id, kind: n.kind, text: n.text })),
     }
     if (!checkBook(book).length && ingredients.every(canCount)) return book
   } catch {}

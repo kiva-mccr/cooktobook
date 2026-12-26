@@ -6,7 +6,7 @@ import { checkBook, makeRecipe, reviseRecipe, typedText } from '../src/engine/re
 function recipe() {
   const book = makeRecipe({ title: 'Buns', source: 'Aunt Jo', ingredients: 'For the dough:\n1 cup flour\n1 tsp salt\nFor the icing:\n1 cup lovely sugar', steps: 'Mix the dough well.\nBake for 20 minutes.' })
   const note = (on, text) => ({ id: text, recipeId: 'buns', on, kind: 'tip', text })
-  book.notes = [note(book.ingredients[1].id, 'on salt'), note(book.steps[1].id, 'on baking'), note(null, 'on all')]
+  book.notes = [note(book.ingredients[1].id, 'on salt'), note(book.steps[1].id, 'on baking'), note(null, 'on all'), note('top', 'on top')]
   return book
 }
 const edit = (book, change, options) => reviseRecipe(book, { ...typedText(book), ...change(typedText(book)) }, options)
@@ -42,7 +42,8 @@ test('a note stays with its line when the line is edited or moved', () => {
 test('a note whose line is gone moves to the whole recipe', () => {
   const next = edit(recipe(), (t) => ({ ingredients: t.ingredients.replace('1 tsp salt\n', '') }))
   expect(noteOn(next, 'on salt')).toBe(null)
-  expect(next.notes).toHaveLength(3)
+  expect(noteOn(next, 'on top')).toBe('top')
+  expect(next.notes).toHaveLength(4)
   expect(checkBook(next)).toEqual([])
 })
 

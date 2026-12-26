@@ -52,7 +52,7 @@
 // Text that is certain to take only a few lines. Many line breaks can be typed.
 #let is-short(text, most) = text.len() < most and not text.contains(regex("[\n\r\u{b}\u{c}\u{85}\u{2028}\u{2029}]"))
 // Measuring takes time, so say when the body is `short`.
-#let keep-together(width: 100%, below: auto, short: false, body, ..box) = block(width: width, below: below, if short { block(width: 100%, breakable: false, body, ..box) } else { layout(area => {
+#let keep-together(width: 100%, above: auto, below: auto, short: false, body, ..box) = block(width: width, above: above, below: below, if short { block(width: 100%, breakable: false, body, ..box) } else { layout(area => {
   let long = measure(block(width: area.width, body)).height > 350pt
   block(width: 100%, breakable: long, body, ..box)
 }) })
@@ -169,6 +169,7 @@
   if opt.batch != none {
     block(above: 1em, width: 100%, stroke: rule, inset: (x: 7.5pt, y: 6pt), text(size: s.noteSize * 1pt)[#strong[#opt.batch.name.] #opt.batch.note])
   }
+  for n in notes-on(r, "top") { keep-together(width: reading-width, above: 1em, below: 0.5em, note(n)) }
   if r.ingredients.len() > 0 { heading-line("Ingredients") }
   // A section name used twice stays in both places.
   let groups = ()

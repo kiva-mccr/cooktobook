@@ -61,7 +61,7 @@ test('a second device gets everything, exactly as it was', async () => {
   const [laptop, phone] = [await device(), await device()]
   await laptop.add('Pound cake', { ingredients: 'For the cake:\n1/3 cup butter, melted\n2–3 eggs\n1 (14 oz) can milk\n= salt to taste\nFor the top:\n½ cup sugar', yield: '12', intro: '1/2' })
   const cake = await laptop.get('Pound cake')
-  cake.book.notes.push({ id: 'n1', recipeId: cake.book.recipes[0].id, on: cake.book.ingredients[1].id, kind: 'tip', text: 'Use\ngood butter 🧈' })
+  cake.book.notes.push({ id: 'n1', recipeId: cake.book.recipes[0].id, on: cake.book.ingredients[1].id, kind: 'tip', text: 'Use\ngood butter 🧈' }, { id: 'n2', recipeId: cake.book.recipes[0].id, on: 'top', kind: 'story', text: 'From Grandpa' })
   const choices = { picks: { 'my flour': 'bread flour' }, own: [{ names: ['x (my own weight)'], grams: 130.5, amount: 1, unit: 'cup', liquid: true }] }
   const books = [{ id: first, name: 'Family', changed: '2026-01-01T00:00:00.000Z' }, { id: 'x', name: 'Cocktails', changed: '2026-01-01T00:00:00.000Z' }]
   await laptop.save({ records: [{ ...cake, books: ['x', first] }], choices, books })
@@ -101,10 +101,14 @@ test('changes, new recipes and deletions go both ways', async () => {
 
 test('changed on both: both versions are kept, on both devices, once', async () => {
   const [laptop, phone] = await two('Bread')
+  const bread = await laptop.get('Bread')
+  bread.book.notes = ['top', null].map((on, i) => ({ id: `n${i}`, recipeId: bread.book.recipes[0].id, on, kind: 'tip', text: `${on}` }))
+  await laptop.save({ records: [bread] })
   await laptop.edit('Bread', { intro: 'Laptop' })
   await phone.edit('Bread', { intro: 'Phone' })
   await laptop.sync()
   expect((await phone.sync()).count.both).toEqual(['Bread'])
+  expect((await phone.get('Bread (other version)')).book.notes.map((n) => n.on)).toEqual(['top', null])
   await laptop.sync()
   await phone.sync()
   for (const d of [laptop, phone]) {

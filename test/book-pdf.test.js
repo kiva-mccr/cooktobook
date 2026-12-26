@@ -146,6 +146,16 @@ test('long notes on ingredients, and notes of many short lines, print whole', as
   for (const [name, n] of [['salt', 700], ['care', 800], ['step', 90], ['note', 90]]) for (let i = 0; i < n; i++) expect(all.includes(`${name}${i}x`), `${name} ${i}`).toBe(true)
 })
 
+test('notes at the top print above the ingredients, the others at the end', async () => {
+  const notes = [['recipe', 0, 'tip', 'Freezes well.'], ['top', 0, 'story', 'From Grandpa.'], ['top', 0, 'warning', Array.from({ length: 900 }, (_, i) => `nut${i}x`).join(' ')], ['top', 0, 'tip', 'Start early.']]
+  for (const style of ['kitchen-legible', 'editorial']) {
+    const all = (await print({ style }, sampleBook([{ title: 'Loaf', ingredients: '1 egg', steps: 'Bake.', notes }]))).map((p) => p.text).join(' ')
+    const places = ['From Grandpa.', 'nut0x', 'nut899x', 'Start early.', '1 egg', 'Bake.', 'Freezes well.'].map((text) => all.indexOf(text))
+    expect(places[0]).toBeGreaterThan(-1)
+    expect(places).toEqual(places.toSorted((a, b) => a - b))
+  }
+})
+
 test('a section name used twice keeps its place', async () => {
   const pages = await print({}, sampleBook([{ title: 'Pie', ingredients: 'Crust:\n1 cup flour\nFilling:\n3 apples\nCrust:\n1 egg white' }]))
   expect(pages[3].text).toMatch(/Crust.*flour.*Filling.*apples.*Crust.*egg white/)

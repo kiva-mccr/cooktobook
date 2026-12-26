@@ -59,7 +59,7 @@ const Step = v.strictObject({ id: filled, recipeId: filled, order, section: text
 const Note = v.strictObject({
   id: filled,
   recipeId: filled,
-  on: v.nullable(filled), // the id of an ingredient or step, or null for the whole recipe
+  on: v.nullable(filled), // the id of an ingredient or step. About the whole recipe: 'top' above the ingredients, null at the end
   kind: v.picklist(['story', 'tip', 'warning']),
   text: filled,
 })
@@ -68,6 +68,9 @@ const Book = v.strictObject({ recipes: v.array(Recipe), ingredients: v.array(Ing
 
 /** The fields of each list, for the spreadsheet. */
 export const fields = { recipes: Recipe.entries, ingredients: Ingredient.entries, steps: Step.entries, notes: Note.entries }
+
+/** Whether a note is about the whole recipe, and not on one line. */
+export const isWhole = ({ on }) => on === null || on === 'top'
 
 export const isDrink = (recipe) => recipe.kind === 'drink'
 /** What weigh() has to know about a recipe. */
@@ -152,16 +155,16 @@ function matchRows(rows, old, textOf) {
   return found
 }
 
-/** Notes whose line is gone move to the whole recipe. */
+/** Notes whose line is gone move to the end of the recipe. */
 export function settleNotes(notes, { ingredients, steps }) {
   const ids = new Set([...ingredients, ...steps].map((row) => row.id))
-  return notes.map((note) => (note.on === null || ids.has(note.on) ? note : { ...note, on: null }))
+  return notes.map((note) => (isWhole(note) || ids.has(note.on) ? note : { ...note, on: null }))
 }
 
 /**
  * The recipe after its text was edited. Lines that read the same keep their
  * parts and weight. Edited lines keep their id, so their notes stay with them;
- * a note whose line is gone moves to the whole recipe.
+ * a note whose line is gone moves to the end.
  */
 export function reviseRecipe(old, typed, { choices = noChoices, ...rest } = {}) {
   const options = { ...rest, choices: withMatches(choices, old.ingredients) }
@@ -199,7 +202,7 @@ export function checkBook(book) {
     if (!recipes.has(row.recipeId)) problems.push(`"${row.original ?? row.text}" belongs to a recipe that does not exist.`)
   }
   for (const note of book.notes) {
-    if (note.on !== null && lineOf.get(note.on) !== note.recipeId) problems.push(`The note "${note.text}" points at a line that is not in its recipe.`)
+    if (!isWhole(note) && lineOf.get(note.on) !== note.recipeId) problems.push(`The note "${note.text}" points at a line that is not in its recipe.`)
   }
   for (const { original, marks, status, grams, gramsMax, quantity, quantityMax } of book.ingredients) {
     const inOrder = marks.every((m, i) => m.start >= (marks[i - 1]?.end ?? 0) && m.end > m.start && m.end <= original.length)
