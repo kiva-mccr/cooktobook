@@ -69,7 +69,9 @@ export function Recipe({ book, look, binder, books, inBooks, onBooks, start, onT
   const lines = inOrder(book.ingredients).map((line) => ({ ...batchLine(line, batch, { units, measures: recipe.measures }), original: line.original }))
   const waiting = book.ingredients.filter((i) => i.status === 'flagged').length
 
-  const known = notes.some((n) => n.id === note?.id)
+  const known = notes.find((n) => n.id === note?.id)
+  // It may have been moved elsewhere while its text was being changed here.
+  const place = (known ?? note)?.on
   async function put(on) {
     const next = { ...note, on, text: note.text.trim() }
     if (!next.text) return
@@ -79,15 +81,15 @@ export function Recipe({ book, look, binder, books, inBooks, onBooks, start, onT
     if (await onNotes(notes.filter((n) => n.id !== note.id), 'Note removed.')) setNote(null)
   }
   const editor = () => (
-    <form class="editor" onSubmit={(e) => (e.preventDefault(), put(note.on))} key={note.id}>
+    <form class="editor" onSubmit={(e) => (e.preventDefault(), put(place))} key={note.id}>
       <Choice label="Kind of note" options={kinds} value={note.kind} onChange={(kind) => setNote({ ...note, kind })} />
       <textarea rows={3} aria-label="Note" ref={(el) => el && !el.dataset.ready && ((el.dataset.ready = 'yes'), el.focus())} value={note.text} onInput={(e) => setNote({ ...note, text: e.target.value })} />
       <div class="row">
         <button class="btn go" disabled={!note.text.trim()}>Save note</button>
         <button type="button" class="btn plain" onClick={() => setNote(null)}>Cancel</button>
         {known && <button type="button" class="btn plain" onClick={drop}>Remove</button>}
-        {known && isWhole(note) && (
-          <button type="button" class="btn plain" disabled={!note.text.trim()} onClick={() => put(note.on ? null : 'top')}>Move to the {note.on ? 'end' : 'top'}</button>
+        {known && isWhole(known) && (
+          <button type="button" class="btn plain" disabled={!note.text.trim()} onClick={() => put(place ? null : 'top')}>Move to the {place ? 'end' : 'top'}</button>
         )}
       </div>
     </form>
@@ -118,7 +120,7 @@ export function Recipe({ book, look, binder, books, inBooks, onBooks, start, onT
         {plus(on, name.toLowerCase())}
       </div>
     )
-  const hasNotes = (on) => adding || note?.on === on || notes.some((n) => n.on === on)
+  const hasNotes = (on) => adding || (note && place === on) || notes.some((n) => n.on === on)
   const heading = (rows, i) => rows[i].section && rows[i].section !== rows[i - 1]?.section && <li class="heading"><h3>{rows[i].section}</h3></li>
   const steps = inOrder(book.steps)
   return (

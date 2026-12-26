@@ -230,6 +230,23 @@ test('a note about the whole recipe goes at the top, and can move to the end and
   expect(await above()).toBe(true)
 })
 
+test('a half-changed note stays where it was moved to in the meantime', async () => {
+  await add('Bread', '1 cup flour')
+  const [record] = (await load()).records
+  const put = (on) => save({ records: [{ ...record, book: { ...record.book, notes: [{ id: 'n', recipeId: 'bread', on, kind: 'story', text: 'Old' }] } }] })
+  await put('top')
+  const { unmount } = open('#recipe/bread')
+  await press('Old')
+  await type('Note', 'New')
+  unmount()
+  await put(null)
+  open('#recipe/bread')
+  await button('Move to the top')
+  await press('Save note')
+  await button('New')
+  expect((await load()).records[0].book.notes).toMatchObject([{ on: null, text: 'New' }])
+})
+
 test('editing keeps notes and says when one had to move', async () => {
   const record = newRecord(makeRecipe({ title: 'Bread', ingredients: '1 cup flour\n2 eggs' }))
   record.book.notes = [{ id: 'n', recipeId: 'bread', on: record.book.ingredients[1].id, kind: 'tip', text: 'Large ones.' }]
