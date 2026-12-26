@@ -102,10 +102,10 @@ export function ChooseRecipes({ here, everything, onSave }) {
   )
 }
 
-// `records` are the recipes of the book that is open (`here`), and `everything`
+// `records` are the recipes of the book that is open (`here`), `sheets` those that its binder is about, and `everything`
 // those of all books. With one book only, nothing is said about other books.
 // `drive` is the online storage (see sync.jsx), if the site has any.
-export function Recipes({ drive, shelf, here, everything, onOpen, onDeleteBook, records, binder, onFiled, onForget, onSaveCopy, onOpenCopy, onTakeOut, onDelete }) {
+export function Recipes({ drive, shelf, here, everything, onOpen, onDeleteBook, records, sheets, binder, onFiled, onForget, onSaveCopy, onOpenCopy, onTakeOut, onDelete }) {
   const [wanted, setWanted] = useState('')
   // The keys of the selected recipes, or null when not selecting.
   const [on, setOn] = useState(null)
@@ -174,7 +174,7 @@ export function Recipes({ drive, shelf, here, everything, onOpen, onDeleteBook, 
         {!selecting && <a class="btn go" href="#add">Add a recipe</a>}
       </div>
       {drive?.on && drive.moved && <Moved drive={drive} />}
-      {!selecting && <BinderLine binder={binder} records={records} onFiled={onFiled} onForget={onForget} />}
+      {!selecting && <BinderLine binder={binder} records={sheets} onFiled={onFiled} onForget={onForget} />}
       {records.length > 0 && (
         <div class={`find ${selecting ? 'selecting' : ''}`} ref={find}>
           <input type="search" placeholder="Search by title or ingredient" aria-label="Search recipes" value={wanted} onInput={(e) => setWanted(e.target.value)} />

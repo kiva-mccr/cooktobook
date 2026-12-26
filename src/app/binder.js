@@ -4,7 +4,7 @@
 // Rules and pitfalls:
 // - `print` is everything on a recipe's sheet, as text. A sheet is out of date
 //   when that text differs, so an edit that prints the same asks for nothing.
-//   Row ids are left out, because they can change while the sheet does not.
+//   Ids are left out, because they can change while the sheet does not.
 // - The contents sheets are worked out from the titles and chapters of the
 //   sheets in the binder, also when a recipe has changed since.
 // - With "Name and recipes", a chapter's contents sheet is its section page, in
@@ -41,7 +41,7 @@ function sheetsOf(records, look) {
     chapters.flatMap(({ name, recipes }) =>
       recipes.map(({ id, print, notes, ingredients, steps, ...rest }) => {
         const place = new Map([...ingredients, ...steps].map((row, i) => [row.id, i]))
-        const plain = (rows) => rows.map(({ id, ...row }) => row)
+        const plain = (rows) => rows.map(({ id, ...row }) => (row.swaps ? { ...row, swaps: row.swaps.map(({ to, ...swap }) => swap) } : row))
         const sheet = { chapter: name, ...rest, ingredients: plain(ingredients), steps: plain(steps), notes: notes.map((n) => ({ ...n, on: isWhole(n) ? n.on : place.get(n.on) })) }
         const { key, book } = recordOf.get(id)
         return [key, { title: rest.title, chapter: name, measures: book.recipes[0].measures, ...(isDrink(book.recipes[0]) && { kind: 'drink' }), print: JSON.stringify(sheet) }]

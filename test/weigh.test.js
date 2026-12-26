@@ -90,7 +90,7 @@ test.each([
   ['1 cup dates, chopped', 'no figure for this preparation'],
   ['1 cup cornmeal', 'not in the table'],
   ['1 cup flour tortillas', 'not in the table'],
-  ['1/2 cup butter or margarine', 'a choice of ingredients'],
+  ['1/2 cup honey or maple syrup', 'a choice of ingredients'],
   ['1 heaping cup flour', 'inexact measure'],
   ['8 ounces milk', 'ounces or fluid ounces?'],
   ['2 ounces limoncello liqueur', 'ounces or fluid ounces?'],

@@ -4,10 +4,14 @@
 // - Lines show what the PDF prints, through the book's own batchLine().
 // - The batch size is never saved: the recipe opens as written. It is chosen under
 //   the recipe, so the heading above the ingredients names it too.
+// - A swap, what can be used instead of an ingredient, is written in the same
+//   place as a note, and is a `note` here until it is saved. Its kind is "swap",
+//   and `was` is the first row of the swap that is being changed.
+import { Fragment } from 'preact'
 import { useState } from 'preact/hooks'
-import { batchLine, batchName, batchNote, batchYield, withFractions } from '../book/pages.js'
+import { batchLine, batchName, batchNote, batchYield, byName, withFractions } from '../book/pages.js'
 import { parseLine } from '../engine/parse-line.js'
-import { inOrder, isDrink, isWhole, newId, settleNotes } from '../engine/recipe.js'
+import { inOrder, isDrink, isWhole, newId, settleNotes, withSwaps } from '../engine/recipe.js'
 import { linkTo } from './app.jsx'
 import { remembered, styleOf } from './book.jsx'
 import { Choice } from './choice.jsx'
@@ -22,6 +26,13 @@ function readSize(text) {
   return n >= 0.1 && n <= 20 ? n : null
 }
 const kinds = { story: 'Story', tip: 'Tip', warning: 'Warning' }
+const Amounts = ({ line }) => <>{line.before}{line.grams && <strong>{line.alone && /^$|\($/.test(line.before) ? '' : ' '}{line.grams}</strong>}{line.after}</>
+/** Text that was being typed. A swap that is gone becomes a new one, and without its line a tip. */
+function settled(start, book) {
+  const [{ was, ...note }] = settleNotes([start], book)
+  if (note.kind === 'swap' && note.on === null) return { ...note, kind: 'tip' }
+  return was && book.ingredients.some((row) => row.id === was) ? { ...note, was } : note
+}
 
 // Give it a `key` that holds everything the page depends on, so that an outdated
 // PDF is never offered. `children` are the other buttons of the recipe.
@@ -53,10 +64,12 @@ function Print({ book, batch, disabled, look, binder, styles, units, children })
 }
 
 // `look` is the id of the book whose style to print in, and `binder` its binder. `books` are all books by
-// id, and `inBooks` the ids of those this recipe is in. With `children` it can only be read, and they take the
+// id, and `inBooks` the ids of those this recipe is in. `others` are the recipes it can link to, as
+// { key, id, title }. With `children` it can only be read, and they take the
 // place of its buttons.
-export function Recipe({ book, look, binder, styles, books, inBooks, onBooks, start, onType, onNotes, children }) {
+export function Recipe({ book, from = [], look, binder, styles, books, inBooks, onBooks, others = [], start, onType, onNotes, onSwap, children }) {
   const { recipes: [recipe], notes } = book
+  const trail = [recipe.id, ...from]
   const [size, setSize] = useState('x1')
   const [typedSize, setTypedSize] = useState('')
   const own = readSize(typedSize)
@@ -64,30 +77,48 @@ export function Recipe({ book, look, binder, styles, books, inBooks, onBooks, st
   const [units, setUnits] = useState(myUnits)
   const [adding, setAdding] = useState(false)
   // The note being written. It outlives a reload, but not the line it is on.
-  const [note, show] = useState(() => start && settleNotes([start], book)[0])
+  const [note, show] = useState(() => start && settled(start, book))
   const setNote = (next) => (show(next), onType(next))
-  const lines = inOrder(book.ingredients).map((line) => ({ ...batchLine(line, batch, { units, measures: recipe.measures }), original: line.original }))
+  const inBatch = (line) => ({ ...batchLine(line, batch, { units, measures: recipe.measures }), original: line.original })
+  const lines = withSwaps(book.ingredients).map(({ line, swaps }) => ({ ...inBatch(line), swaps }))
   const waiting = book.ingredients.filter((i) => i.status === 'flagged').length
 
   const known = notes.find((n) => n.id === note?.id)
   // It may have been moved elsewhere while its text was being changed here.
   const place = (known ?? note)?.on
+  const isSwap = note?.kind === 'swap'
+  const isEmpty = !note?.text.trim() && !(isSwap && note.make)
   async function put(on) {
-    const next = { ...note, on, text: note.text.trim() }
-    if (!next.text) return
+    if (isEmpty) return
+    if (isSwap) return (await onSwap(on, note)) && setNote(null)
+    // Without what was chosen while it was still a swap.
+    const { make, was, ...plain } = note
+    const next = { ...plain, on, text: note.text.trim() }
     if (await onNotes(known ? notes.map((n) => (n.id === note.id ? next : n)) : [...notes, next])) setNote(null)
   }
   async function drop() {
+    if (isSwap) return (await onSwap(place, { was: note.was }, 'Swap removed.')) && setNote(null)
     if (await onNotes(notes.filter((n) => n.id !== note.id), 'Note removed.')) setNote(null)
   }
   const editor = () => (
     <form class="editor" onSubmit={(e) => (e.preventDefault(), put(place))} key={note.id}>
-      <Choice label="Kind of note" options={kinds} value={note.kind} onChange={(kind) => setNote({ ...note, kind })} />
-      <textarea rows={3} aria-label="Note" ref={(el) => el && !el.dataset.ready && ((el.dataset.ready = 'yes'), el.focus())} value={note.text} onInput={(e) => setNote({ ...note, text: e.target.value })} />
+      {!note.was && <Choice label="Kind of note" options={!known && lines.some((line) => line.id === place) ? { swap: 'Swap', ...kinds } : kinds} value={note.kind} onChange={(kind) => setNote({ ...note, kind })} />}
+      {isSwap && <p>Use instead <small>One ingredient per line, with its amount.</small></p>}
+      <textarea rows={isSwap ? 2 : 3} aria-label={isSwap ? 'Use instead' : 'Note'} ref={(el) => el && !el.dataset.ready && ((el.dataset.ready = 'yes'), el.focus())} value={note.text} onInput={(e) => setNote({ ...note, text: e.target.value })} />
+      {isSwap && (others.length > 0 || note.make) && (
+        <label class="field">
+          Or make it with a recipe
+          <select value={note.make ? note.make.link ?? 'gone' : ''} onChange={(e) => setNote({ ...note, make: e.target.value === 'gone' ? { title: note.make.title } : linkOf(e.target.value) })}>
+            <option value="">None</option>
+            {note.make && !note.make.link && <option value="gone">{note.make.title} (not in your recipes)</option>}
+            {[...others].sort((a, b) => byName(a.title, b.title)).map(({ key, title }) => <option key={key} value={key}>{title}</option>)}
+          </select>
+        </label>
+      )}
       <div class="row">
-        <button class="btn go" disabled={!note.text.trim()}>Save note</button>
+        <button class="btn go" disabled={isEmpty}>Save {isSwap ? 'swap' : 'note'}</button>
         <button type="button" class="btn plain" onClick={() => setNote(null)}>Cancel</button>
-        {known && <button type="button" class="btn plain" onClick={drop}>Remove</button>}
+        {(known || note.was) && <button type="button" class="btn plain" onClick={drop}>Remove</button>}
         {known && isWhole(known) && (
           <button type="button" class="btn plain" disabled={!note.text.trim()} onClick={() => put(place ? null : 'top')}>Move to the {place ? 'end' : 'top'}</button>
         )}
@@ -104,12 +135,42 @@ export function Recipe({ book, look, binder, styles, books, inBooks, onBooks, st
           </button>
         ),
       )}
-      {note?.on === on && !known && editor()}
+      {note?.on === on && !known && !note.was && editor()}
     </>
   )
-  const plus = (on, what) =>
+  const linkOf = (key) => {
+    const to = others.find((r) => r.key === key)
+    return to && { title: to.title, link: to.key }
+  }
+  const change = (on, [first, ...more]) => {
+    const made = first.swap === 'make'
+    setNote({ id: newId(), recipeId: recipe.id, on, was: first.id, kind: 'swap', text: made ? '' : [first, ...more].map((row) => row.original).join('\n'), ...(made && { make: { title: first.original, ...(first.link && { link: first.link }) } }) })
+  }
+  const swapsOn = ({ id, swaps }) => swaps.map((swap) => {
+    const [first] = swap
+    if (note?.was === first.id && place === id) return editor()
+    if (first.swap === 'make') {
+      const to = !children && others.find((r) => r.key === first.link)
+      return (
+        <p key={first.id} class="made">
+          <span><b>make it:</b> {to ? <a href={linkTo('recipe', to.id, trail.slice(trail.indexOf(to.id) + 1))}>{to.title}</a> : first.original}</span>
+          {adding && !note && <button class="btn plain small" aria-label={`Change the link to ${first.original}`} onClick={() => change(id, swap)}>Change</button>}
+        </p>
+      )
+    }
+    const shown = swap.map(inBatch)
+    return (
+      <Fragment key={first.id}>
+        <button class="swap" title={children ? undefined : 'Change this swap'} disabled={Boolean(note || children)} onClick={() => change(id, swap)}>
+          <b>or</b> {shown.map((line, i) => <Fragment key={line.id}>{i > 0 && ' + '}<Amounts line={line} /></Fragment>)}
+        </button>
+        {shown.map((line) => line.flag && <p key={line.id} class="flag check">{line.flag}</p>)}
+      </Fragment>
+    )
+  })
+  const plus = (on, what, kind = 'story') =>
     adding && !note && (
-      <button class="plus" aria-label={`Add a note to: ${what}`} onClick={() => setNote({ id: newId(), recipeId: recipe.id, on, kind: 'story', text: '' })}>
+      <button class="plus" aria-label={`Add a note${kind === 'swap' ? ' or swap' : ''} to: ${what}`} onClick={() => setNote({ id: newId(), recipeId: recipe.id, on, kind, text: '' })}>
         +
       </button>
     )
@@ -137,9 +198,9 @@ export function Recipe({ book, look, binder, styles, books, inBooks, onBooks, st
         <a class="btn" href={linkTo('edit', recipe.id)}>Edit</a>
         <a class="btn" href={linkTo('share', recipe.id)}>Share</a>
         {lines.length > 0 && <a class="btn" href={linkTo('check', recipe.id)}>Check weights {waiting > 0 && <span class="flag">{waiting}</span>}</a>}
-        <button class={`btn ${adding ? 'go' : ''}`} onClick={() => setAdding(!adding)}>{adding ? 'Done adding notes' : 'Add a note'}</button>
+        <button class={`btn ${adding ? 'go' : ''}`} onClick={() => setAdding(!adding)}>{adding ? 'Done adding' : 'Add a note or swap'}</button>
       </Print>}
-      {adding && <p class="soft">Tap + where the note belongs.</p>}
+      {adding && <p class="soft">Tap + where it belongs.</p>}
       {hasNotes('top') && (
         <div class="tops">
           {notesOn('top')}
@@ -155,10 +216,11 @@ export function Recipe({ book, look, binder, styles, books, inBooks, onBooks, st
                 {heading(lines, i)}
                 <li key={line.id}>
                   <div class="line-row">
-                    <span>{line.before}{line.grams && <strong>{line.alone && /^$|\($/.test(line.before) ? '' : ' '}{line.grams}</strong>}{line.after}</span>
-                    {plus(line.id, line.original)}
+                    <span><Amounts line={line} /></span>
+                    {plus(line.id, line.original, 'swap')}
                   </div>
                   {line.flag && <p class="flag check">{line.flag}</p>}
+                  {swapsOn(line)}
                   {notesOn(line.id)}
                 </li>
               </>

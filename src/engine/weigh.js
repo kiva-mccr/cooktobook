@@ -173,6 +173,21 @@ const solids = new Set([
 ])
 const isSolid = (ingredient) => solids.has(lastWord(ingredient))
 
+// The weight of "butter or margarine", if they are within 2% of each other.
+function sameEither(parsed, options) {
+  const [name, ...more] = parsed.marks.filter((m) => m.part === 'ingredient')
+  const or = name && [...parsed.original.slice(name.start, name.end).matchAll(/\s+or\s+/gi)]
+  if (more.length || or?.length !== 1) return null
+  const [end, start] = [name.start + or[0].index, name.start + or[0].index + or[0][0].length]
+  const only = (from, to) => {
+    // Spaces take the place of the other one, so marks still fit.
+    const original = parsed.original.slice(0, name.start) + ' '.repeat(from - name.start) + parsed.original.slice(from, to) + ' '.repeat(name.end - to) + parsed.original.slice(name.end)
+    return weigh({ ...parsed, original, ingredient: original.slice(from, to), marks: parsed.marks.map((m) => (m === name ? { ...m, start: from, end: to } : m)), doubts: [] }, options)
+  }
+  const [a, b] = [only(name.start, end), only(start, name.end)]
+  return [a, b].every((w) => w.status === 'weighed') && Math.abs(a.grams - b.grams) <= a.grams * 0.02 ? a : null
+}
+
 /**
  * Weighs one line read by parseLine().
  * @param {object} options
@@ -197,7 +212,12 @@ export function weigh(parsed, { measures = 'us', drink = false, extra = [], pick
   const { entry, reason } = !chosen && isOtherSalt(found.entry, parsed) ? { reason: 'which salt?' } : found
   if (parsed.kind === 'section') return result('skipped', 'heading')
   // Which of two juices it is does not matter for the millilitres.
-  const unsure = drink && isPourUnit(unit) && isPoured() ? parsed.doubts.filter((doubt) => !['a choice of ingredients', 'more than one ingredient'].includes(doubt)) : parsed.doubts
+  const settled = drink && isPourUnit(unit) && isPoured() ? parsed.doubts.filter((doubt) => !['a choice of ingredients', 'more than one ingredient'].includes(doubt)) : parsed.doubts
+  // A choice does not matter either when both weigh the same: "butter or margarine".
+  const eitherOr = settled.length === 1 && settled[0] === 'a choice of ingredients'
+  const either = eitherOr && !chosen && sameEither(parsed, { measures, drink, extra })
+  if (either) return either
+  const unsure = eitherOr && chosen ? [] : settled
   if (unsure.length) return result('flagged', unsure[0])
   if (['pinch', 'dash', 'drop', 'handful'].includes(unit)) return result('skipped', 'too vague to weigh')
   if (quantity === null) return result('skipped', 'no amount')

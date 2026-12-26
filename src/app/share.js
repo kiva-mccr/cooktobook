@@ -6,7 +6,9 @@
 //   the same weights and salts whatever their own table or picks say.
 // - Ids stay behind: they are long, and the friend's app makes its own.
 // - Links live on in people's messages. Raise `version` when an older app would
-//   misread one, and keep reading the older ones.
+//   misread one, and keep reading the older ones. A recipe without swaps still
+//   says 2, because older apps can read it.
+// - A linked recipe does not travel along, only its title.
 // - A message may put a full stop or bracket right behind a link. It is ignored.
 // - A link comes from outside, so it is checked, and unpacking stops at `most`: a
 //   short link can unpack to something huge.
@@ -14,7 +16,7 @@ import { allUnits } from '../engine/parse-line.js'
 import { isPourUnit } from '../engine/pour.js'
 import { checkBook, freeId, inOrder, isWhole, newId, slug } from '../engine/recipe.js'
 
-const version = 2 // 2: notes at the top
+const version = 3 // 2: notes at the top, 3: swaps
 const most = 1_000_000 // bytes
 
 async function through(bytes, stream) {
@@ -36,7 +38,7 @@ async function through(bytes, stream) {
 const isUnit = (unit) => unit == null || Object.hasOwn(allUnits, unit)
 const canCount = ({ unit, size, also, status }) => [unit, size?.unit, also?.unit].every(isUnit) && (status !== 'poured' || isPourUnit(unit))
 
-const bare = ({ id, recipeId, order, ...row }) => row
+const bare = ({ id, recipeId, order, link, ...row }) => row
 
 /** The recipe as text for a link. Fails when a friend could not open it. */
 export async function pack(book, { stories = false } = {}) {
@@ -44,7 +46,7 @@ export async function pack(book, { stories = false } = {}) {
   const [ingredients, steps] = [inOrder(book.ingredients), inOrder(book.steps)]
   const places = [...ingredients, ...steps].map((row) => row.id)
   const notes = book.notes.filter((n) => stories || n.kind !== 'story').map((n) => ({ on: isWhole(n) ? n.on : places.indexOf(n.on), kind: n.kind, text: n.text }))
-  const plain = new TextEncoder().encode(JSON.stringify({ version, recipe, ingredients: ingredients.map(bare), steps: steps.map(bare), notes }))
+  const plain = new TextEncoder().encode(JSON.stringify({ version: ingredients.some((row) => row.swap) ? version : 2, recipe, ingredients: ingredients.map(bare), steps: steps.map(bare), notes }))
   const bytes = await through(plain, new CompressionStream('deflate-raw'))
   const packed = btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
   await unpack(packed)

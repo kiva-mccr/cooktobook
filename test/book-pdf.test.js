@@ -6,8 +6,11 @@
 import { readFile } from 'node:fs/promises'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { beforeAll, expect, test, vi } from 'vitest'
+import { findLinks } from '../src/app/links.js'
 import { sheetCount } from '../src/app/maker.jsx'
+import { wholeBook } from '../src/app/store.js'
 import { makePdf } from '../src/book/pdf.js'
+import { makeRecipe } from '../src/engine/recipe.js'
 import { sampleBook } from './data/sample-book.js'
 
 beforeAll(() => {
@@ -169,4 +172,21 @@ test.each(['kitchen-legible', 'editorial'])('a scaled recipe prints on its own p
   const whole = await print({ style, batch: 1 }, cake())
   expect(whole).toHaveLength(1)
   expect(whole[0].text).not.toContain('batch')
+})
+
+test('swaps print under their line, and a linked recipe says where it is', async () => {
+  const book = wholeBook(findLinks([
+    ['p', { title: 'Pancakes', category: 'Breakfast', ingredients: '2 cups buttermilk\nor 2 cups milk + 1 1/2 tbsp lemon juice\nor make Quick buttermilk\n1 egg\nor make Nothing' }],
+    ['b', { title: 'Quick buttermilk', category: 'Basics', ingredients: '1 cup milk' }],
+  ].map(([key, typed]) => ({ key, book: makeRecipe(typed) }))))
+  const [bound, binder] = [await print({}, book), await print({ binding: 'binder' }, book)]
+  const of = (pages) => pages.find((p) => p.text.includes('490 g')).text
+  expect(of(bound)).toMatch(/490 g buttermilk OR ?2 cups 488 g milk \+ 1 1⁄2 tbsp 23 g lemon juice MAKE IT ?Quick buttermilk, page (\d+)/)
+  expect(bound[of(bound).match(/page (\d+)/)[1] - 1].text).toMatch(/BASICS ?Quick buttermilk/)
+  expect(of(binder)).toMatch(/MAKE IT ?Quick buttermilk, in Basics/)
+  expect(of(binder)).toMatch(/MAKE IT ?Nothing\s*(?!,)/)
+  const some = await print({ binding: 'binder', only: { recipes: ['pancakes'], contents: [], measuring: [], index: [] } }, book)
+  expect([some.length, some[0].text]).toEqual([1, of(binder)])
+  const alone = await print({ binding: 'binder', batch: 0.1 }, wholeBook([{ key: 'p', book: makeRecipe({ title: 'Pancakes', ingredients: '1 cup flour\nor 1/4 tsp baking soda' }) }]))
+  expect(alone[0].text).toMatch(/CHECK ?Too small/)
 })

@@ -21,12 +21,16 @@
 // - A chapter's `opener` is the page before it: null for none, or the recipes it
 //   lists. In a binder that list is the chapter's contents sheet, so it is then
 //   not in `contents` too.
+// - What can be used instead is in `swaps` of its line, which is only there when
+//   there is something. A linked recipe has the id `to` (see wholeBook in
+//   app/store.js) when it is in this book, and otherwise prints as only a title.
+//   The index leaves swaps out.
 // - `batch` prints one recipe on its own, for that many batches. A book never
 //   holds scaled recipes, and nothing about batches may show in what a book
 //   prints: binder.js would take every sheet for changed.
 import * as v from 'valibot'
 import { formatMl, formatOz, isMetricPour, isPourUnit, toMl } from '../engine/pour.js'
-import { inOrder, isDrink } from '../engine/recipe.js'
+import { inOrder, isDrink, withSwaps } from '../engine/recipe.js'
 import { formatNumber, scaleLine, spoonFlags } from '../engine/scale.js'
 import { formatGrams, measureNames } from '../engine/weigh.js'
 import { Style, Units, usualUnits } from './style.js'
@@ -150,9 +154,9 @@ const key = (name) => name.replace(/(?<=[a-z]{2}[^s\s])s$/, '')
 function ingredientIndex(recipes, ingredients) {
   const order = new Map(recipes.map((r, i) => [r.id, i]))
   const entries = new Map()
-  for (const { recipeId, ingredient } of ingredients) {
+  for (const { recipeId, ingredient, swap } of ingredients) {
     const name = foodName(ingredient)
-    if (!name || !order.has(recipeId)) continue
+    if (swap || !name || !order.has(recipeId)) continue
     if (!entries.has(key(name))) entries.set(key(name), { name, ids: new Set() })
     entries.get(key(name)).ids.add(recipeId)
   }
@@ -203,6 +207,16 @@ export function bookPages(book, options = {}) {
   const chapterOf = (r) => r.category.trim() || others
   const names = [...new Set(book.recipes.map(chapterOf))]
   const rows = (list, id) => inOrder(list.filter((row) => row.recipeId === id))
+  const inBook = new Map(book.recipes.map((r) => [r.id, r]))
+  const linesOf = (r) => {
+    const printed = (line) => batchLine(line, batch ?? 1, { units: settings.units, measures: r.measures })
+    const swapOf = ([first, ...more]) => {
+      if (first.swap !== 'make') return { lines: [first, ...more].map((row) => (({ id, section, ...line }) => line)(printed(row))) }
+      const to = inBook.get(first.to)
+      return { make: first.original, ...(to && { to: to.id, ...(chapterOf(to) && { chapter: chapterOf(to) }) }) }
+    }
+    return withSwaps(rows(book.ingredients, r.id)).map(({ line, swaps }) => ({ ...printed(line), ...(swaps.length > 0 && { swaps: swaps.map(swapOf) }) }))
+  }
   const chapters = [...names.filter((name) => name !== others), ...names.filter((name) => name === others)].map((name) => ({
     name,
     recipes: book.recipes
@@ -215,7 +229,7 @@ export function bookPages(book, options = {}) {
         intro: r.intro,
         source: r.source,
         facts: [['Makes', batchYield(r.yield, batch ?? 1)], ['Prep', r.prepTime], ['Cook', r.cookTime]].filter(([, value]) => value),
-        ingredients: rows(book.ingredients, r.id).map((line) => batchLine(line, batch ?? 1, { units: settings.units, measures: r.measures })),
+        ingredients: linesOf(r),
         steps: rows(book.steps, r.id).map(({ id, section, text }) => ({ id, section, text: withFractions(text) })),
         notes: book.notes.filter((n) => n.recipeId === r.id && kinds.includes(n.kind)).map(({ on, kind, text }) => ({ on, kind, text: withFractions(text) })),
       })),

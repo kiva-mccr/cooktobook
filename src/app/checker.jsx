@@ -56,8 +56,10 @@ const amountOf = (line, rules) => {
   return `${formatGrams(line.grams)}${line.gramsMax !== null ? ` to ${formatGrams(line.gramsMax)}` : ''}`
 }
 
+const Instead = ({ swap }) => swap && <span class="soft">{swap === 'and' ? '+' : 'or'} </span>
+
 /** The line as typed, with each part underlined in its own way. */
-function Underlined({ original, marks }) {
+function Underlined({ original, marks, swap }) {
   let at = 0
   const pieces = marks.map((m) => {
     const start = Math.max(at, m.start)
@@ -65,7 +67,7 @@ function Underlined({ original, marks }) {
     at = Math.max(at, m.end)
     return piece
   })
-  return <span>{pieces}{original.slice(at)}</span>
+  return <span><Instead swap={swap} />{pieces}{original.slice(at)}</span>
 }
 
 // The line cut into pieces to tap: marked parts, and every other word by itself.
@@ -130,6 +132,7 @@ function Line({ line, first, rules, choices, onLine, onPick, onOwn }) {
   return (
     <li ref={self} tabIndex={-1} class={`line ${flagged ? 'need' : ''}`}>
       <div class="text">
+        <Instead swap={line.swap} />
         {pieces.map((p) => (
           <span key={p.start}>
             {p.before}
@@ -214,7 +217,8 @@ export function Checker({ draft, onChange, onSave }) {
   const { title } = recipe
   const rules = rulesOf(recipe)
   const [saving, setSaving] = useState(false)
-  const lines = inOrder(book.ingredients)
+  // A linked recipe has nothing to weigh.
+  const lines = inOrder(book.ingredients).filter((line) => line.swap !== 'make')
   const count = (...states) => lines.filter((line) => states.includes(line.status)).length
   const waiting = count('flagged')
   const asking = () => lines.filter((line) => line.status === 'flagged').map((line) => line.id)
