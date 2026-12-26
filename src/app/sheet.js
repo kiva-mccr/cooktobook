@@ -20,11 +20,14 @@
 //   may move from one to the other. Long settings go on in the next cells.
 // - "moved" says that the recipes went to another service, and what they were then.
 //   See exchange.js.
+// - Whoever the spreadsheet is shared with can read the friends in it. So never put
+//   anything there that lets someone change a shared book.
 import * as v from 'valibot'
 import { leaveOut, noChoices, reweigh, withSalts } from '../engine/check.js'
 import { checkBook, fields, fixed, inOrder, readRow, newId, rulesOf, settleNotes, slug } from '../engine/recipe.js'
 import { Binder } from './binder.js'
 import { booksOf } from './books.js'
+import { addressOf, readShare } from './friends.js'
 import { nothingSeen } from './merge.js'
 import { Trouble } from './trouble.js'
 
@@ -84,7 +87,7 @@ function rowsOf(tab, values) {
 }
 
 function readSettings(rows) {
-  const found = { devices: {}, picks: {}, brands: {}, own: [], binders: {}, damaged: {}, others: [] }
+  const found = { devices: {}, picks: {}, brands: {}, own: [], binders: {}, friends: {}, shares: {}, badShares: {}, damaged: {}, others: [] }
   for (const row of rows.slice(1)) {
     const [name, ...cells] = row
     if (blank(name)) continue
@@ -94,6 +97,7 @@ function readSettings(rows) {
       if (name === 'format') found.format = Number(value)
       else if (name === 'headings') found.headings = JSON.parse(value)
       else if (name === 'devices') found.devices = JSON.parse(value)
+      else if (name === 'knows friends') found.knowsFriends = true
       else if (name === 'moved') {
         const { service, file, seen } = JSON.parse(value)
         found.moved = { service: String(service), file, ...(seen && { seen: { ...nothingSeen, ...seen } }) }
@@ -101,8 +105,11 @@ function readSettings(rows) {
       else if (kind === 'brand' && /^(true|false)$/i.test(value)) found.brands[rest] = /^true$/i.test(value)
       else if (kind === 'weight' && Number(value) > 0) found.own.push({ names: [rest], grams: Number(value), amount: 1, unit: 'cup', liquid: true })
       else if (kind === 'binder') found.binders[rest] = v.parse(Binder, JSON.parse(value))
+      else if (kind === 'friend' && addressOf(rest) && /^true$/i.test(value)) found.friends[rest] = true
+      else if (kind === 'share') found.shares[rest] = readShare(JSON.parse(value))
       else found.others.push(row)
     } catch {
+      if (kind === 'share') found.badShares[rest] = row
       // Also a binder from a newer app. The rest is checked below.
       if (kind === 'binder') found.damaged[rest] = row
       if (name === 'moved') found.moved = { service: '' }
@@ -144,9 +151,9 @@ function placed(rows) {
  * no row in Recipes, and what writeSheet() needs to put everything back.
  */
 export function readSheet(values) {
-  const nothing = { records: [], choices: noChoices, books: [], binders: {}, unread: [], strays: [], devices: {}, damaged: {}, others: [], added: {}, extras: {} }
+  const nothing = { records: [], choices: noChoices, books: [], binders: {}, friends: {}, shares: {}, badShares: {}, unread: [], strays: [], devices: {}, damaged: {}, others: [], added: {}, extras: {} }
   if (tabNames.every((tab) => values[tab].every((row) => row.every(blank)))) return { ...nothing, empty: true }
-  const { format: found, headings, devices, picks, brands, own, binders, damaged, others, moved } = readSettings(values.Settings)
+  const { format: found, headings, devices, picks, brands, own, binders, friends, shares, badShares, knowsFriends, damaged, others, moved } = readSettings(values.Settings)
   if (found > format) throw new Trouble('The spreadsheet was saved by a newer CookToBook. Reload the page and try again.')
   if (!found || !headings) throw new Trouble('The “Settings” tab of the spreadsheet is damaged. Bring back an older version of the file, then sync again.')
 
@@ -226,7 +233,7 @@ export function readSheet(values) {
     keepExtra('Books', book.id, row)
     return book
   })
-  return { records, choices, books: books.filter((b, i) => books.findIndex(({ id }) => id === b.id) === i), binders, unread, strays: [...strays], devices, damaged, others, moved, added, extras }
+  return { records, choices, books: books.filter((b, i) => books.findIndex(({ id }) => id === b.id) === i), binders, friends, shares, badShares, knowsFriends, unread, strays: [...strays], devices, damaged, others, moved, added, extras }
 }
 
 const long = (value) => JSON.stringify(value).match(/.{1,16000}/gsu)
@@ -235,7 +242,7 @@ const long = (value) => JSON.stringify(value).match(/.{1,16000}/gsu)
 export const withNote = (values, note) => ({ ...values, Settings: [...values.Settings.filter(([name]) => name !== 'moved'), ['moved', ...long(note)]] })
 
 /** The tabs that hold `state`. `sheet` is what readSheet() found before. */
-export function writeSheet({ records: everything, choices, books, binders }, { unread, devices, damaged, others, added, extras }) {
+export function writeSheet({ records: everything, choices, books, binders, friends = {}, shares = {} }, { unread, devices, damaged, others, added, extras, badShares = {} }) {
   const records = everything.filter(({ key }) => !unread.some((recipe) => recipe.key === key))
   const tabs = {}
   const table = (tab, rows) => {
@@ -260,6 +267,11 @@ export function writeSheet({ records: everything, choices, books, binders }, { u
     ...choices.own.map(({ names, grams }) => [`weight: ${names[0]}`, grams]),
     ...Object.values(damaged),
     ...Object.entries(binders).filter(([id]) => !damaged[id]).map(([id, binder]) => [`binder ${id}`, ...long(binder)]),
+    // Without it, an older app made this file, and missing friends were not removed.
+    ['knows friends', true],
+    ...Object.keys(friends).map((token) => [`friend: ${token}`, true]),
+    ...Object.entries(shares).map(([id, share]) => [`share: ${id}`, JSON.stringify(share)]),
+    ...Object.entries(badShares).flatMap(([id, row]) => (shares[id] ? [] : [row])),
     ...others,
   ]
   for (const rows of Object.values(tabs)) {

@@ -22,6 +22,12 @@
 //                         read() gave. Throws Overtaken if it can tell that the
 //                         file has changed since
 //   link(file)            where the user can open it
+//   sharing               for services where a friend can read a file without an account:
+//     make(pass, name, text)   { file, url } of a new file that anyone with the link can read
+//     write(pass, file, text)  replaces the text. False when the file is gone
+//     stop(pass, { file, url })  ends the link and deletes the file
+//     list(pass)               the shared files: { file, name, hash, at }
+//     hash(text)               what `hash` is for a file with this text
 import { answerInAddress } from './away.js'
 import { dropbox } from './dropbox.js'
 import { google } from './google.js'

@@ -10,9 +10,11 @@
 // - One sync at a time, also with a second tab open.
 // - Before anything is connected, the same place in the top bar holds a link to
 //   the page where a service is chosen (in app.jsx), so it is found in a long list.
+// - The books that friends see are brought up to date after each sync.
 // - When another device moved the recipes, nothing syncs until the user chooses.
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { moveOnce, syncOnce, tellOld } from './exchange.js'
+import { publish, startShare, stopShare } from './friends.js'
 import { waiting } from './merge.js'
 import { backFrom, nameOf, serviceOf, services } from './services.js'
 import { load, save } from './store.js'
@@ -45,7 +47,9 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
   const pass = service?.pass()
   const signedIn = Boolean(pass)
   const moved = drive?.moved
-  const left = data && drive ? waiting(data, drive) : 0
+  // Friends may still see how a book was: { times } that telling them failed.
+  const [behind, setBehind] = useState(0)
+  const left = (data && drive ? waiting(data, drive) : 0) + (behind ? 1 : 0)
 
   function keep(one, pass) {
     one.keep(pass)
@@ -60,9 +64,10 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
   /**
    * Does what was asked: { what, to }, where `what` is sync, connect, follow,
    * stay or move, and `to` the id of a service. `quiet`: nobody asked, so only say it
-   * when something arrived or went wrong.
+   * when something arrived or went wrong. `after` is done once it has synced, and
+   * `done` said when that worked.
    */
-  async function run(plan, { quiet, missing } = {}) {
+  async function run(plan, { quiet, missing, after, done: instead } = {}) {
     if (running.current) return
     running.current = true
     last.current = Date.now()
@@ -76,6 +81,8 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
         if (latest?.device !== drive?.device || latest?.file !== drive?.file) return null
         // A tab that slept may wake after the time is up.
         for (const each of what === 'move' ? [service, one] : [one]) if (!each.pass()) throw new SignedOut(each.id)
+        // Friends links cannot come along.
+        if (what === 'move' && service.sharing) for (const id of Object.keys((await load()).shares)) await stopShare(service, service.pass(), id)
         if (what === 'move') return moveOnce({ service, pass: service.pass() }, { service: one, pass: one.pass() }, { missing, old: plan.old, inTurn })
         const options = { missing, inTurn, follow: what === 'follow', stay: what === 'stay' }
         const first = await syncOnce(one, one.pass(), options)
@@ -102,6 +109,21 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
       }
       setRefused(null)
       if (service && one !== service && (what !== 'move' || result.told)) letGo(service)
+      const stopped = await alone(async () => {
+        // Disconnected or moved in another tab.
+        const latest = (await load()).drive
+        if (latest?.service !== one.id || latest.moved || !one.sharing) return []
+        setBehind((n) => n + 1)
+        await after?.(one, one.pass())
+        const again = after && (await syncOnce(one, one.pass(), { inTurn }))
+        const gone = await publish(one, one.pass(), { unsure: Object.keys((again?.sheet ?? result.sheet).badShares).length > 0 })
+        setBehind(0)
+        return gone
+      }).finally(() => after && refresh())
+      if (stopped.length) await refresh()
+      if (stopped.length) fail(`The friends link to ${stopped.map((name) => `“${name}”`).join(', ')} no longer works, because its file is gone from your ${one.name}. You can make a new link.`)
+      if (stopped.length) return true
+      if (instead) return tell(instead), true
       const said = outcome(result.count, one.name, quiet)
       const done = { connect: 'Connected.', follow: 'Connected.', stay: !service && 'Connected.', move: 'Moved.' }[what]
       const untold = what === 'move' && !result.told ? `Your other devices could not be told, so choose “Move here” on them too.` : ''
@@ -110,17 +132,39 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
       if (before?.pass() && what !== 'move' && (await alone(() => tellOld(before, before.pass())).catch(() => false))) letGo(before), await refresh()
       return true
     } catch (error) {
-      if (error instanceof SignedOut) {
-        const out = serviceOf(error.message)
-        keep(out, null)
-        if (!quiet) fail(`${out.company} ended the connection. Try again to sign in there.`)
-      } else {
-        if (error.otherAccount) {
-          otherAccount.current = error.otherAccount
-          keep(serviceOf(error.otherAccount), null)
-        }
-        if (!(quiet && error.passes)) fail(error instanceof Trouble ? error.message : 'Syncing did not work. Your recipes are safe on this device.')
-      }
+      wentWrong(error, 'Syncing did not work. Your recipes are safe on this device.', quiet)
+    } finally {
+      running.current = false
+      setBusy(false)
+    }
+  }
+  function wentWrong(error, usual, quiet) {
+    if (error instanceof SignedOut) {
+      const out = serviceOf(error.message)
+      keep(out, null)
+      if (!quiet) fail(`${out.company} ended the connection. Try again to sign in there.`)
+      return
+    }
+    if (error.otherAccount) {
+      otherAccount.current = error.otherAccount
+      keep(serviceOf(error.otherAccount), null)
+    }
+    if (!(quiet && error.passes)) fail(error instanceof Trouble ? error.message : usual)
+  }
+
+  /** Makes a friends link. It syncs first: another device may have made one. */
+  const share = (id, options) => run({ what: 'sync', to: service.id }, { after: (one, pass) => startShare(one, pass, id, options), done: 'Your friends link is ready.' })
+  /** Turns it off, also when syncing has to wait. */
+  async function unshare(id) {
+    if (running.current) return
+    running.current = true
+    setBusy(true)
+    try {
+      await alone(() => stopShare(service, pass, id))
+      await refresh()
+      tell('The link is off. Only you can see this book now.')
+    } catch (error) {
+      wentWrong(error, 'The link could not be turned off. Try again.')
     } finally {
       running.current = false
       setBusy(false)
@@ -146,13 +190,14 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
   }
 
   async function disconnect() {
+    const linked = Object.keys(data.shares).length > 0
     letGo(service)
     const before = serviceOf(drive.untold?.service)
     if (before) letGo(before)
     setMany(0)
-    await alone(() => inTurn(() => save({ drive: null })))
+    await alone(() => inTurn(() => save({ drive: null, shares: {} })))
     await refresh()
-    tell(`Disconnected. Your recipes stay on this device, and the spreadsheet stays in your ${service.name}.`)
+    tell(`Disconnected. Your recipes stay on this device, and the spreadsheet stays in your ${service.name}.${linked ? ' Your friends links keep working. Connect again to change them or turn them off.' : ''}`)
   }
 
   // Read while the page is first drawn. Later, clearing the address could undo a tap.
@@ -194,7 +239,7 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
     const pause = Math.min(10000 * 2 ** Math.max(0, stuck.current.times - 3), 600000)
     const timer = setTimeout(quietly, Math.max(1500, last.current + pause - Date.now()))
     return () => clearTimeout(timer)
-  }, [data, ready])
+  }, [data, ready, behind])
   // Back in the app: see whether another device changed something.
   useEffect(() => {
     if (!ready) return
@@ -205,10 +250,10 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
   }, [drive?.at, ready])
 
   return {
-    on: Boolean(service), service, signedIn, drive, busy, left, many, moved, refused,
+    on: Boolean(service), linked: Object.keys(data?.shares ?? {}).length > 0, service, signedIn, drive, busy, left, many, moved, refused,
     sync: () => start({ what: 'sync', to: service.id }),
     go: (what, to) => start({ what, to }),
-    disconnect,
+    disconnect, share, unshare,
     answer: (missing) => start(asked.current, missing),
   }
 }
@@ -302,7 +347,7 @@ export function Places({ drive, onDone }) {
             return (
               <li key={id} class="asking" role="group" aria-labelledby="move" onKeyDown={(e) => e.key === 'Escape' && no()}>
                 <h2 id="move">Move to {name}?</h2>
-                <p>Your recipes go to {name}, and your other devices will ask to connect there too. The spreadsheet in {service?.name} stays as it is, but no longer changes.</p>
+                <p>Your recipes go to {name}, and your other devices will ask to connect there too. The spreadsheet in {service?.name} stays as it is, but no longer changes.{drive.linked && ' Your friends links stop working.'}</p>
                 <div class="row">
                   <button class="btn go" ref={yes} disabled={busy} onClick={() => act('move', id)}>{busy ? 'Moving…' : 'Move'}</button>
                   <button class="btn plain" disabled={busy} onClick={no}>Cancel</button>

@@ -7,8 +7,7 @@
 //   better than a second window. What is being typed is kept (see app.jsx).
 // - Dropbox lets us in until the user ends it. So the pass is a lasting key to our
 //   own folder: it stays in this browser, and is never put with the recipes.
-// - "sharing.write" is for sharing a book with friends, which is not built yet.
-//   Asked for already, because a new permission means connecting again.
+// - "sharing.write" is for sharing a book with friends (see friends.js).
 // - Every write names the version it replaces. Dropbox refuses it when another
 //   device was first.
 // - Nothing is loaded for Dropbox until it is used.
@@ -18,6 +17,7 @@ import { busy, offline, Overtaken, SignedOut, Trouble } from './trouble.js'
 
 const clientId = import.meta.env.VITE_DROPBOX_APP_KEY ?? ''
 const path = '/CookToBook recipes.xlsx'
+const shared = '/Shared with friends'
 const scopes = ['account_info.read', 'files.metadata.read', 'files.content.read', 'files.content.write', 'sharing.write']
 const kept = keeper('dropbox pass')
 const load = (part) => part().catch(() => {
@@ -41,6 +41,7 @@ async function call(pass, name, options) {
     const said = String(error.error?.error_summary ?? error.error?.error ?? error.status)
     if (/not_found/.test(said)) return undefined
     if (/conflict/.test(said)) throw new Overtaken()
+    if (/email_not_verified/.test(said)) throw new Trouble('Dropbox makes links only when your email address there is confirmed. Do that at Dropbox, then try again.')
     if (/insufficient_space/.test(said)) throw new Trouble('Your Dropbox is full. Make some room there, then sync again. Your changes are safe on this device.')
     if (/invalid_grant|invalid_access_token|expired_access_token/.test(said)) throw new SignedOut('dropbox')
     if (/too_many/.test(said) || error.status === 429 || error.status >= 500) throw busy('Dropbox')
@@ -115,5 +116,36 @@ export const dropbox = {
     const { toExcel } = await excel()
     const done = await call(pass, 'filesUpload', { path: file, contents: await toExcel(values, others), mode: { '.tag': 'update', update: rev }, mute: true })
     if (!done) throw new Overtaken() // Deleted just now.
+  },
+  sharing: {
+    async list(pass) {
+      const { entries = [] } = (await call(pass, 'filesListFolder', { path: shared })) ?? {}
+      return entries.filter((entry) => entry['.tag'] === 'file').map((entry) => ({ file: entry.id, name: entry.name, hash: entry.content_hash, at: entry.server_modified }))
+    },
+    // As Dropbox describes it: the hash of the hashes of each 4 MB.
+    async hash(text) {
+      const bytes = new TextEncoder().encode(text)
+      const sha = async (part) => new Uint8Array(await crypto.subtle.digest('SHA-256', part))
+      const parts = []
+      for (let at = 0; at < bytes.length; at += 4194304) parts.push(...(await sha(bytes.subarray(at, at + 4194304))))
+      return [...(await sha(new Uint8Array(parts)))].map((n) => n.toString(16).padStart(2, '0')).join('')
+    },
+    async make(pass, name, contents) {
+      const { id: file } = await call(pass, 'filesUpload', { path: `${shared}/${name}.json`, contents, mode: { '.tag': 'add' }, mute: true })
+      try {
+        const { url, link_permissions } = await call(pass, 'sharingCreateSharedLinkWithSettings', { path: file })
+        // A company may let only its own people in.
+        if ((link_permissions?.resolved_visibility?.['.tag'] ?? 'public') !== 'public') throw new Trouble('Your Dropbox does not let everyone open its links, so friends could not see the book. Nothing is shared.')
+        return { file, url }
+      } catch (error) {
+        await call(pass, 'filesDeleteV2', { path: file }).catch(() => {})
+        throw error
+      }
+    },
+    write: async (pass, file, contents) => Boolean(await call(pass, 'filesUpload', { path: file, contents, mode: { '.tag': 'overwrite' }, mute: true })),
+    async stop(pass, { file, url }) {
+      if (url) await call(pass, 'sharingRevokeSharedLink', { url })
+      await call(pass, 'filesDeleteV2', { path: file })
+    },
   },
 }

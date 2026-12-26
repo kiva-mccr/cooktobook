@@ -13,14 +13,17 @@
 // - Version 3 added brands, and version 4 notes at the top of a recipe.
 //   Version 5 added book styles with their fonts (as base64), and version 6 swaps.
 //   Raise the version when an older app would lose or refuse something new.
+//   Version 7 added friends. The books that friends can see are left out: an old
+//   backup would bring back links that were turned off. Sync keeps those.
 // - The file comes from outside, so it is checked before anything is saved.
 import * as v from 'valibot'
 import { Binder } from './binder.js'
 import { all, first, idOf, usualName } from './books.js'
+import { addressOf } from './friends.js'
 import { OwnStyle } from '../book/style.js'
 import { checkBook, freeId } from '../engine/recipe.js'
 
-const version = 6
+const version = 7
 const filled = v.pipe(v.string(), v.nonEmpty())
 const Copy = v.object({
   app: v.literal('CookToBook'),
@@ -28,6 +31,7 @@ const Copy = v.object({
   records: v.array(v.strictObject({ key: filled, changed: v.pipe(v.string(), v.isoTimestamp()), books: v.fallback(v.optional(v.array(filled)), undefined), sorted: v.fallback(v.optional(v.pipe(v.string(), v.isoTimestamp())), undefined), book: v.any() })),
   books: v.fallback(v.optional(v.array(v.fallback(v.nullable(v.strictObject({ id: filled, name: filled, changed: v.pipe(v.string(), v.isoTimestamp()) })), null)), []), []),
   styles: v.fallback(v.optional(v.array(v.fallback(v.nullable(OwnStyle), null)), []), []),
+  friends: v.fallback(v.optional(v.record(v.pipe(v.string(), v.check((token) => addressOf(token) !== null)), v.literal(true))), {}),
   fonts: v.fallback(v.optional(v.record(filled, v.pipe(v.string(), v.base64())), {}), {}),
   binder: v.fallback(v.optional(Binder), undefined),
   binders: v.fallback(v.optional(v.record(v.string(), v.fallback(v.optional(Binder), undefined)), {}), {}),
@@ -38,7 +42,7 @@ const Copy = v.object({
   }),
 })
 
-export const makeCopy = ({ records, choices, books, binders, styles = [], fonts = {} }) => JSON.stringify({ app: 'CookToBook', version, records, choices, books, binders, styles, fonts }, null, 1)
+export const makeCopy = ({ records, choices, books, binders, styles = [], friends = {}, fonts = {} }) => JSON.stringify({ app: 'CookToBook', version, records, choices, books, binders, styles, friends, fonts }, null, 1)
 
 export function readCopy(text) {
   let data
@@ -66,7 +70,7 @@ export function rename(record, id) {
 }
 
 /** What opening the copy would change: records to save, and the counts to tell. */
-export function mergeCopy(copy, { records, choices, books, binders = {}, styles = [] }) {
+export function mergeCopy(copy, { records, choices, books, binders = {}, styles = [], friends = {} }) {
   const mine = new Map(records.map((record) => [record.key, record]))
   const taken = records.map(idOf)
   const changes = []
@@ -114,6 +118,7 @@ export function mergeCopy(copy, { records, choices, books, binders = {}, styles 
     records: changes,
     ...(looks.some((s, i) => s !== styles[i]) && { styles: looks }),
     ...(newShelf && { books: shelf }),
+    ...(Object.keys(copy.friends ?? {}).some((token) => !friends[token]) && { friends: { ...friends, ...copy.friends } }),
     ...(newer.length && { binders: Object.fromEntries(newer) }),
     choices: { ...((copy.choices.brands ?? choices.brands) && { brands: { ...copy.choices.brands, ...choices.brands } }), picks: { ...copy.choices.picks, ...choices.picks }, own: [...choices.own, ...copy.choices.own.filter((entry) => !names.has(entry.names[0]))] },
     count,

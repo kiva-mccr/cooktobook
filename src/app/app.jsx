@@ -34,11 +34,13 @@ import { Form, isTyped } from './form.jsx'
 import { Recipe } from './recipe.jsx'
 import { ChooseRecipes, NameBook, Recipes } from './recipes.jsx'
 import { otherVersion, textOf } from './merge.js'
+import { FriendBook, Friends, People, ShareBook } from './friends.jsx'
+import { tidy, tidyToken, tokenOf } from './friends.js'
 import { findLinks, linkedFrom } from './links.js'
 import { recall, remember } from './remember.js'
 import { counted } from './select.jsx'
 import { Share, Shared } from './share.jsx'
-import { unpack } from './share.js'
+import { fromPlain } from './share.js'
 import { changedRecord, load, newRecord, onOtherTab, save, wholeBook } from './store.js'
 import { services } from './services.js'
 import { StyleMaker } from './style.jsx'
@@ -116,7 +118,7 @@ export function App() {
     } catch {}
   })
   const records = useMemo(() => findLinks(data?.records ?? []), [data])
-  const { choices = noChoices, books = [], styles = [], binders = {} } = data ?? {}
+  const { choices = noChoices, books = [], styles = [], binders = {}, friends = {}, shares = {} } = data ?? {}
   const shelf = shelfOf(books, records)
   const here = shelf.find((b) => b.id === open) ?? shelf[0]
   const mine = records.filter((r) => isIn(r, here.id))
@@ -152,6 +154,8 @@ export function App() {
   useEffect(() => {
     if (!data || started.current) return
     started.current = true
+    // Not when one is removed, because of Undo.
+    tidy(Object.keys(data.friends)).catch(() => {})
     if (at.screen !== 'check' || at.id) return
     const last = typing.read('last')
     const of = records.find((r) => r.key === last)
@@ -299,18 +303,47 @@ export function App() {
     })
     adding.current = false
   }
-  /** Saves a recipe from a friend's link. */
-  async function addShared(packed) {
+  /** Saves a recipe from a friend. `read` gives it, for the ids that are in use. */
+  async function addShared(read) {
     if (adding.current) return
     adding.current = true
     await inTurn(async () => {
       const latest = await load().catch(() => ({ records }))
-      const book = await unpack(packed, latest.records.map(idOf))
+      const book = await read(latest.records.map(idOf))
       const saved = newRecord(book, here.id === all.id ? [] : [here.id])
       if (await keep({ records: [saved] }, 'Saved on this device.', () => keep({ gone: [saved.key] }, 'Taken out again.'))) go('recipe', idOf(saved))
     })
     adding.current = false
   }
+  const [greeting, setGreeting] = useState(() => recall('first friend')) // the name of the book
+  const greet = (name) => (setGreeting(name), remember('first friend', name))
+  const changeFriends = (change, said, undo) =>
+    inTurn(async () => {
+      const latest = await load().catch(() => ({ friends }))
+      return keep({ friends: change(latest.friends) }, said, undo)
+    })
+  /** Opened from the link that a friend sent. */
+  async function addFriend(token, { name }) {
+    if (!friends[token]) {
+      const isFirst = !Object.keys(friends).length
+      if (!(await changeFriends((all) => ({ ...all, [token]: true }), `“${name}” is added to your friends.`))) return
+      if (isFirst) greet(name)
+    }
+    // Someone may have gone on already.
+    if (place().screen === 'friend') location.replace(linkTo('friends', token))
+  }
+  async function removeFriend(token, name = 'the book') {
+    const back = () => changeFriends((all) => ({ ...all, [token]: true }), 'Put back.')
+    if (!(await changeFriends(({ [token]: _, ...rest }) => rest, `Removed ${name === 'the book' ? name : `“${name}”`} from your friends.`, back))) return
+    if (greeting) greet(null)
+    go('friends')
+  }
+  const changeShare = (parts) =>
+    inTurn(async () => {
+      const latest = await load().catch(() => ({ shares }))
+      const share = latest.shares[here.id]
+      return share && keep({ shares: { ...latest.shares, [here.id]: { ...share, ...parts } } })
+    })
   // A recipe that was saved again meanwhile is newer, and one with the same name
   // may have been added.
   const putBack = (gone, typed) =>
@@ -391,11 +424,12 @@ export function App() {
   async function deleteBook() {
     const at = books.findIndex((b) => b.id === here.id)
     const back = async () => {
-      if (!(await keepBooks((list) => list.toSpliced(at, 0, here), 'Put back.', { binders: { [here.id]: binder } }))) return
+      const stopped = shares[here.id] && !(await load().catch(() => ({ shares }))).shares[here.id]
+      if (!(await keepBooks((list) => list.toSpliced(at, 0, here), stopped ? 'Put back. Its friends link has stopped, so make a new one.' : 'Put back.', { binders: { [here.id]: binder } }))) return
       openBook(here.id)
       main.current?.focus({ preventScroll: true })
     }
-    if (!(await keepBooks((list) => list.filter((b) => b.id !== here.id), `Deleted the book “${here.name}”, but not its recipes.`, { binders: { [here.id]: null }, undo: back }))) return
+    if (!(await keepBooks((list) => list.filter((b) => b.id !== here.id), `Deleted the book “${here.name}”, but not its recipes.${shares[here.id] ? ' Its friends link will stop.' : ''}`, { binders: { [here.id]: null }, undo: back }))) return
     openBook(all.id)
     main.current?.focus({ preventScroll: true }) // The button is gone.
   }
@@ -455,7 +489,7 @@ export function App() {
   async function openCopy(file) {
     try {
       const copy = readCopy(await file.text())
-      const { count, ...changes } = mergeCopy(copy, { records, choices, books, binders, styles })
+      const { count, ...changes } = mergeCopy(copy, { records, choices, books, binders, styles, friends })
       for (const text of Object.values(copy.fonts)) await addFontText(text)
       // Lines waiting here may have got their match from the copy.
       const others = records.filter((r) => !changes.records.some((c) => c.key === r.key))
@@ -463,9 +497,9 @@ export function App() {
       changes.records.push(...changed)
       const before = records.filter((r) => changes.records.some((c) => c.key === r.key))
       const added = changes.records.filter((c) => !records.some((r) => r.key === c.key)).map((c) => c.key)
-      const said = [count.added && `${count.added} added`, count.updated && `${count.updated} updated`, count.kept && `${count.kept} left alone because yours is newer`, lines > 0 && `${plural(lines, 'more line', 'more lines')} got a weight`, changes.books && 'your list of books', changes.styles && 'your book styles', changes.binders && 'what is in your printed binders', count.unread && `${count.unread} could not be read`].filter(Boolean)
+      const said = [count.added && `${count.added} added`, count.updated && `${count.updated} updated`, count.kept && `${count.kept} left alone because yours is newer`, lines > 0 && `${plural(lines, 'more line', 'more lines')} got a weight`, changes.books && 'your list of books', changes.styles && 'your book styles', changes.friends && 'your friends', changes.binders && 'what is in your printed binders', count.unread && `${count.unread} could not be read`].filter(Boolean)
       const opened = drive.on ? 'Backup restored' : 'Backup opened'
-      await keep(changes, said.length ? `${opened}: ${said.join(', ')}.` : `${opened}. You already had everything in it.`, said.length ? async () => keep({ records: before, gone: added, choices, ...(changes.styles && { styles: [...styles, ...(await load()).styles.filter((s) => ![...styles, ...changes.styles].some((known) => known.id === s.id))] }), ...(changes.books && { books: [...books, ...(await load()).books.filter((b) => ![...books, ...changes.books].some((known) => known.id === b.id))] }), binders: Object.fromEntries(Object.keys(changes.binders ?? {}).map((id) => [id, binders[id]])) }, 'Undone.') : undefined)
+      await keep(changes, said.length ? `${opened}: ${said.join(', ')}.` : `${opened}. You already had everything in it.`, said.length ? async () => keep({ records: before, gone: added, choices, ...(changes.friends && { friends }), ...(changes.styles && { styles: [...styles, ...(await load()).styles.filter((s) => ![...styles, ...changes.styles].some((known) => known.id === s.id))] }), ...(changes.books && { books: [...books, ...(await load()).books.filter((b) => ![...books, ...changes.books].some((known) => known.id === b.id))] }), binders: Object.fromEntries(Object.keys(changes.binders ?? {}).map((id) => [id, binders[id]])) }, 'Undone.') : undefined)
     } catch (error) {
       setTrouble(error.message)
     }
@@ -473,13 +507,14 @@ export function App() {
   async function saveCopy() {
     const fonts = await fontsAsText().catch(() => ({}))
     const link = document.createElement('a')
-    link.href = URL.createObjectURL(new Blob([makeCopy({ records, choices, books, binders, styles, fonts })], { type: 'application/json' }))
+    link.href = URL.createObjectURL(new Blob([makeCopy({ records, choices, books, binders, styles, friends, fonts })], { type: 'application/json' }))
     const now = new Date()
     link.download = `cooktobook-${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}.json`
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 60000)
   }
 
+  const pals = Object.keys(friends).length > 0
   function screen() {
     if (!data) return null
     if (at.screen === 'add' || (at.screen === 'edit' && record)) {
@@ -540,10 +575,17 @@ export function App() {
     }
     if (at.screen === 'changes' && binder?.now) return <Changes key={here.id} records={[...mine, ...alongIn(binder.now)]} binder={binder} onMade={madePdf} onFiled={filed} />
     if (at.screen === 'places' && services.length) return <Places drive={drive} onDone={() => go('recipes')} />
+    if (at.screen === 'share-book' && here.id !== all.id && services.length) return <ShareBook key={here.id} book={here} share={shares[here.id]} stories={mine.some((r) => r.book.notes.some((n) => n.kind === 'story'))} usual={Object.values(shares)[0]?.by ?? ''} drive={drive} onChange={changeShare} />
+    if (at.screen === 'friends' && !at.id) return <Friends friends={Object.keys(friends)} mine={services.length && records.length ? books.map(({ id, name }) => ({ id, name, shared: Boolean(shares[id]) })) : []} onShare={(id) => (openBook(id), go('share-book'))} />
+    if (['friend', 'friends'].includes(at.screen)) {
+      const token = tidyToken(at.id)
+      const own = Object.values(shares).some(({ url }) => tokenOf(url) === token)
+      return <FriendBook key={token} token={token} recipe={at.from[0]} known={Boolean(friends[token])} own={own} onArrive={at.screen === 'friend' && !own ? (book) => addFriend(token, book) : undefined} onAdd={(plain) => addShared((taken) => fromPlain(plain, taken))} onRemove={(name) => removeFriend(token, name)} />
+    }
     if (at.screen === 'new') return <NameBook key="new" onName={startBook} />
     if (at.screen === 'rename' && here.id !== all.id) return <NameBook key={here.id} was={here.name} onName={async (name) => (await nameBook(name, `This book is now called “${name}”.`)) && go('recipes')} />
     if (at.screen === 'choose' && here.id !== all.id && records.length) return <ChooseRecipes key={here.id} here={here} everything={records} onSave={chooseRecipes} />
-    return <Recipes drive={services.length ? drive : undefined} shelf={shelf} here={here} everything={records} onOpen={openBook} onDeleteBook={deleteBook} records={mine} sheets={[...mine, ...alongIn(binder?.now)]} binder={binder} onFiled={() => filed(binder.made)} onForget={() => setBinder({ made: null })} onSaveCopy={saveCopy} onOpenCopy={openCopy} onTakeOut={takeOut} onDelete={remove} />
+    return <Recipes drive={services.length ? drive : undefined} alone={!pals} shelf={shelf} here={here} everything={records} onOpen={openBook} onDeleteBook={deleteBook} records={mine} sheets={[...mine, ...alongIn(binder?.now)]} binder={binder} onFiled={() => filed(binder.made)} onForget={() => setBinder({ made: null })} onSaveCopy={saveCopy} onOpenCopy={openCopy} onTakeOut={takeOut} onDelete={remove} />
   }
 
   // Where Back goes from a screen: its name and address.
@@ -557,6 +599,8 @@ export function App() {
     }
     if (['edit', 'check', 'share'].includes(at.screen)) return [titleOf(record), linkTo('recipe', at.id)]
     if (at.screen === 'style') return ['Print this book', '#book']
+    if (at.screen === 'friends' && at.from.length) return ['The book', linkTo('friends', at.id)]
+    if (at.screen === 'friends' && at.id) return ['Friends', '#friends']
     return [here.name, '#recipes']
   }
   // Corrections made from the recipe's own page, and a style that was not saved,
@@ -586,10 +630,17 @@ export function App() {
           </a>
         )}
         <div class="row">
+          {pals && !up && <a class="btn cloud" href="#friends" aria-label="Friends"><People /><span class="word">Friends</span></a>}
           {synced && <SyncButton drive={drive} />}
-          {offer && <a class="btn cloud" href="#places"><Cloud />Sync</a>}
+          {offer && <a class="btn cloud" href="#places" aria-label="Sync"><Cloud />{pals ? <span class="word">Sync</span> : 'Sync'}</a>}
           {mine.length > 0 && !up && <a class="btn" href="#book" aria-label="Print this book">Print<span class={(synced || offer) && 'word'}> this book</span></a>}
         </div>
+        {greeting && pals && !up && (
+          <div class="hint" role="status">
+            <p><strong>“{greeting}” is added to your friends.</strong> Find it here any time.</p>
+            <button onClick={() => greet(null)}>Got it</button>
+          </div>
+        )}
       </header>
       <main ref={main} tabIndex={-1}>
         {shown}

@@ -60,7 +60,7 @@ export function Shared({ packed, records, onAdd }) {
   return (
     <Recipe book={book}>
       <p class="soft">Shared with you. {known ? `You already have a recipe called “${title}”. Adding this one keeps both.` : 'It is not saved until you add it.'}</p>
-      <div class="row"><button class="btn go" onClick={() => onAdd(packed)}>Add to my recipes</button></div>
+      <div class="row"><button class="btn go" onClick={() => onAdd((taken) => unpack(packed, taken))}>Add to my recipes</button></div>
     </Recipe>
   )
 }

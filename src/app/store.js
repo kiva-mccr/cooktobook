@@ -12,6 +12,8 @@
 //   binder.js). The first book's binder is "binder", another's is "binder <id>".
 //   "styles" are the book styles people made (src/book/style.js); their font
 //   files are in src/book/own-fonts.js.
+//   "friends" are the addresses of friends' books, as { [token]: true }, and
+//   "shares" my books that friends can see, by book id (see friends.js).
 //   All are missing until there is something to keep. "drive" is what
 //   exchange.js remembers, and is gone when no online storage is connected.
 // - A save that depends on what is saved goes through update(), which reads and
@@ -53,7 +55,7 @@ async function read(tx) {
   })
   const setting = (name) => values[names.indexOf(name)]
   const drive = setting('drive')
-  return { records, choices: setting('choices') ?? noChoices, books: setting('books') ?? [onlyBook()], styles: setting('styles') ?? [], binders, ...(drive && { drive }) }
+  return { records, choices: setting('choices') ?? noChoices, books: setting('books') ?? [onlyBook()], styles: setting('styles') ?? [], friends: setting('friends') ?? {}, shares: setting('shares') ?? {}, binders, ...(drive && { drive }) }
 }
 export const load = async () => read((await open()).transaction(['recipes', 'settings']))
 
@@ -65,7 +67,7 @@ function onlyBook() {
 
 /**
  * Saves records, removes the keys in `gone`, and saves `choices`, `books`, `styles`,
- * `drive` and `binders` (by book id) if given. A binder or drive of null is
+ * `friends`, `shares`, `drive` and `binders` (by book id) if given. A binder or drive of null is
  * removed.
  */
 export const save = (changes) => update(() => changes)
@@ -75,13 +77,15 @@ export async function update(change) {
   const db = await open()
   const tx = db.transaction(['recipes', 'settings'], 'readwrite')
   // Without a reader, nothing has to be read first.
-  const { records = [], gone = [], choices, books, styles, binders = {}, drive } = change(change.length ? await read(tx) : undefined)
+  const { records = [], gone = [], choices, books, styles, friends, shares, binders = {}, drive } = change(change.length ? await read(tx) : undefined)
   const recipes = tx.objectStore('recipes')
   const work = [...records.map((record) => recipes.put(record)), ...gone.map((key) => recipes.delete(key))]
   const settings = tx.objectStore('settings')
   if (choices) work.push(settings.put(choices, 'choices'))
   if (books) work.push(settings.put(books, 'books'))
   if (styles) work.push(settings.put(styles, 'styles'))
+  if (friends) work.push(settings.put(friends, 'friends'))
+  if (shares) work.push(settings.put(shares, 'shares'))
   if (drive !== undefined) work.push(drive ? settings.put(drive, 'drive') : settings.delete('drive'))
   for (const [id, binder] of Object.entries(binders)) {
     const name = id === first ? 'binder' : `binder ${id}`

@@ -123,7 +123,7 @@ export async function syncOnce(service, pass, options = {}, tries = 3) {
     update((latest) => {
       if (changed(latest)) return {}
       // What was edited while we were busy stays as it is, and goes along next time.
-      const { records, gone, choices, books, binders } = changesTo(state, mine)
+      const { records, gone, choices, books, binders, friends, shares } = changesTo(state, mine)
       const [was, now] = [piecesOf(mine), piecesOf(latest)]
       const still = (...parts) => parts.every((part) => same(was[part], now[part]))
       const untouched = (key) => was.text[key] === now.text[key] && was.places[key] === now.places[key]
@@ -132,6 +132,8 @@ export async function syncOnce(service, pass, options = {}, tries = 3) {
         gone: gone.filter(untouched),
         ...(still('picks', 'brands', 'own') && { choices }),
         ...(still('books') && { books }),
+        ...(still('friends') && { friends }),
+        ...(still('shares') && { shares }),
         binders: still('binders') ? Object.fromEntries(Object.entries(binders).map(([id, binder]) => [id, binder && { ...binder, made: latest.binders[id]?.made ?? null }])) : {},
       }
       const put = new Set([...changes.gone, ...changes.records.map(({ key }) => key)])
@@ -139,6 +141,8 @@ export async function syncOnce(service, pass, options = {}, tries = 3) {
         records: [...latest.records.filter(({ key }) => !put.has(key)), ...changes.records],
         choices: changes.choices ?? latest.choices,
         books: changes.books ?? latest.books,
+        friends: changes.friends ?? latest.friends,
+        shares: changes.shares ?? latest.shares,
         binders: { ...latest.binders, ...changes.binders },
       }
       const seenNow = agreedOn(state, [mine, held], old)
@@ -148,7 +152,7 @@ export async function syncOnce(service, pass, options = {}, tries = 3) {
       if (wrote) log = [...log.slice(0, -1), { ...entry, first: seenNow, seen: seenNow }]
       else if (same(entry?.devices, devices)) log = [...log.slice(0, -1), { ...entry, seen: seenNow }]
       else add({ devices, first: seenNow, seen: seenNow })
-      const whole = changes.records.length === records.length && changes.gone.length === gone.length && still('picks', 'brands', 'own', 'books', 'binders')
+      const whole = changes.records.length === records.length && changes.gone.length === gone.length && still('picks', 'brands', 'own', 'books', 'binders', 'friends', 'shares')
       after = { ...facts, devices: whole ? devices : drive?.devices ?? {}, seen: seenNow, log, at: new Date().toISOString() }
       return { ...changes, drive: after }
     }),
@@ -172,7 +176,7 @@ export async function moveOnce(from, to, options = {}, tries = 2) {
   if (!last.drive) throw meantime()
   const [broken] = last.count.unread
   if (broken) throw new Trouble(`“${broken}” cannot be read in the spreadsheet in your ${from.service.name}. Correct it there first, or it would stay behind.`)
-  const { many, count, drive } = await syncOnce(to.service, to.pass, { ...rest, missing: old ? undefined : missing, move: last })
+  const { many, count, drive, sheet } = await syncOnce(to.service, to.pass, { ...rest, missing: old ? undefined : missing, move: last })
   if (many) return { many }
   let told = false
   try {
@@ -185,7 +189,7 @@ export async function moveOnce(from, to, options = {}, tries = 2) {
   } catch (error) {
     if (!(error instanceof Trouble || error instanceof SignedOut || error instanceof Overtaken)) throw error
   }
-  return { count: { ...count, both: [...last.count.both, ...count.both] }, told }
+  return { count: { ...count, both: [...last.count.both, ...count.both] }, told, sheet }
 }
 
 /** Leaves the note later, when it did not work at once. Returns whether it is there now. */
