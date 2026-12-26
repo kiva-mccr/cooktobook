@@ -55,6 +55,27 @@ test('a long recipe continues on a second page, under its name', async () => {
   expect(next.text).toContain('Buttermilk pancakes')
 })
 
+test.each(['kitchen-legible', 'editorial'])('the end of a recipe is never alone on the next page: %s', async (style) => {
+  const steps = (n) => Array.from({ length: n }, (_, i) => `Step number ${i + 1}x.`).join('\n')
+  const long = Array.from({ length: 75 }, () => 'knead').join(' ')
+  const ends = {
+    // What each kind of recipe must have on its last page, when that is not its first.
+    From: [{ source: 'Grandpa' }, (n) => [`number ${n - 1}x`, `number ${n}x`, 'From Grandpa']],
+    Step: [{}, (n) => [`number ${n - 1}x`, `number ${n}x`]],
+    Note: [{ source: 'Grandpa', notes: [['recipe', 0, 'tip', 'Freezes well.']] }, () => ['NOTES', 'Freezes well.', 'From Grandpa']],
+    Long: [{ source: 'Grandpa', last: `\n${long} well` }, () => ['knead well', 'From Grandpa']],
+  }
+  const counts = Array.from({ length: 16 }, (_, i) => i + 16)
+  const recipes = Object.entries(ends).flatMap(([name, [{ last = '', ...rest }]]) => counts.map((n) => ({ title: `${name} ${n}`, ingredients: '1 egg', steps: steps(n) + last, ...rest })))
+  const pages = await print({ style }, sampleBook(recipes))
+  for (const [name, [, expected]] of Object.entries(ends)) {
+    const last = counts.map((n) => [n, pages.find((p) => p.text.trim().startsWith(`${name} ${n}, continued`))]).filter(([, page]) => page)
+    expect(last.length, name).toBeGreaterThan(2)
+    expect(last.length, name).toBeLessThan(counts.length) // so some just fit, and one just does not
+    for (const [n, page] of last) for (const text of expected(n)) expect(page.text).toContain(text)
+  }
+})
+
 test('a short step with many line breaks keeps its end', async () => {
   const book = sampleBook()
   book.steps[0].text = `${'mix\n'.repeat(70)}the very end`
@@ -127,7 +148,7 @@ test('awkward recipes print whole', async () => {
   const pages = await print(
     {},
     sampleBook([
-      { title: '#panic("no") *Crème* & $x$', ingredients: Array.from({ length: 90 }, (_, i) => `${i + 1} cups item${i}x`).join('\n'), steps: words.join(' '), notes: [['step', 0, 'warning', `${words.join(' ').replaceAll('word', 'care')}`]] },
+      { title: '#panic("no") *Crème* & $x$', source: 'Grandpa', ingredients: Array.from({ length: 90 }, (_, i) => `${i + 1} cups item${i}x`).join('\n'), steps: words.join(' '), notes: [['step', 0, 'warning', `${words.join(' ').replaceAll('word', 'care')}`]] },
       { title: 'Nothing but a name' },
       { title: 'Only steps', steps: 'Bake in a 9″ pan.\nCook 1/2 cup at a time.' },
     ]),
