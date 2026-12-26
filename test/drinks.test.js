@@ -69,7 +69,7 @@ test.each(['4 oz blackberries', '2 oz fresh ginger', '8 oz cucumber, sliced', '6
   expect(make(line).ingredients[0]).toMatchObject({ status: 'weighed' })
 })
 test.each(['1 cup mint leaves', '1 cup watermelon', '1 oz coffee beans'])('"%s" in a drink does not become millilitres', (line) => expect(make(line).ingredients[0].status).not.toBe('poured'))
-test.each(['1 oz Campari', '4 oz ginger beer', '2 oz orange juice', '1 oz orgeat', '1 oz strawberry puree', '1 oz falernum', '1 oz honey syrup', '1 oz cream of coconut', '½ oz crème de cacao', '1 oz egg white', '1 oz agave nectar', '1 oz honey'])('"%s" in a drink is poured', (line) => {
+test.each(['1 oz Campari', '4 oz ginger beer', '2 oz orange juice', '1 oz orgeat', '1 oz strawberry puree', '1 oz falernum', '1 oz honey syrup', '1 oz cream of coconut', '½ oz crème de cacao', '1 oz egg white', '1 oz agave nectar', '1 oz honey', '1 oz orange squash', '2 oz lemon barley'])('"%s" in a drink is poured', (line) => {
   expect(make(line).ingredients[0].status).toBe('poured')
 })
 
