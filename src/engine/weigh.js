@@ -156,7 +156,7 @@ const pours = /\b(?:water|milk|cream|juice|broth|stock|wine|beer|ale|stout|cider
 const lastWord = (text) => plain(text).split(' of ')[0].split(' ').at(-1)
 const solids = new Set([
   ...table.filter((e) => !e.liquid).flatMap((e) => e.names.map(lastWord)).filter((word) => !pours.test(word) && !/^(?:puree|pulp|honey|agave|grenadine|cordial|bitter|tonic)$/.test(word)),
-  ...'fruit berry berrie strawberrie blackberry blackberrie raspberry raspberrie blueberrie cranberrie cherry cherrie currant grape melon watermelon cantaloupe honeydew pineapple peach peache mango mangoe papaya kiwi plum pear apple apricot fig date lychee guava passionfruit pomegranate rhubarb cucumber celery carrot beet tomato tomatoe jalapeno chile chili chilie pepper ginger lemongrass mint basil rosemary thyme sage cilantro lavender leaf leave sprig petal flower zest peel rind wheel wedge slice chunk piece cube bean seed nut pod stick powder sugar salt chocolate cocoa candy cookie marshmallow bacon butter'.split(' '),
+  ...'fruit berry berrie strawberry strawberrie blackberry blackberrie raspberry raspberrie blueberry blueberrie cranberry cranberrie cherry cherrie currant grape melon watermelon cantaloupe honeydew pineapple peach peache mango mangoe papaya kiwi plum pear apple apricot fig date lychee guava passionfruit pomegranate rhubarb cucumber celery carrot beet tomato tomatoe jalapeno chile chili chilie pepper ginger lemongrass mint basil rosemary thyme sage cilantro lavender leaf leave sprig petal flower zest peel rind wheel wedge slice chunk piece cube bean seed nut pod stick powder sugar salt chocolate cocoa candy cookie marshmallow bacon butter'.split(' '),
 ])
 const isSolid = (ingredient) => solids.has(lastWord(ingredient))
 
