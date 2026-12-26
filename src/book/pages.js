@@ -15,6 +15,7 @@
 // - What is beside the amount is in `grams`, also when it is ounces or millilitres.
 // - With the usual units a page must stay exactly the same, key by key: binder.js
 //   compares it with what was printed. So `alone` is only there when it is true.
+//   The same goes for `rtl`, for a recipe that is mostly in Hebrew or Arabic.
 // - The index uses the cook's own words, because one table entry covers several
 //   foods: "active dry yeast" is weighed as "instant yeast".
 // - `only` prints a few sheets of a binder (see src/app/binder.js). Its contents
@@ -35,6 +36,7 @@ import { formatMl, formatOz, isMetricPour, isPourUnit, toMl } from '../engine/po
 import { inOrder, isDrink, withSwaps } from '../engine/recipe.js'
 import { formatNumber, scaleLine, spoonFlags } from '../engine/scale.js'
 import { formatWeight, measureNames } from '../engine/weigh.js'
+import { isRightToLeft } from './letters.js'
 import { Style, Units, usualUnits } from './style.js'
 
 export { Units, usualUnits }
@@ -226,6 +228,7 @@ export function bookPages(book, options = {}) {
     }
     return withSwaps(rows(book.ingredients, r.id)).map(({ line, swaps }) => ({ ...printed(line), ...(swaps.length > 0 && { swaps: swaps.map(swapOf) }) }))
   }
+  const turned = (r) => isRightToLeft([r.title, ...[...rows(book.ingredients, r.id), ...rows(book.steps, r.id)].map((row) => row.original ?? row.text)].join(' '))
   const chapters = [...names.filter((name) => name !== others), ...names.filter((name) => name === others)].map((name) => ({
     name,
     recipes: book.recipes
@@ -235,6 +238,7 @@ export function bookPages(book, options = {}) {
         id: r.id,
         print: !only || only.recipes.includes(r.id),
         title: r.title,
+        ...(turned(r) && { rtl: true }),
         intro: r.intro,
         source: r.source,
         facts: [['Makes', batchYield(r.yield, batch ?? 1)], ['Prep', r.prepTime], ['Cook', r.cookTime]].filter(([, value]) => value),

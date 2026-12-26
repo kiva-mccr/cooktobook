@@ -8,7 +8,7 @@
 // - PaddleOCR.js does its work in a worker file that holds OpenCV and the rest.
 //   Its other file imports them again for use without a worker, which is 8 MB
 //   for nothing. Here those imports are left empty.
-// - What only the book or a photo needs is large, so it is kept from its first use on.
+// - What only the book, other alphabets or a photo need is large, so it is kept from its first use on.
 import { readFileSync, statSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { fileURLToPath } from 'node:url'
@@ -62,8 +62,8 @@ export default defineConfig({
         clientsClaim: true,
         skipWaiting: true,
         globPatterns: ['**/*.{html,js,css,woff2,svg,png}'],
-        globIgnores: ['**/worker-entry-*'],
-        runtimeCaching: [keep('photo reader', /\/(?:reader\/|assets\/(?:worker-entry|ort-wasm))/, 6), keep('typst', /\/assets\/.*\.wasm$/, 2), keep('book', /\/assets\/.*\.(?:ttf|webp)$/, 60)],
+        globIgnores: ['**/worker-entry-*', '**/letter-files-*'],
+        runtimeCaching: [keep('photo reader', /\/(?:reader\/|assets\/(?:worker-entry|ort-wasm))/, 6), keep('typst', /\/assets\/.*\.wasm$/, 2), keep('book', /\/assets\/.*\.(?:ttf|webp)$/, 60), keep('letters', /\/assets\/(?:letter-files-.*\.js|.*\.woff)$/, 1000)],
       },
     }),
   ],

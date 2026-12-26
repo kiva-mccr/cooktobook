@@ -9,7 +9,8 @@
 //   download until the page is reloaded.
 // - Only the chosen style's fonts are loaded. IBM Plex Sans comes along in every
 //   style, for signs the book fonts lack, such as the ″ in "9″ pan".
-// - Typst reads .ttf files, not .woff2. Fonts in src/book/fonts are unchanged
+// - Emoji and other alphabets add fonts only when the book has them (letters.js).
+// - Typst reads .ttf files, not .woff or .woff2. Fonts in src/book/fonts are unchanged
 //   copies from Google Fonts, under the licences beside them.
 // - Styles are in style.js, and fonts that people add in own-fonts.js.
 // - Everything asked of Typst waits in one line: a page being made reads
@@ -23,7 +24,9 @@ import { CompileFormatEnum, createTypstCompiler, createTypstFontBuilder } from '
 import { loadFonts } from '@myriaddreamin/typst.ts/options.init'
 import { createTypstRenderer } from '@myriaddreamin/typst.ts/renderer'
 import painter from '@myriaddreamin/typst-ts-renderer/pkg/typst_ts_renderer_bg.wasm?url'
+import { woffDecode } from 'woff-lib/woff/decode'
 import template from './book.typ?raw'
+import { hasEmoji, hasRightToLeft, lettersFor } from './letters.js'
 import { FontProblem, readFont } from './own-fonts.js'
 import { bookPages } from './pages.js'
 import { settingsOf } from './style.js'
@@ -52,9 +55,11 @@ let memory
 /** How many bytes Typst holds. It never gives any back. */
 export const memoryUsed = () => memory?.buffer.byteLength ?? 0
 
-async function start(files) {
+const unpacked = async (url) => woffDecode(await download(url))
+
+async function start(files, pieces) {
   const engine = import('@myriaddreamin/typst-ts-web-compiler')
-  const [wasm, ...fontFiles] = await Promise.all([getTypst(), ...files.map(fontFile)])
+  const [wasm, ...fontFiles] = await Promise.all([getTypst(), ...files.map(fontFile), ...pieces.map(unpacked)])
   const compiler = createTypstCompiler()
   await compiler.init({
     getWrapper: () => engine,
@@ -76,14 +81,17 @@ function inTurn(work) {
 async function typeset(book, options, onProgress, make) {
   const pages = bookPages(book, options)
   const style = settingsOf(pages.settings.style)
-  const key = style.files.join()
+  const text = JSON.stringify(pages)
+  const { names, pieces } = await lettersFor(text)
+  const files = [...style.files, ...names]
+  const key = [...files, ...pieces].join()
   watching = onProgress
-  compilers[key] ??= start(style.files)
+  compilers[key] ??= start(files, pieces)
   compilers[key].catch(() => delete compilers[key])
   const compiler = await compilers[key]
   onProgress?.(1) // Someone else may have been told about the download.
   return inTurn(() => {
-    compiler.mapShadow('/book.json', new TextEncoder().encode(JSON.stringify({ ...pages, style })))
+    compiler.mapShadow('/book.json', new TextEncoder().encode(JSON.stringify({ ...pages, style, emoji: hasEmoji(text), rightToLeft: hasRightToLeft(text) })))
     return make(compiler, pages)
   })
 }

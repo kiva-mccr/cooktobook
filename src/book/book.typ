@@ -13,6 +13,9 @@
 //   Use `keep-together` for anything a cook can type at length.
 // - A PDF may hold only some sheets. Link to a recipe through `linked`, because
 //   Typst stops at a link to a page that is not there.
+// - A recipe in Hebrew or Arabic (`rtl`) runs from the right. Use `start`, never
+//   `left`, for what must turn around with it. Beside such text our own words and
+//   numbers need `listed` or `turn`, or they are printed on its wrong side.
 
 #let data = json("/book.json")
 #let opt = data.settings
@@ -47,12 +50,39 @@
   let small = text.with(size: 0.72em)
   box[#small(baseline: -0.4em, top)#h(-0.05em)⁄#h(-0.05em)#small(baseline: 0.02em, bottom)]
 }
+#let mixed-number = regex("\d?[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞]")
 // The tiny space keeps "1½" from being copied out of the PDF as "11⁄2".
-#show regex("\d?[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞]"): it => {
+#show mixed-number: it => {
   let parts = it.text.clusters()
   if parts.len() == 2 [#parts.first()#text(size: 0.6em)[~]#h(-0.1em)]
   fraction(parts.last())
 }
+
+// Emoji are taller than letters, and would push the lines apart.
+#show: doc => if data.emoji {
+  show regex("[\p{Extended_Pictographic}\p{Regional_Indicator}--[\x{00}-\x{218f}]][\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}\x{200d}\x{fe0f}]*"): set text(top-edge: 0.7em, bottom-edge: "baseline")
+  // Of "1️⃣" the book fonts have only the 1.
+  show regex("[0-9#*]\x{fe0f}?\x{20e3}"): set text(font: "Noto Emoji", top-edge: 0.7em, bottom-edge: "baseline")
+  doc
+} else { doc }
+
+// Invisible signs that tell Typst which way a text runs. Without them a number, a
+// full stop or a word of ours at its end is drawn on the wrong side of it.
+// Their size is only there to keep them out of the letter beside them, or searching
+// the PDF for that word finds nothing.
+#let (from-left, from-right) = ("\u{200e}", "\u{200f}").map(sign => text(size: 0.1pt, sign))
+#let right-to-left = regex("[\x{0590}-\x{06ff}\x{0750}-\x{077f}\x{fb1d}-\x{fdff}\x{fe70}-\x{fefc}]")
+// `run` is for what a cook typed, `listed` for a name in a list of ours, and
+// `turn` goes after a word of ours in a recipe.
+#let run(typed, body: none) = {
+  let body = if body == none { typed } else { body }
+  if not data.rightToLeft { return body }
+  let sign = if typed.contains(right-to-left) { from-right } else { from-left }
+  [#sign#body#sign]
+}
+#let listed(name) = if data.rightToLeft [#run(name)#from-left] else { name }
+#let turn = if data.rightToLeft { context if text.dir == rtl { from-right } }
+#let is-turned(r) = r.at("rtl", default: false)
 
 #let label(body, fill: ink, size: s.labelSize * 1pt) = text(font: label-font, size: size, weight: s.bold, tracking: s.labelSpacing * 1em, fill: fill, upper(body))
 // Text that is certain to take only a few lines. Many line breaks can be typed.
@@ -70,14 +100,14 @@
   place(center, dy: 0.32em, line(angle: 90deg, length: 0.26em, stroke: 1.1pt + ink))
   place(center, dy: 0.7em, circle(radius: 0.055em, fill: ink))
 })
-#let named(name, body) = [#label(name, size: s.labelSize * 1pt - 0.75pt) #h(0.2em) #body]
+#let named(name, body) = [#label(name, size: s.labelSize * 1pt - 0.75pt)#turn #h(0.2em) #body]
 #let note(n) = {
   set text(size: s.noteSize * 1pt)
-  if n.kind == "story" { text(style: "italic", fill: luma(20%), n.text) }
-  if n.kind == "tip" { named("Tip", n.text) }
+  if n.kind == "story" { text(style: "italic", fill: luma(20%), run(n.text)) }
+  if n.kind == "tip" { named("Tip", run(n.text)) }
   if n.kind == "warning" {
     keep-together(stroke: rule, inset: (x: 7.5pt, y: 6pt),
-      grid(columns: (auto, 1fr), gutter: 7pt, warning-sign, named("Warning", n.text)))
+      grid(columns: (auto, 1fr), gutter: 7pt, warning-sign, named("Warning", run(n.text))))
   }
 }
 #let notes-on(r, id) = r.notes.filter(n => n.on == id)
@@ -98,7 +128,7 @@
   header: context {
     let start = current(here().page())
     if start == none or start.value == none or start.page == here().page() { return }
-    place(bottom + left, dy: 2pt, text(font: label-font, size: 10pt)[#strong(recipes.at(start.value).title), continued])
+    place(bottom + left, dy: 2pt, text(font: label-font, size: 10pt)[#strong(listed(recipes.at(start.value).title)), continued])
   },
   footer-descent: 0.28in,
   footer: context {
@@ -108,6 +138,7 @@
     let number = if bound { str(here().page()) }
     if start.value == none { return align(right, number) }
     let r = recipes.at(start.value)
+    set text(dir: ltr)
     block(width: 100%, stroke: (top: 0.75pt + ink), inset: (top: 6pt),
       grid(columns: if bound { (1fr, auto, 1fr) } else { (auto, 0pt, 1fr) }, column-gutter: 12pt, r.chapter, number, align(right, r.title)))
   },
@@ -117,7 +148,7 @@
 #let place-of(id) = if bound { context str(locate(anchor(id)).page()) } else { recipes.at(id).chapter }
 #let linked(id, body) = if id != none and recipes.at(id).print { link(anchor(id), body) } else { body }
 #let entry(id, title, place: true) = linked(id, block(width: 100%, below: 0.85em, {
-  title
+  listed(title)
   if place [ #box(width: 1fr, inset: (x: 4pt), repeat(gap: 3pt, text(fill: soft)[.])) #place-of(id)]
 }))
 
@@ -134,7 +165,7 @@
     if alone [#if i.before != "" and not i.before.ends-with("(") [ ]#if s.grams == "bold" { strong(weight) } else { weight }]
     else if s.grams == "bold" [ #strong(weight)] else [ (#weight)]
   }
-  i.before + grams + i.after
+  run(i.before + i.after, body: i.before + grams + i.after)
 }
 // What can be used instead, or the recipe to make it with.
 #let swap(w) = {
@@ -152,15 +183,16 @@
   let notes = notes-on(r, i.id)
   let swaps = i.at("swaps", default: ())
   let flag = i.at("flag", default: "")
+  let indent = if is-turned(r) { (right: 0.9em) } else { (left: 0.9em) }
   keep-together(below: 0.68em * air, short: notes.len() == 0 and swaps.len() == 0 and is-short(i.before + i.after + flag, 200), {
     par(hanging-indent: 0.9em, line-text(i))
     // Only a line of a scaled batch can have a flag.
-    if flag != "" { block(above: 0.5em, inset: (left: 0.9em), text(size: s.noteSize * 1pt, named("Check", flag))) }
-    for w in swaps { block(above: 0.5em, inset: (left: 0.9em), swap(w)) }
-    for n in notes { block(above: 0.5em, inset: (left: 0.9em), note(n)) }
+    if flag != "" { block(above: 0.5em, inset: indent, text(size: s.noteSize * 1pt, named("Check", flag))) }
+    for w in swaps { block(above: 0.5em, inset: indent, swap(w)) }
+    for n in notes { block(above: 0.5em, inset: indent, note(n)) }
   })
 }
-// Two columns of about equal height, filled down the left one first.
+// Two columns of about equal height, filled down the first one first.
 #let two-columns(items, air) = layout(area => {
   let gap = 30pt
   let width = (area.width - gap) / 2
@@ -175,7 +207,7 @@
 })
 
 #let step-number(n) = if s.steps == "circles" {
-  box(height: 0.7em, width: 1.3em, place(top + left, dy: -0.3em, circle(radius: 0.64em, fill: tint, inset: 0pt,
+  box(height: 0.7em, width: 1.3em, place(top + start, dy: -0.3em, circle(radius: 0.64em, fill: tint, inset: 0pt,
     align(center + horizon, text(fill: white, size: 0.78em, weight: s.bold, str(n))))))
 } else if s.color == none [#n.] else { text(fill: tint, strong[#n.]) }
 
@@ -206,10 +238,10 @@
 // `air` is the share of the usual gaps between lines, steps and headings.
 #let recipe-body(r, chapter, air) = {
   if chapter != "" { placed(block(below: 1em * air, label(chapter, fill: soft))) }
-  placed(block(below: 1.15em * air, big(size: s.titleSize * 1pt, par(leading: 0.4em, r.title))))
-  if r.intro != "" { placed(block(below: 1em * air, text(style: if s.introItalic { "italic" } else { "normal" }, r.intro))) }
+  placed(block(below: 1.15em * air, big(size: s.titleSize * 1pt, par(leading: 0.4em, run(r.title)))))
+  if r.intro != "" { placed(block(below: 1em * air, text(style: if s.introItalic { "italic" } else { "normal" }, run(r.intro)))) }
   block(width: 100%, above: 1em * air, below: 0pt, stroke: (top: tinted-rule, bottom: if s.ruleBelow and r.facts.len() > 0 { tinted-rule }), inset: (y: 7.5pt),
-    placed(text(font: label-font, size: s.stripSize * 1pt, r.facts.map(((name, value)) => box[#strong(name) #value]).join([ #h(14pt) ]))))
+    placed(text(font: label-font, size: s.stripSize * 1pt, r.facts.map(((name, value)) => box[#strong(name)#turn #run(value)]).join([ #h(14pt) ]))))
 
   if opt.batch != none {
     block(above: 1em, width: 100%, stroke: rule, inset: (x: 7.5pt, y: 6pt), text(size: s.noteSize * 1pt)[#strong[#opt.batch.name.] #opt.batch.note])
@@ -237,7 +269,7 @@
     let notes = notes-on(r, step.id)
     keep-together(width: reading-width, below: 1.02em * air, sticky: n in step-stays, short: notes.len() == 0 and is-short(step.text, 400),
       grid(columns: (if s.steps == "circles" { 24pt } else { 20pt }, 1fr), step-number(n), {
-        step.text
+        run(step.text)
         for n in notes { block(above: 0.68em, note(n)) }
       }))
   }
@@ -246,14 +278,16 @@
   let note-stays = stays(notes.map(n => n.text), r.source)
   for (i, n) in notes.enumerate(start: 1) {
     // The heading already says what a tip about the whole recipe is.
-    keep-together(width: reading-width, below: 0.8em * air, sticky: i in note-stays, if n.kind == "tip" { n.text } else { note(n) })
+    keep-together(width: reading-width, below: 0.8em * air, sticky: i in note-stays, if n.kind == "tip" { run(n.text) } else { note(n) })
   }
-  if r.source != "" { block(above: 1.3em * air, text(font: label-font, size: 9.5pt, fill: soft)[From #r.source]) }
+  if r.source != "" { block(above: 1.3em * air, text(font: label-font, size: 9.5pt, fill: soft)[From#turn #run(r.source)]) }
 }
 
 #let recipe(r, chapter) = {
   pagebreak(weak: true)
   mark(r.id)
+  set text(dir: rtl) if is-turned(r)
+  show mixed-number: it => if is-turned(r) { box({ set text(dir: ltr); it }) } else { it }
   [#metadata(none) #anchor(r.id)]
   // Smaller gaps, never smaller text, if that keeps the recipe on one page.
   let body = recipe-body.with(r, chapter)
@@ -350,7 +384,7 @@
     block(above: 1.1em, below: 0.6em, sticky: true, strong(i.name))
     for id in i.recipes {
       block(below: 0.6em, inset: (left: 0.9em), linked(id, {
-        recipes.at(id).title
+        listed(recipes.at(id).title)
         if place-of(id) != "" [, #place-of(id)]
       }))
     }

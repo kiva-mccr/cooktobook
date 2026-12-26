@@ -24,6 +24,7 @@ Each step should leave something usable on its own.
 - [x] **One way to edit:** the Edit button, then a tap on any line for its words, weight, swaps and notes. Everything as text is still there too.
 - [x] **Your own pages before printing:** the title, contents, a chapter page, a recipe and the index beside the print choices, and the PDF is made in the background.
 - [x] **More weights:** the commonest gaps in the table, such as fish sauce, arborio rice and chives. Chopped dill, mint, sun-dried tomatoes and plain "bread crumbs" stay without a weight, because no source has a reliable figure.
+- [x] **Emoji and other alphabets in the book:** Chinese, Japanese, Korean, Hebrew and Arabic, with only the letters a book needs fetched. Hebrew and Arabic recipes run from the right.
 - [x] **Light or dark:** the app follows the device, and the sun or moon at the end of the list flips it.
 - [ ] **Sync through your own online storage,** optional, for your own devices. Google Drive, Dropbox and OneDrive, and moving between them, are built and tested against stand-ins. Your own styles, their fonts and the style of each book go along. Dropbox can be tried now. Google Drive and OneDrive stay hidden until the site has their ids. Next: real accounts.
 - [x] **Importers, text:** paste recipes or open a Word file, one or many at once.
@@ -62,5 +63,8 @@ Later, maybe: nutrition, baker's percentages.
 ## Known problems
 
 - Deleting an ingredient by hand in the spreadsheet, but not its swaps, gives them to the line above.
-- The book prints emoji, and Chinese, Japanese, Hebrew and Arabic letters, as empty boxes.
+- Thai, Hindi and other alphabets print as empty boxes. Emoji, Chinese, Japanese, Korean, Hebrew and Arabic do print.
+- Amounts are only read in English. So recipes in other languages get no weights, and the ingredient index lists their lines whole.
+- A book with both Chinese and Japanese recipes can show some shared letters in the other language's shape.
+- An emoji in front of an amount (“🧈 1 cup butter”) keeps the line from getting a weight.
 - About 1 in 5 guessed brands is a place or a variety. One tap corrects it.
