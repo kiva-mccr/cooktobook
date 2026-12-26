@@ -137,6 +137,6 @@ export function findBrand(line, from, to, { known = {}, brand } = {}) {
     if (found && !nothing.test(line.slice(from, Math.min(found.start, to)) + line.slice(Math.min(found.end, to), to))) return found
   }
   const shift = (found, by) => found && { start: found.start + by, end: found.end + by }
-  const guess = shift(guessBrand(line.slice(from, to), !line.slice(0, from).trim()), from) ?? shift(guessBrandAfter(line.slice(to)), to)
+  const guess = shift(guessBrand(line.slice(from, to), !/[\p{L}\p{N}]/u.test(line.slice(0, from))), from) ?? shift(guessBrandAfter(line.slice(to)), to)
   return guess && Object.hasOwn(known, line.slice(guess.start, guess.end)) ? null : guess
 }
