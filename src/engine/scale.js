@@ -98,8 +98,8 @@ const harmless = new RegExp(
     '\\beach\\b[^,;)]*',
     `\\bcut (?:in|into)\\s+(?:${numbers}|${numberWord})`,
     '\\bin one piece\\b',
-    // Names with a number in them.
-    'half[\\s-](?:and|&)[\\s-]half|\\bfive[\\s-]spice\\b|\\b7[\\s-]?up\\b|\\b00\\b|\\b\\d\\d/\\d\\d\\b|\\b1[\\s-]to[\\s-]1\\b',
+    // Names with a number or a measure in them.
+    '\\bpound cakes?\\b|half[\\s-](?:and|&)[\\s-]half|\\bfive[\\s-]spice\\b|\\b7[\\s-]?up\\b|\\b00\\b|\\b\\d\\d/\\d\\d\\b|\\b1[\\s-]to[\\s-]1\\b',
   ].join('|'),
   'giu',
 )
