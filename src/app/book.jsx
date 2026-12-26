@@ -11,15 +11,19 @@
 //   chosen for every recipe (see units.jsx).
 // - Recipes left out are remembered, not those chosen, so that a new recipe is
 //   in. They are kept by key: a new recipe can get the id of a deleted one.
+// - A style someone made has no such picture, so its page is really made
+//   (sample.jsx). `look.style` holds its id, and the PDF gets the whole style.
 // - Each picture file holds eight pages, one for each set of notes.
 import { useRef, useState } from 'preact/hooks'
 import { byName } from '../book/pages.js'
+import { choicesOf } from '../book/style.js'
 import { isDrink } from '../engine/recipe.js'
 import { all, first, usualName } from './books.js'
 import { Filed } from './changes.jsx'
 import { Choice } from './choice.jsx'
 import { fileName, FirstTime, MakeButton, useMaker, Waiting } from './maker.jsx'
 import { recall, remember } from './remember.js'
+import { Sample } from './sample.jsx'
 import { myUnits, UnitChoice } from './units.jsx'
 
 const pictures = import.meta.glob('./previews/*.webp', { query: '?url', import: 'default', eager: true })
@@ -39,20 +43,40 @@ export function remembered(id = first, binder) {
   const printed = binder?.now ?? binder?.made
   return { ...usual, style, paper, ...recall('last look'), ...(printed && { ...printed.look, binding: 'binder' }), ...saved(id) }
 }
-const styles = { 'kitchen-legible': 'Kitchen legible', editorial: 'Editorial' }
+export const readyStyles = { 'kitchen-legible': 'Kitchen legible', editorial: 'Editorial' }
+/** The style itself. One that is gone becomes the usual one. */
+export function styleOf(style, styles = []) {
+  if (Object.hasOwn(readyStyles, style?.id ?? style)) return style
+  return styles.find((s) => s.id === (style?.id ?? style)) ?? (style?.id ? style : usual.style)
+}
+/** Makes this the style of a book from now on. */
+export function useStyle(id, { id: style, units }) {
+  remember(slot(id), { ...saved(id), style, units })
+  remember('last look', { ...recall('last look'), style })
+}
+/** What a new style starts from. */
+export function newStyle(id, binder, styles) {
+  const look = remembered(id, binder)
+  const style = styleOf(look.style, styles)
+  const { font, ...choices } = choicesOf[style] ?? style
+  return { ...choices, id: crypto.randomUUID(), name: 'My style', changed: new Date().toISOString(), units: look.units ?? myUnits() }
+}
 const papers = { 'us-letter': 'Letter', a4: 'A4' }
 const noteNames = { story: 'Stories', tip: 'Tips', warning: 'Warnings' }
 /** The choices that are folded away, in a few words. */
-function inWords({ style, paper, sections, notes }) {
+function inWords({ paper, sections, notes }, style) {
   const kept = notes.length === kinds.length ? 'all notes' : kinds.filter((kind) => notes.includes(kind)).map((kind) => noteNames[kind].toLowerCase()).join(' and ') || 'no notes'
-  return `${styles[style]}, ${papers[paper]}, ${sections === 'none' ? 'no chapter pages' : 'chapter pages'}, ${kept}.`
+  return `${style}, ${papers[paper]}, ${sections === 'none' ? 'no chapter pages' : 'chapter pages'}, ${kept}.`
 }
 
 // `inBinder` are the ids of the recipes in the printed binder, and `keyOf` gives
 // the key of a recipe's record. The title of a
 // book is also its name, so changing one changes the other.
-export function Book({ id = first, name, onName, book, binder, keyOf = (recipe) => recipe, inBinder = [], onMade, onFiled, onHave }) {
+export function Book({ id = first, styles: mine = [], onStyle, name, onName, book, binder, keyOf = (recipe) => recipe, inBinder = [], onMade, onFiled, onHave }) {
   const [look, setLook] = useState(() => ({ ...remembered(id, binder), ...(name && { title: name }) }))
+  const style = styleOf(look.style, mine)
+  // The binder may be in a style that is not on this device, or deleted.
+  const styles = style.id && !mine.some((s) => s.id === style.id) ? [...mine, style] : mine
   const [without, setWithout] = useState(() => {
     const gone = recall(`without ${id}`) ?? []
     return book.recipes.map((r) => r.id).filter((r) => gone.includes(keyOf(r)))
@@ -74,14 +98,17 @@ export function Book({ id = first, name, onName, book, binder, keyOf = (recipe) 
     again()
     keepLook(next)
   }
-  function keepLook(next) {
+  function keepLook(now) {
+    // A style that only the binder has is kept whole, or it would be lost.
+    const whole = styleOf(now.style, styles)
+    const next = { ...now, style: mine.includes(whole) ? whole.id : whole }
     remember(slot(id), next)
     const { title, subtitle, units, ...choices } = next
     remember('last look', choices)
   }
   const leaveOut = (ids) => (setWithout(ids), remember(`without ${id}`, ids.length ? ids.map(keyOf) : null), again())
   const field = (part) => ({ value: look[part], onInput: (e) => (change({ [part]: e.target.value }), part === 'title' && rename(e.target.value.trim())) })
-  const units = look.units ?? myUnits()
+  const units = look.units ?? style.units ?? myUnits()
   const title = look.title.trim() || name || usual.title
 
   const recipes = [...book.recipes].sort((a, b) => !a.category.trim() - !b.category.trim() || byName(a.category.trim(), b.category.trim()) || byName(a.title, b.title))
@@ -99,7 +126,7 @@ export function Book({ id = first, name, onName, book, binder, keyOf = (recipe) 
     const date = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
     const part = (list) => list.filter((row) => ids.has(row.recipeId))
     const pages = { recipes: chosen, ingredients: part(book.ingredients), steps: part(book.steps), notes: part(book.notes) }
-    if ((await maker.make(pages, { ...look, units, title, date })) && isBinder) made.current = onMade([...ids], { ...look, units })
+    if ((await maker.make(pages, { ...look, style, units, title, date })) && isBinder) made.current = onMade([...ids], { ...look, style, units })
   }
 
   const page = kinds.reduce((sum, kind, i) => sum + (look.notes.includes(kind) ? 2 ** i : 0), 0)
@@ -121,12 +148,18 @@ export function Book({ id = first, name, onName, book, binder, keyOf = (recipe) 
             <small>{look.binding === 'binder' ? 'No page numbers, so you can swap or add a page later. Print on one side.' : 'Page numbers run through the whole book.'}</small>
           </div>
           <details class="more">
-            <summary>More choices<small>{inWords(look)}</small></summary>
+            <summary>More choices<small>{inWords(look, style.name ?? readyStyles[style])}</small></summary>
             <div class="form">
               <label class="field">Line under the title<input type="text" placeholder="Recipes from our family" {...field('subtitle')} /></label>
               <div class="field">
                 Type style
-                <Choice label="Type style" options={styles} value={look.style} onChange={(style) => change({ style })} />
+                <Choice label="Type style" options={{ ...readyStyles, ...Object.fromEntries(styles.map((s) => [s.id, s.name])) }} value={style.id ?? style} onChange={(id) => change({ style: id, ...(!readyStyles[id] && { units: styleOf(id, styles).units }) })} />
+                {onStyle && (
+                  <div class="row">
+                    {mine.includes(style) && <button class="btn" onClick={() => onStyle(style.id)}>Change this style</button>}
+                    <button class="btn" onClick={() => onStyle('')}>Make your own</button>
+                  </div>
+                )}
               </div>
               <div class="field">
                 Paper
@@ -145,7 +178,7 @@ export function Book({ id = first, name, onName, book, binder, keyOf = (recipe) 
               {isBinder && !binder?.now && !binder?.made && chosen.length > 0 && maker.state.step !== 'ready' && (
                 <div class="field">
                   <small>Already printed these in this style, and nothing changed since?</small>
-                  <div class="row"><button class="btn" onClick={() => (keepLook(look), onHave([...ids], { ...look, units }))}>My binder is up to date</button></div>
+                  <div class="row"><button class="btn" onClick={() => (keepLook(look), onHave([...ids], { ...look, style, units }))}>My binder is up to date</button></div>
                 </div>
               )}
             </div>
@@ -156,7 +189,7 @@ export function Book({ id = first, name, onName, book, binder, keyOf = (recipe) 
           </div>
         </div>
         <figure>
-          <div class="page" role="img" aria-label="A sample page in this style" style={{ aspectRatio: look.paper === 'a4' ? '210 / 297' : '8.5 / 11', backgroundImage: `url(${pictures[`./previews/${look.style}-${look.paper}-${look.binding}.webp`]})`, backgroundPosition: `0 ${(page / 7) * 100}%` }} />
+          {style.id ? <Sample style={style} paper={look.paper} binding={look.binding} notes={look.notes} units={units} /> : <div class="page" role="img" aria-label="A sample page in this style" style={{ aspectRatio: look.paper === 'a4' ? '210 / 297' : '8.5 / 11', backgroundImage: `url(${pictures[`./previews/${style}-${look.paper}-${look.binding}.webp`]})`, backgroundPosition: `0 ${(page / 7) * 100}%` }} />}
           <figcaption class="soft">A sample page in this style.</figcaption>
         </figure>
       </div>

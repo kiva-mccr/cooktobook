@@ -1,0 +1,29 @@
+# Working on CookToBook
+
+Needs [Node](https://nodejs.org) 22.12 or newer.
+
+```sh
+npm install
+npm run dev       # open the site locally (offline use only works after a build)
+npm test          # run the tests
+npm run score     # how well real ingredient lines are read
+npm run previews  # make the sample pages again after changing the book's design
+```
+
+Changes go through a pull request, with a test for anything new. Merging one updates the site.
+
+## Where things are
+
+Every code file starts with its purpose, then its rules and pitfalls. Read those before changing it.
+
+- `src/engine` reads ingredient lines and turns them into grams. Start with `recipe.js`, the recipe format.
+- `src/book` makes the PDF with [Typst](https://typst.app). `pages.js` decides what is printed, `book.typ` is the layout, and `style.js` turns a style, also one that somebody made, into the settings of the layout, with one small file per lettering in `styles`.
+- `src/app` is the screens, made with [Preact](https://preactjs.com). Start with `app.jsx`, which picks the screen, and `store.js`, which keeps the recipes on the device.
+
+## Adding or correcting a weight
+
+Edit [weights.json](src/engine/weights.json): one ingredient per line, with its source. King Arthur's chart is copyrighted, so add single figures with credit and never copy it as a whole.
+
+## Online storage
+
+Each service only shows up when the site is built with its id: `VITE_DROPBOX_APP_KEY` (a Dropbox app key) or `VITE_GOOGLE_CLIENT_ID` (a Google OAuth client id). These are public, so they can be in a `.env` file. Never add a secret. To add a service, start with `src/app/services.js`.

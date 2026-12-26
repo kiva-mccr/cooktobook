@@ -14,7 +14,7 @@ const at = (r, changed) => ({ ...r, changed })
 const copyOf = (records, choices = noChoices) => readCopy(makeCopy({ records, choices, books: shelf }))
 
 test('recipes and choices come back as saved, and can be removed', async () => {
-  expect(await load()).toEqual({ records: [], choices: noChoices, books: shelf, binders: {} })
+  expect(await load()).toEqual({ records: [], choices: noChoices, books: shelf, styles: [], binders: {} })
   const [bread, soup] = [record('Bread'), record('Soup')]
   const choices = pick(noChoices, bread.book.ingredients[0], 'bread flour')
   await save({ records: [bread, soup], choices })

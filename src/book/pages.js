@@ -29,17 +29,18 @@ import { formatMl, formatOz, isMetricPour, isPourUnit, toMl } from '../engine/po
 import { inOrder, isDrink } from '../engine/recipe.js'
 import { formatNumber, scaleLine, spoonFlags } from '../engine/scale.js'
 import { formatGrams, measureNames } from '../engine/weigh.js'
+import { Style, Units, usualUnits } from './style.js'
+
+export { Units, usualUnits }
 
 export const sectionKinds = ['none', 'name', 'list']
 
 const text = v.optional(v.string(), '')
-export const usualUnits = { food: 'both', drink: 'both' }
-export const Units = v.strictObject({ food: v.picklist(['cups', 'grams', 'both']), drink: v.picklist(['oz', 'ml', 'both']) })
 const Options = v.strictObject({
   title: v.optional(v.pipe(v.string(), v.trim(), v.nonEmpty('must not be empty')), 'Recipes'),
   subtitle: text,
   date: text,
-  style: v.optional(v.picklist(['kitchen-legible', 'editorial']), 'kitchen-legible'),
+  style: v.optional(Style, 'kitchen-legible'),
   paper: v.optional(v.picklist(['us-letter', 'a4']), 'us-letter'),
   // A binder has no page numbers, because its pages are added and swapped.
   binding: v.optional(v.picklist(['bound', 'binder']), 'bound'),

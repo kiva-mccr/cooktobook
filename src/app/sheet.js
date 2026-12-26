@@ -26,7 +26,7 @@ import { booksOf } from './books.js'
 import { nothingSeen } from './merge.js'
 import { Trouble } from './trouble.js'
 
-const format = 1
+const format = 2 // 2: notes at the top
 const lists = { Recipes: 'recipes', Ingredients: 'ingredients', Steps: 'steps', Notes: 'notes' }
 const more = { Recipes: ['books', 'changed', 'sorted', 'key'], Ingredients: ['readAs'] }
 const columns = {

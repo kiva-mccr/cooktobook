@@ -1,0 +1,18 @@
+{
+  "files": ["EBGaramond-400", "EBGaramond-400i", "EBGaramond-600", "IBMPlexSans-400", "IBMPlexSans-600"],
+  "body": "EB Garamond",
+  "label": "EB Garamond",
+  "size": 13,
+  "bold": 600,
+  "titleSize": 36,
+  "titleWeight": 400,
+  "introItalic": true,
+  "labelSize": 10.5,
+  "labelSpacing": 0.12,
+  "stripSize": 12,
+  "noteSize": 12,
+  "rule": 0.75,
+  "ruleBelow": true,
+  "grams": "brackets",
+  "steps": "plain"
+}

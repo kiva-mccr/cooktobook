@@ -1,0 +1,18 @@
+{
+  "files": ["CourierPrime-400", "CourierPrime-400i", "CourierPrime-700", "IBMPlexSans-400", "IBMPlexSans-600"],
+  "body": "Courier Prime",
+  "label": "Courier Prime",
+  "size": 11.5,
+  "bold": 700,
+  "titleSize": 25,
+  "titleWeight": 700,
+  "introItalic": false,
+  "labelSize": 10,
+  "labelSpacing": 0.04,
+  "stripSize": 11,
+  "noteSize": 11,
+  "rule": 0.75,
+  "ruleBelow": false,
+  "grams": "bold",
+  "steps": "circles"
+}
