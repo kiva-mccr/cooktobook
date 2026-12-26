@@ -121,8 +121,13 @@ const words = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, ei
 const measured = new RegExp(`(?<!\\p{L})(?:${measuredWord}|sticks?(?!\\p{L}))`, 'iu')
 // An amount somewhere in the line: "2 cups", "one and a half cups", "2 sifted cups".
 const unplaced = new RegExp(`(?:[\\d¼-¾⅐-⅞]|(?<!\\p{L})(?:half|${Object.keys(words).join('|')}))\\s*(?:(?<=\\s)[\\p{L}.]+\\s+)?(?<!\\p{L})${measuredWord}`, 'iu')
-// What follows "one pound" in "one pound half an ounce flour" or "one pound flour plus two ounces".
-const secondInWords = new RegExp(`(?:^(?:(?:and|&)\\s+)?|(?<!\\p{L})plus\\s+)(?:about\\s+)?(?:${Object.keys(words).join('|')}|\\p{L}+teen|twenty|half|quarter)(?:[\\s-](?:half|thirds?|quarters?))?\\s+(?:an?\\s+)?${measuredWord}`, 'iu')
+// A second amount in words that was not added up: "one pound half an ounce flour",
+// "one cup sugar, less two tablespoons". Not "1 pound carrots, about two cups".
+const inWords = `(?:${Object.keys(words).join('|')}|\\p{L}+teen|twenty|half|quarter|\\d+)`
+const secondInWords = new RegExp(
+  `(?:^[\\s,/]*(?:(?:and|&)\\s+)?|,\\s*(?:and\\s+)?|(?<!\\p{L})(?:plus|minus|less)\\s+(?:about\\s+)?)(?:an?|(?:an?\\s+)?${inWords}(?:(?:[\\s-]|\\s+(?:to|or)\\s+)(?:${inWords}|hundred|thirds?|quarters))?(?:\\s+an?)?)\\s+(?!pinch|dash|drop)${measuredWord}`,
+  'iu',
+)
 const start = String.raw`(?<=^[\s•*·▢☐-]*(?:(?:about|approximately|around)\s+)?)`
 const loose = /heaping|heaped|scant|generous|rounded|overflowing|good(?!-)/i
 const between = 'heaping|heaped|scant|generous|rounded|overflowing|good|level|full|firmly packed|lightly packed|loosely packed|tightly packed|well-packed|packed|extra-large|large|medium-size|good-size|medium|small|lg\\.?|med\\.?|sm\\.?|thick|thin|big|fat'
@@ -148,7 +153,7 @@ function tidy(line) {
   }
   replace(/[\u00a0\u2009\u202f\t]/g, () => ' ')
   // "1 000 g" is a thousand. "2 400 g cans" are two cans, so only zeros count.
-  replace(new RegExp(`(?<=(?<![\\d.,/⁄¼-¾⅐-⅞]\\s?)\\d{1,3}) (?=000\\s?${measuredWord})`, 'giu'), () => '')
+  replace(new RegExp(`(?<=(?<!(?:[\\d¼-¾⅐-⅞-]|–|—|\\b(?:to|or))\\s?|[.,/⁄])\\d{1,3}) (?=000\\s?${measuredWord})`, 'giu'), () => '')
   // The library misses units typed without a space, such as "180g".
   replace(new RegExp(`[\\d¼-¾⅐-⅞](?=${unitWord})`, 'giu'), (digit) => `${digit} `)
   // "2# flour" is pounds. "10# can", "#10 can" and "31/40# shrimp" are sizes.
@@ -160,8 +165,8 @@ function tidy(line) {
   replace(/(?<=^\s*\d+)\s?[x×]\s?(?=\d)/giu, () => ' ')
   replace(new RegExp(`${start}half (?:an? )?(?=\\p{L})`, 'giu'), () => '1/2 ')
   replace(new RegExp(`(${start}|(?<=\\d (?:to|or) ))(${Object.keys(words).join('|')})(?=[\\s-])`, 'giu'), (_, __, word) => String(words[word.toLowerCase()]))
-  // "one pound four ounces", but not "1 pound four-ounce steaks"
-  replace(new RegExp(`(?<=(?<!\\p{L})${measuredWord},?\\s+(?:(?:and|plus|&|\\+)\\s+)?)(?:${Object.keys(words).join('|')})(?=\\s+${measuredWord})`, 'giu'), (word) => String(words[word.toLowerCase()]))
+  // "one pound four ounces", but not "1 pound four ounce steaks"
+  replace(new RegExp(`(?<=(?<!\\p{L})${measuredWord},?\\s+(?:(?:and|plus|&|\\+)\\s+)?)(?:one|(?:${Object.keys(words).join('|')})(?!\\s+${oneUnit}))(?=\\s+${measuredWord})`, 'giu'), (word) => String(words[word.toLowerCase()]))
   replace(new RegExp(`${start}an?(?! (?:${wordsToo}) of \\d)(?= (?:(?:${between}),? )*(?:${unitWord}|\\d))`, 'giu'), () => '1')
   replace(/(?<=\d) (?:and|&) (?=\d+[/⁄]\d)/g, () => ' ')
   // "1-1/2 cups" is one and a half, not a range.
@@ -454,7 +459,7 @@ export function parseLine(original, { moved = false, ...brands } = {}) {
 
   // 4. What could be read another way.
   if (/\d(?!\d*(?:\.\d+)?(?:%| percent))/.test(result.ingredient)) doubt('number left over')
-  if (['volume', 'mass'].includes(allUnits[result.unit]?.type) && secondInWords.test(text.slice(at).replace(/\([^)]*\)/g, ''))) doubt('two amounts')
+  if (['volume', 'mass'].includes(allUnits[result.unit]?.type) && secondInWords.test(text.slice(at).replace(/\((?!plus)[^)]*\)/gi, ''))) doubt('two amounts')
   const after = text.slice(end).replace(/^[\s,;(]+/, '')
   if (/\b(?:or|and\/or)\b/i.test(result.ingredient) || otherChoice.test(after)) doubt('a choice of ingredients')
   if (result.unit && !/half and half/i.test(result.ingredient) && /\s(?:and|with)\s|\s[&+]\s/i.test(result.ingredient)) doubt('more than one ingredient')
