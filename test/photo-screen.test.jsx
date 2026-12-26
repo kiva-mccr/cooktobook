@@ -17,7 +17,7 @@ const user = userEvent.setup()
 const press = async (name) => user.click(await screen.findByRole('button', { name }))
 const at = (top, text, tall = 20, seen) => ({ text, tall, seen, box: [0, top, text.length * 10, top + tall] })
 const page = [at(0, 'Bean Soup', 44), at(60, '½ cup beans', 20, 'unclear'), at(90, '2 carrots'), at(120, '1. Cook the beans until they are soft.')]
-const answer = (lines) => async () => ({ lines, stripOf: (of) => `data:image/jpeg;base64,${of.join()}` })
+const answer = (lines) => async () => ({ lines, piecesOf: (of) => ({ strip: `data:image/jpeg;base64,${of.join()}`, plain: `data:image/jpeg;base64,plain${of.join()}` }) })
 const photo = () => new File(['x'], 'page.jpg', { type: 'image/jpeg' })
 const pick = async (name = 'Use a photo') => user.upload(await screen.findByLabelText(name), photo())
 const open = () => {
@@ -28,6 +28,7 @@ const open = () => {
 beforeEach(async () => {
   vi.stubGlobal('scrollTo', () => {})
   URL.createObjectURL = () => 'blob:x'
+  Element.prototype.setPointerCapture = () => {}
   URL.revokeObjectURL = () => {}
   localStorage.clear()
   await save({ gone: (await load()).records.map((r) => r.key) })
@@ -239,4 +240,51 @@ test('a second photo keeps the recipe that is waiting, and its doubtful amount m
   await press('Done')
   await press('Add 2 recipes')
   await screen.findByText(/^Added 2 recipes/)
+})
+
+const shown = () => screen.getAllByAltText('This line in your photo').map((img) => img.src.includes('plain'))
+
+test('the photo as it was taken shows while the button is held, or after a tap', async () => {
+  reader.next = answer(page)
+  open()
+  await pick()
+  const button = await screen.findByRole('button', { name: 'Photo as taken' })
+  expect(shown()).not.toContain(true)
+  const now = vi.spyOn(Date, 'now')
+  try {
+    now.mockReturnValue(1000)
+    fireEvent.pointerDown(button)
+    await waitFor(() => expect(shown()).not.toContain(false))
+    now.mockReturnValue(2000)
+    fireEvent.pointerUp(button)
+    await waitFor(() => expect(shown()).not.toContain(true))
+  } finally {
+    now.mockRestore()
+  }
+  await user.click(button)
+  await waitFor(() => expect(shown()).not.toContain(false))
+  await user.click(button)
+  await waitFor(() => expect(shown()).not.toContain(true))
+  button.focus()
+  await user.keyboard('{Enter}')
+  await waitFor(() => expect(button.getAttribute('aria-pressed')).toBe('true'))
+})
+
+test('a browser with little room keeps the recipe without the photo as it was taken', async () => {
+  const { setItem } = Storage.prototype
+  const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (name, value) {
+    if (value.includes('plain')) throw new Error('full')
+    return setItem.call(this, name, value)
+  })
+  try {
+    reader.next = answer(page)
+    open()
+    await pick()
+    await screen.findByDisplayValue('Bean Soup')
+    expect(screen.queryByRole('button', { name: 'Photo as taken' })).toBeNull()
+    expect(screen.queryByText(/too much for the browser/)).toBeNull()
+    expect(localStorage.getItem('typing found')).toContain('Bean Soup')
+  } finally {
+    full.mockRestore()
+  }
 })

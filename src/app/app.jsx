@@ -19,7 +19,7 @@
 //   it, and the form shows them.
 // - What is being typed is kept in localStorage until it is saved, because
 //   phones close pages in the background.
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { addPicks, dropPicks, learnBrands, noChoices, pickFor, reweigh, withSalts } from '../engine/check.js'
 import { dropLine, freeId, isDrink, makeRecipe, newId, reviseRecipe, rulesOf, settleNotes, slug, typedText } from '../engine/recipe.js'
 import { sortPhoto } from '../engine/photo-text.js'
@@ -30,7 +30,7 @@ import { makeCopy, mergeCopy, readCopy, rename } from './backup.js'
 import { wholeBinder } from './binder.js'
 import { all, idOf, isIn, shelfOf, titleOf, withBook } from './books.js'
 import { Book, newStyle, remembered, useStyle } from './book.jsx'
-import { BringBox, Found, Paste, Reading, SortLines } from './bring.jsx'
+import { AsTaken, BringBox, Found, Paste, Reading, SortLines } from './bring.jsx'
 import { Changes } from './changes.jsx'
 import { Checker } from './checker.jsx'
 import { Form, isTyped } from './form.jsx'
@@ -117,8 +117,14 @@ export function App() {
   const [found, setFoundNow] = useState(() => typing.read('found')) // recipes brought in, not added yet
   const setFound = (recipes) => {
     setFoundNow(recipes)
-    if (!typing.write('found', recipes)) setTrouble('This is too much for the browser to remember. Add these recipes before you close the page, or they are gone.')
+    if (typing.write('found', recipes)) return
+    // The recipes matter more than the photo as it was taken.
+    const lighter = recipes.map((r) => ({ ...r, lines: r.lines.map(({ plain, ...line }) => line) }))
+    if (typing.write('found', lighter)) setFoundNow(lighter)
+    else setTrouble('This is too much for the browser to remember. Add these recipes before you close the page, or they are gone.')
   }
+  const [taken, setTaken] = useState(false) // the photo as it was taken, while checking its text
+  useLayoutEffect(() => setTaken(false), [at])
   const main = useRef()
   const [open, setOpen] = useState(() => {
     try {
@@ -363,7 +369,7 @@ export function App() {
       const { readPhoto } = await import('./photo.js')
       let step = {}
       let since
-      const { lines, blurred, stripOf } = await readPhoto(file, mine.signal, (now) => {
+      const { lines, blurred, piecesOf } = await readPhoto(file, mine.signal, (now) => {
         if (mine.signal.aborted) return
         if (!since || 'had' in now) since = Date.now()
         step = now
@@ -373,7 +379,7 @@ export function App() {
       // Right after a download it takes longer than it will the next time.
       if (step.had) remember('photo times', [...(recall('photo times') ?? []), (Date.now() - since) / 1000].slice(-5))
       vague = blurred
-      const sorted = sortPhoto(lines, more).map(({ of, ...line }) => (of ? { ...line, strip: stripOf(of), marks: marksFor(line.text, of.flatMap((i) => lines[i].words ?? [])) } : line))
+      const sorted = sortPhoto(lines, more).map(({ of, ...line }) => (of ? { ...line, ...piecesOf(of), marks: marksFor(line.text, of.flatMap((i) => lines[i].words ?? [])) } : line))
       const now = typing.read('found')
       if (!sorted.some((line) => line.kind !== 'skip')) said = 'No text was found in this photo. Try one that is sharper, or closer to the page.'
       // Reading takes a while, and this one may have been added or deleted.
@@ -737,7 +743,7 @@ export function App() {
         setFound(recipes)
         go('found')
       }
-      return <SortLines key={one} recipe={found[one]} only={found.length === 1} first={one === 0 || Boolean(found[one].apart)} onChange={(lines) => setFound(found.with(one, { ...found[one], lines }))} onNext={done} onDelete={found.length === 1 ? deleteFound : undefined} onPhoto={found.length === 1 && typing.read('found by') === 'photo' ? (file) => bringPhoto(file, true) : undefined} />
+      return <SortLines key={one} recipe={found[one]} plain={taken} only={found.length === 1} first={one === 0 || Boolean(found[one].apart)} onChange={(lines) => setFound(found.with(one, { ...found[one], lines }))} onNext={done} onDelete={found.length === 1 ? deleteFound : undefined} onPhoto={found.length === 1 && typing.read('found by') === 'photo' ? (file) => bringPhoto(file, true) : undefined} />
     }
     if (at.screen === 'check' && !at.id && draft) return <Checker key="draft" draft={draft} onChange={setDraft} onSave={saveChecked} />
     if (['lines', 'check'].includes(at.screen) && record) {
@@ -814,6 +820,7 @@ export function App() {
           </a>
         )}
         <div class="row">
+          {shown?.type === SortLines && shown.props.recipe.lines.some((line) => line.plain) && <AsTaken on={taken} onChange={setTaken} />}
           {pals && !up && <a class="btn cloud" href="#friends" aria-label="Friends"><People /><span class="word">Friends</span></a>}
           {synced && <SyncButton drive={drive} />}
           {offer && <a class="btn cloud" href="#places" aria-label="Sync"><Cloud />{pals ? <span class="word">Sync</span> : 'Sync'}</a>}
