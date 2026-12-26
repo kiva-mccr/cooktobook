@@ -27,7 +27,7 @@ test('the page says what it is and starts the app', () => {
 
 test('the app is kept for offline use, with its fonts', async () => {
   const worker = await readFile(join(outDir, 'sw.js'), 'utf8')
-  for (const part of ['index.html', '.js', '.css', 'newsreader-latin-400-normal', 'ibm-plex-sans-latin-400-normal']) expect(worker).toContain(part)
+  for (const part of ['index.html', '.js', '.css', 'bitter-latin-600-normal', 'source-sans-3-latin-400-normal']) expect(worker).toContain(part)
   expect(JSON.parse(await readFile(join(outDir, 'manifest.webmanifest'), 'utf8'))).toMatchObject({ scope: '/cooktobook/', start_url: '/cooktobook/' })
 })
 

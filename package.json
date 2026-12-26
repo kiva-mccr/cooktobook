@@ -27,8 +27,8 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@fontsource/ibm-plex-sans": "^6.0.0",
-    "@fontsource/newsreader": "^6.0.0",
+    "@fontsource/bitter": "^6.0.0",
+    "@fontsource/source-sans-3": "^6.0.0",
     "@myriaddreamin/typst-ts-renderer": "^0.7.0",
     "@myriaddreamin/typst-ts-web-compiler": "^0.7.0",
     "@myriaddreamin/typst.ts": "^0.7.0",
