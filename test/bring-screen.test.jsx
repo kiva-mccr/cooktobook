@@ -201,3 +201,38 @@ test('a double tap on Delete leaves a half-typed recipe alone', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
   expect((await screen.findByLabelText(/^Title/)).value).toBe('Half')
 })
+
+const file = (text) => new File([text], 'more.txt', { type: 'text/plain' })
+
+test('opening a file keeps the recipe that is waiting', async () => {
+  open()
+  await paste(one)
+  await follow('Back to Add a recipe')
+  await user.upload(await screen.findByLabelText('Open a Word file'), file('Soup\n2 carrots\nCook until soft.'))
+  await screen.findByRole('heading', { name: '2 recipes found' })
+  screen.getByText('Buns')
+  screen.getByText('Soup')
+})
+
+test('pasting something else keeps the recipe that is waiting', async () => {
+  open()
+  await paste(one)
+  await follow('Back to Add a recipe')
+  await paste('Soup\n2 carrots\nCook until soft.')
+  await screen.findByRole('heading', { name: '2 recipes found' })
+  screen.getByText('Buns')
+})
+
+test('the same text pasted again replaces itself, and unchanged it keeps the corrections', async () => {
+  open()
+  await paste(one)
+  await change('What is “1 cup flour”?', 'skip')
+  await follow('Back to Add a recipe')
+  await follow('Paste text')
+  await press('Next: check it')
+  expect((await screen.findByLabelText('What is “1 cup flour”?')).value).toBe('skip')
+  await follow('Back to Add a recipe')
+  await paste(one.replace('1 cup', '2 cups'))
+  await screen.findByRole('heading', { name: 'Is this right?' })
+  await screen.findByLabelText('What is “2 cups flour”?')
+})

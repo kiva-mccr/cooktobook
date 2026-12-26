@@ -248,12 +248,14 @@ export function sortText(raw) {
 
 /**
  * Applies changed kinds. A title or a chapter starts a recipe, and lines without
- * either join the recipe above. A chapter counts until the next one.
+ * either join the recipe above. A chapter counts until the next one. Neither
+ * reaches a recipe that is `apart`: it was brought in later than those above.
  */
 export function regroup(recipes) {
   const out = []
-  for (const { lines, ...recipe } of recipes) {
+  for (const { lines, apart, ...recipe } of recipes) {
     let now
+    if (apart) out.push((now = { ...recipe, apart, lines: [] }))
     for (const line of lines) {
       const starts = line.kind === 'title' || line.kind === 'chapter'
       if (!now) {
@@ -265,6 +267,7 @@ export function regroup(recipes) {
   }
   let chapter = ''
   return out.map((recipe) => {
+    if (recipe.apart) chapter = ''
     const names = recipe.lines.filter((l) => l.kind === 'chapter').map((l) => l.text)
     // A long name may run over two headings.
     if (names.length) chapter = names.reduce((a, b) => (/(?:,|&|\band)$/i.test(a) ? `${a} ${b}` : b))
@@ -277,10 +280,15 @@ export const titleOf = ({ lines }) => lines.find((l) => l.kind === 'title')?.tex
 /** Whether it gets added: as ticked by hand, or else when it is new. `have` says whether a title is in the app. */
 export const isOn = (recipe, have) => recipe.on ?? (titleOf(recipe) !== '' && !have(titleOf(recipe)))
 
+/** How many amounts from a photo are still in doubt. */
+export const doubts = ({ lines }) => lines.filter((l) => l.ask && ['ingredient', 'step'].includes(l.kind)).length
+
 /** What a person should look at before adding it, in plain words, or "". */
 export function oddity(recipe, have = () => false) {
   const { lines } = recipe
   if (!titleOf(recipe)) return 'No title found'
+  const left = doubts(recipe)
+  if (left) return left === 1 ? '1 amount needs your eyes' : `${left} amounts need your eyes`
   if (have(titleOf(recipe))) return 'You already have one with this name'
   if (!lines.some((l) => l.kind === 'ingredient')) return 'No ingredients found'
   // Ingredients, a sentence, then a name with amounts again.
