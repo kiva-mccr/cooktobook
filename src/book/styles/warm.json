@@ -1,0 +1,18 @@
+{
+  "files": ["Fraunces-400", "Fraunces-400i", "Fraunces-600", "Figtree-400", "Figtree-600", "IBMPlexSans-400", "IBMPlexSans-600"],
+  "body": "Fraunces",
+  "label": "Figtree",
+  "size": 11.75,
+  "bold": 600,
+  "titleSize": 32,
+  "titleWeight": 600,
+  "introItalic": true,
+  "labelSize": 10,
+  "labelSpacing": 0.06,
+  "stripSize": 11,
+  "noteSize": 11,
+  "rule": 1,
+  "ruleBelow": false,
+  "grams": "bold",
+  "steps": "circles"
+}

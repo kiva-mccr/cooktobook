@@ -29,6 +29,7 @@
   "dependencies": {
     "@fontsource/ibm-plex-sans": "^6.0.0",
     "@fontsource/newsreader": "^6.0.0",
+    "@myriaddreamin/typst-ts-renderer": "^0.7.0",
     "@myriaddreamin/typst-ts-web-compiler": "^0.7.0",
     "@myriaddreamin/typst.ts": "^0.7.0",
     "idb": "^8.0.4",

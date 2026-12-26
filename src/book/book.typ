@@ -4,7 +4,8 @@
 // Rules and pitfalls:
 // - What differs between styles is a setting in src/book/styles, never a copy
 //   of this file.
-// - Everything prints in black. Note kinds differ by shape and label.
+// - Recipe text and notes always print in black; only titles, headings, lines and
+//   step numbers take the style's color. Note kinds differ by shape and label.
 // - Text from recipes arrives as strings, so "#" or "*" in a recipe is harmless.
 //   Never pass it to eval().
 // - The book fonts have no thirds or eighths, so all fractions are built here.
@@ -21,7 +22,12 @@
 #let ink = luma(10%)
 #let soft = luma(33%)
 #let size = s.size * 1pt
+#let tint = if s.color == none { ink } else { rgb(s.color) }
 #let rule = s.rule * 1pt + ink
+#let tinted-rule = s.rule * 1pt + tint
+#let title-font = (s.titleFont, "IBM Plex Sans")
+#let big = text.with(font: title-font, weight: s.titleWeight, fill: tint)
+#let placed(body) = if s.centered { align(center, body) } else { body }
 #let label-font = (s.label, "IBM Plex Sans")
 #let body-font = (s.body, "IBM Plex Sans")
 #let reading-width = 435pt
@@ -117,7 +123,7 @@
 
 // A recipe
 
-#let heading-line(body) = block(above: 1.9em, below: 0.95em, sticky: true, label(body))
+#let heading-line(body) = block(above: 1.9em, below: 0.95em, sticky: true, label(body, fill: tint))
 #let section-line(name) = if name != "" { block(above: 1.1em, below: 0.75em, sticky: true, strong(name)) }
 
 #let ingredient(r, i) = {
@@ -152,19 +158,19 @@
 })
 
 #let step-number(n) = if s.steps == "circles" {
-  box(height: 0.7em, width: 1.3em, place(top + left, dy: -0.3em, circle(radius: 0.64em, fill: ink, inset: 0pt,
+  box(height: 0.7em, width: 1.3em, place(top + left, dy: -0.3em, circle(radius: 0.64em, fill: tint, inset: 0pt,
     align(center + horizon, text(fill: white, size: 0.78em, weight: s.bold, str(n))))))
-} else [#n.]
+} else if s.color == none [#n.] else { text(fill: tint, strong[#n.]) }
 
 #let recipe(r, chapter) = {
   pagebreak(weak: true)
   mark(r.id)
   [#metadata(none) #anchor(r.id)]
-  if chapter != "" { block(below: 1em, label(chapter, fill: soft)) }
-  block(below: 1.15em, text(size: s.titleSize * 1pt, weight: s.titleWeight, par(leading: 0.4em, r.title)))
-  if r.intro != "" { block(below: 1em, text(style: if s.introItalic { "italic" } else { "normal" }, r.intro)) }
-  block(width: 100%, above: 1em, below: 0pt, stroke: (top: rule, bottom: if s.ruleBelow and r.facts.len() > 0 { rule }), inset: (y: 7.5pt),
-    text(font: label-font, size: s.stripSize * 1pt, r.facts.map(((name, value)) => box[#strong(name) #value]).join([ #h(14pt) ])))
+  if chapter != "" { placed(block(below: 1em, label(chapter, fill: soft))) }
+  placed(block(below: 1.15em, big(size: s.titleSize * 1pt, par(leading: 0.4em, r.title))))
+  if r.intro != "" { placed(block(below: 1em, text(style: if s.introItalic { "italic" } else { "normal" }, r.intro))) }
+  block(width: 100%, above: 1em, below: 0pt, stroke: (top: tinted-rule, bottom: if s.ruleBelow and r.facts.len() > 0 { tinted-rule }), inset: (y: 7.5pt),
+    placed(text(font: label-font, size: s.stripSize * 1pt, r.facts.map(((name, value)) => box[#strong(name) #value]).join([ #h(14pt) ]))))
 
   if opt.batch != none {
     block(above: 1em, width: 100%, stroke: rule, inset: (x: 7.5pt, y: 6pt), text(size: s.noteSize * 1pt)[#strong[#opt.batch.name.] #opt.batch.note])
@@ -207,15 +213,15 @@
 #let part(title) = {
   pagebreak(weak: true)
   mark(none)
-  block(below: 2.2em, text(size: s.titleSize * 1pt, weight: s.titleWeight, title))
+  placed(block(below: 2.2em, big(size: s.titleSize * 1pt, title)))
 }
 
 #if opt.whole { page(margin: 1in, header: none, footer: none)[
   #v(1fr)
-  #block(width: 100%, stroke: (top: rule, bottom: rule), inset: (y: 26pt), {
-    text(size: 46pt, weight: s.titleWeight, par(leading: 0.4em, opt.title))
+  #block(width: 100%, stroke: (top: tinted-rule, bottom: tinted-rule), inset: (y: 26pt), placed({
+    big(size: 46pt, par(leading: 0.4em, opt.title))
     if opt.subtitle != "" { block(above: 1.5em, text(size: 15pt, style: if s.introItalic { "italic" } else { "normal" }, opt.subtitle)) }
-  })
+  }))
   #v(1.6fr)
   #text(font: label-font, size: 10pt, opt.date)
 ] }
@@ -223,7 +229,7 @@
 #if data.measuring.len() > 0 { part("How to measure") }
 #for m in data.measuring {
   block(width: reading-width, below: 1.7em, breakable: false, {
-    block(below: 0.8em, label(m.title))
+    block(below: 0.8em, label(m.title, fill: tint))
     for t in m.text { par(t) }
   })
 }
@@ -232,7 +238,7 @@
 // changes only one.
 #for (n, c) in data.contents.enumerate() {
   if n == 0 or not bound { part("Contents") }
-  if c.name != "" { block(above: 1.9em, below: 1em, sticky: true, label(c.name)) }
+  if c.name != "" { block(above: 1.9em, below: 1em, sticky: true, label(c.name, fill: tint)) }
   for r in c.recipes { entry(r.id, r.title, place: bound) }
 }
 
@@ -240,13 +246,11 @@
 #let opener(c) = {
   pagebreak(weak: true)
   mark(none)
-  let name = block(width: 100%, below: 2.4em, stroke: (top: rule, bottom: rule), inset: (y: 22pt),
+  let name = block(width: 100%, below: 2.4em, stroke: (top: tinted-rule, bottom: tinted-rule), inset: (y: 22pt),
     // One word wider than the page is made smaller, or its end would be lost.
     layout(area => {
-      let big = text.with(size: 40pt, weight: s.titleWeight)
-      let widest = calc.max(..c.name.split().map(word => measure(big(word)).width))
-      set text(size: 40pt * calc.min(1, area.width / widest), weight: s.titleWeight)
-      par(leading: 0.4em, c.name)
+      let widest = calc.max(..c.name.split().map(word => measure(big(size: 40pt, word)).width))
+      placed(big(size: 40pt * calc.min(1, area.width / widest), par(leading: 0.4em, c.name)))
     }))
   let entries = c.opener.map(r => entry(r.id, r.title, place: bound))
   if entries.len() == 0 [

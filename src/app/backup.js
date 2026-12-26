@@ -10,21 +10,24 @@
 // - Everyone's first book has the same id, so a copy from someone else must not
 //   rename yours.
 // - Version 1 had one book, with its binder in `binder`. It must still open.
-// - Version 3 added brands. Raise the version when an older app would lose or
+// - Version 3 added brands, version 4 book styles with their fonts (as base64). Raise the version when an older app would lose or
 //   refuse something new.
 // - The file comes from outside, so it is checked before anything is saved.
 import * as v from 'valibot'
 import { Binder } from './binder.js'
 import { all, first, idOf, usualName } from './books.js'
+import { OwnStyle } from '../book/style.js'
 import { checkBook, freeId } from '../engine/recipe.js'
 
-const version = 3
+const version = 4
 const filled = v.pipe(v.string(), v.nonEmpty())
 const Copy = v.object({
   app: v.literal('CookToBook'),
   version: v.number(),
   records: v.array(v.strictObject({ key: filled, changed: v.pipe(v.string(), v.isoTimestamp()), books: v.fallback(v.optional(v.array(filled)), undefined), sorted: v.fallback(v.optional(v.pipe(v.string(), v.isoTimestamp())), undefined), book: v.any() })),
   books: v.fallback(v.optional(v.array(v.fallback(v.nullable(v.strictObject({ id: filled, name: filled, changed: v.pipe(v.string(), v.isoTimestamp()) })), null)), []), []),
+  styles: v.fallback(v.optional(v.array(v.fallback(v.nullable(OwnStyle), null)), []), []),
+  fonts: v.fallback(v.optional(v.record(filled, v.pipe(v.string(), v.base64())), {}), {}),
   binder: v.fallback(v.optional(Binder), undefined),
   binders: v.fallback(v.optional(v.record(v.string(), v.fallback(v.optional(Binder), undefined)), {}), {}),
   choices: v.strictObject({
@@ -34,7 +37,7 @@ const Copy = v.object({
   }),
 })
 
-export const makeCopy = ({ records, choices, books, binders }) => JSON.stringify({ app: 'CookToBook', version, records, choices, books, binders }, null, 1)
+export const makeCopy = ({ records, choices, books, binders, styles = [], fonts = {} }) => JSON.stringify({ app: 'CookToBook', version, records, choices, books, binders, styles, fonts }, null, 1)
 
 export function readCopy(text) {
   let data
@@ -51,7 +54,7 @@ export function readCopy(text) {
   const good = success ? output.records.filter(({ key, book }) => !seen.has(key) && seen.add(key) && !checkBook(book).length && book.recipes.length === 1) : []
   if (!success || (output.records.length && !good.length)) throw new Error('This backup is damaged, so nothing was changed.')
   const { binder, ...rest } = output
-  return { ...rest, books: output.books.filter(Boolean), binders: { ...(binder && { [first]: binder }), ...output.binders }, records: good, unread: output.records.length - good.length }
+  return { ...rest, books: output.books.filter(Boolean), styles: output.styles.filter(Boolean), binders: { ...(binder && { [first]: binder }), ...output.binders }, records: good, unread: output.records.length - good.length }
 }
 
 export function rename(record, id) {
@@ -62,7 +65,7 @@ export function rename(record, id) {
 }
 
 /** What opening the copy would change: records to save, and the counts to tell. */
-export function mergeCopy(copy, { records, choices, books, binders = {} }) {
+export function mergeCopy(copy, { records, choices, books, binders = {}, styles = [] }) {
   const mine = new Map(records.map((record) => [record.key, record]))
   const taken = records.map(idOf)
   const changes = []
@@ -95,6 +98,12 @@ export function mergeCopy(copy, { records, choices, books, binders = {} }) {
     if (at < 0) shelf.push(book)
     else if (book.id === first ? shelf[at].name === usualName : Date.parse(book.changed) > Date.parse(shelf[at].changed)) shelf[at] = book
   }
+  const looks = [...styles]
+  for (const style of copy.styles ?? []) {
+    const at = looks.findIndex((s) => s.id === style.id)
+    if (at < 0) looks.push(style)
+    else if (Date.parse(style.changed) > Date.parse(looks[at].changed)) looks[at] = style
+  }
   const newShelf = JSON.stringify(shelf.map((b) => [b.id, b.name])) !== JSON.stringify(books.map((b) => [b.id, b.name]))
   const newer = Object.entries(copy.binders).filter(([id, theirs]) => {
     const known = id === all.id || shelf.some((b) => b.id === id)
@@ -102,6 +111,7 @@ export function mergeCopy(copy, { records, choices, books, binders = {} }) {
   })
   return {
     records: changes,
+    ...(looks.some((s, i) => s !== styles[i]) && { styles: looks }),
     ...(newShelf && { books: shelf }),
     ...(newer.length && { binders: Object.fromEntries(newer) }),
     choices: { ...((copy.choices.brands ?? choices.brands) && { brands: { ...copy.choices.brands, ...choices.brands } }), picks: { ...copy.choices.picks, ...choices.picks }, own: [...choices.own, ...copy.choices.own.filter((entry) => !names.has(entry.names[0]))] },

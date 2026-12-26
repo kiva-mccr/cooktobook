@@ -40,7 +40,7 @@ export default defineConfig({
         clientsClaim: true,
         skipWaiting: true,
         globPatterns: ['**/*.{html,js,css,woff2,svg,png}'],
-        runtimeCaching: [keep('typst', /\/assets\/.*\.wasm$/, 1), keep('book', /\/assets\/.*\.(?:ttf|webp)$/, 30)],
+        runtimeCaching: [keep('typst', /\/assets\/.*\.wasm$/, 2), keep('book', /\/assets\/.*\.(?:ttf|webp)$/, 60)],
       },
     }),
   ],
