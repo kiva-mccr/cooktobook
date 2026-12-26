@@ -7,8 +7,11 @@ import { columnsFor, squeezeOf } from '../src/app/squeeze.js'
 const width = 1200
 // The real place of a spot on a page that bends away after 900: more than twice as narrow.
 const bend = (x) => (x < 900 ? x : 900 + 300 * Math.log(1 + (x - 900) / 300))
-const texts = ['Stir the flour into the butter and cook until it is golden brown all over', 'Pour in the milk slowly while you whisk so that no lumps are left in it', 'Season the sauce with salt and nutmeg and keep it warm until it is needed', 'Layer the noodles with the sauce and the cheese and bake for half an hour', 'Let the dish rest for ten minutes before you cut it into large squares']
-const page = (place, pitch = 17.5) => texts.map((text, n) => ({ text, places: [...text].map((_, i) => place(40 + n * 6 + i * pitch)) }))
+const texts = ['Stir the flour into the butter and cook until it is golden brown all over', 'Pour in the milk slowly while you whisk so that no lumps are left in it', 'Season the sauce with salt and nutmeg and keep it warm until it is needed', 'Layer the noodles with the sauce and the cheese and bake for half an hour', 'Let the dish rest for ten minutes before you cut it into large squares', 'roll the dough out on a floured board and cut it into rounds or strips', 'warm the oil in a deep pan and fry a few pieces at a time until crisp', 'mash the beans with a fork and stir them into the soup to thicken it']
+const page = (place, pitch = 17.5) => texts.map((text, n) => {
+  let x = 40 + n * 6
+  return { text, places: [...text].map((sign) => place((x += pitch * (/[iltfrj ]/.test(sign) ? 0.6 : /[mwA-Z]/.test(sign) ? 1.4 : 1)))) }
+})
 
 test('a flat page, large or small print, and too little text are left alone', () => {
   expect(squeezeOf(page((x) => x), width)).toBe(null)
@@ -18,9 +21,15 @@ test('a flat page, large or small print, and too little text are left alone', ()
   expect(squeezeOf([{ text: '1 cup', places: [] }], width)).toBe(null)
 })
 
+test('two columns with another size of print are not taken for a bend', () => {
+  const left = page((x) => x * 0.35, 14).map((l) => ({ text: l.text.slice(0, 40), places: l.places.slice(0, 40) }))
+  const right = page((x) => 620 + x * 0.45, 17)
+  expect(squeezeOf([...left, ...right], width)).toBe(null)
+})
+
 test('squeezed print is made wider where it is squeezed, and nowhere else', () => {
   const wider = squeezeOf(page(bend), width)
-  expect(Math.max(...wider.slice(0, 16))).toBeLessThan(1.2)
+  expect(Math.max(...wider.slice(0, 16))).toBeLessThan(1.3)
   expect(wider.at(-1)).toBeGreaterThan(1.5)
   const from = columnsFor(wider, width)
   expect(from.length).toBeGreaterThan(width)

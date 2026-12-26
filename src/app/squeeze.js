@@ -24,6 +24,8 @@ function spotsIn(lines) {
     const signs = [...text]
     if (signs.length !== places.length || signs.length < 18) return
     for (let i = 0; i + reach < signs.length; i++) {
+      // Amounts are set in all kinds of widths.
+      if (/[^\p{L}\s.,;:'’()-]/u.test(signs.slice(i, i + reach + 1).join(''))) continue
       const usual = signs.slice(i, i + reach + 1).reduce((all, sign, n) => all + widthOf(sign) * (n === 0 || n === reach ? 0.5 : 1), 0)
       const real = places[i + reach] - places[i]
       if (real > 0) spots.push({ line, x: (places[i] + places[i + reach]) / 2, size: Math.log(real / usual) })
@@ -56,6 +58,7 @@ export function squeezeOf(lines, width) {
   const used = [...new Set(spots.map((s) => s.line))]
   if (used.length < 4) return null
   let curve = Array(knots).fill(0)
+  let seen
   const at = (x) => {
     const u = Math.min(knots - 1.001, Math.max(0, (x / width) * (knots - 1)))
     const i = Math.floor(u)
@@ -66,18 +69,30 @@ export function squeezeOf(lines, width) {
   for (let round = 0, moved = 1; round < 25 && moved > 0.003; round++) {
     const last = curve
     for (const line of used) own[line] = middle(spots.filter((s) => s.line === line).map((s) => s.size - at(s.x)))
-    const seen = near.map((some, k) => (new Set(some.map((s) => s.line)).size >= 4 ? trend(some.map((s) => ({ x: s.x, y: s.size - own[s.line] })), (k * width) / (knots - 1), (1.7 * width) / (knots - 1)) : null))
-    // Where nothing is printed it goes on as beside it.
+    seen = near.map((some, k) => (new Set(some.map((s) => s.line)).size >= 5 ? trend(some.map((s) => ({ x: s.x, y: s.size - own[s.line] })), (k * width) / (knots - 1), (1.7 * width) / (knots - 1)) : null))
+    // Where nothing is printed the bend goes on for one step.
     curve = seen.map((v, k) => {
       if (v !== null) return v
-      for (let d = 1; d < knots; d++) for (const i of [k - d, k + d]) if (seen[i] != null) return seen[i]
+      for (let d = 1; d < knots; d++) {
+        for (const [i, inner] of [[k - d, k - d - 1], [k + d, k + d + 1]]) if (seen[i] != null) return seen[i] + Math.min(0, seen[i] - (seen[inner] ?? seen[i]))
+      }
       return 0
     })
     moved = Math.max(...curve.map((v, k) => Math.abs(v - last[k])))
   }
-  const normal = middle(curve)
-  const wider = curve.map((v) => Math.min(most, Math.max(1, Math.exp(normal - v))))
-  return Math.max(...wider) > 1.25 ? wider : null
+  // Columns that no line connects can't be compared, so each has its own normal.
+  const place = (x) => Math.round((x / width) * (knots - 1))
+  const reaches = used.map((line) => spots.filter((s) => s.line === line).map((s) => place(s.x))).map((all) => [Math.min(...all), Math.max(...all)])
+  // The margins belong to the column beside them.
+  const [first, last] = [reaches.map(([from]) => from).sort((a, b) => a - b)[2], reaches.map(([, to]) => to).sort((a, b) => b - a)[2]]
+  const parts = [[0]]
+  for (let k = 1; k < knots; k++) k <= first || k > last || reaches.filter(([from, to]) => from < k && to >= k).length >= 3 ? parts.at(-1).push(k) : parts.push([k])
+  const wider = parts.flatMap((part) => {
+    const normal = middle(part.map((k) => curve[k]))
+    return part.map((k) => Math.min(most, Math.max(1, Math.exp(normal - curve[k]))))
+  })
+  // Only what was seen decides, not what goes on from there.
+  return wider.some((v, k) => v > 1.3 && seen[k] !== null) ? wider : null
 }
 
 /** For each column of the new picture, the column of the old one. */
