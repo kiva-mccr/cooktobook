@@ -25,6 +25,15 @@ test('the page says what it is and starts the app', () => {
   expect(html).toMatch(/<script type="module"[^>]* src="\/cooktobook\/assets\//)
 })
 
+// The build rewrites the colours for older browsers, which once broke the switch.
+test('the light and dark switch still works after the build', async () => {
+  const css = await readFile(join(outDir, html.match(/assets\/[^"]+\.css/)[0]), 'utf8')
+  const rule = (at) => css.match(new RegExp(`${at}\\{([^}]*)\\}`))[1]
+  for (const look of ['light', 'dark']) expect(rule(`:root\\[data-look="?${look}"?\\]`)).toContain(`color-scheme:${look}`)
+  const rewritten = css.match(/--lightningcss-light/)
+  if (rewritten) expect(rule(':root\\[data-look="?dark"?\\]')).toMatch(/--lightningcss-light: ?;/)
+})
+
 test('the app is kept for offline use, with its fonts', async () => {
   const worker = await readFile(join(outDir, 'sw.js'), 'utf8')
   for (const part of ['index.html', '.js', '.css', 'bitter-latin-600-normal', 'source-sans-3-latin-400-normal']) expect(worker).toContain(part)

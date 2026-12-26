@@ -1,7 +1,7 @@
 /* Purpose: the look of the app: quiet green, strong borders, slab titles.
 
    Rules and pitfalls:
-   - Every colour has a light and a dark value, in the list below.
+   - Every colour has a light and a dark value, in the list below. look.jsx picks which one shows.
    - Buttons and other tap targets are at least 44px high.
    - Text fields are 17px, because iPhones zoom in on anything under 16px.
    - Buttons and fields have a 1.5px border in the text colour (--edge); soft lines use --line.
@@ -33,6 +33,9 @@
   --serif: Bitter, Georgia, serif;
   --sans: "Source Sans 3", system-ui, sans-serif;
 }
+
+:root[data-look='light'] { color-scheme: light; }
+:root[data-look='dark'] { color-scheme: dark; }
 
 /* Keeps what is reached by keyboard out from under the bars */
 html { scroll-padding-block: 80px; }
@@ -248,6 +251,8 @@ label.item { cursor: pointer; }
 header .row { flex-wrap: nowrap; }
 header .btn { gap: 0.3em; }
 .brand { white-space: nowrap; }
+.look { padding-inline: 10px; }
+.look svg { width: 22px; height: 22px; }
 .cloud svg { width: 22px; height: 22px; flex: none; margin-right: 2px; }
 .points { display: grid; gap: 12px; max-width: 62ch; }
 .points li { border-top: 1px solid var(--line); padding-top: 12px; }

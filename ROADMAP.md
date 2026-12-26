@@ -20,6 +20,7 @@ Each step should leave something usable on its own.
 - [x] **Your own book style:** lettering or your own font, size, layout, one color and units, by hand or with the help of any AI, by copy and paste.
 - [x] **Swaps and linked recipes:** what can be used instead of an ingredient, with its own weights, and a link to the recipe that makes it. Added with the + or typed as an “or” line.
 - [x] **Suggested swaps:** a short list with named sources, offered while adding a swap.
+- [x] **Light or dark:** the app follows the device, and the sun or moon at the end of the list flips it.
 - [ ] **Sync through your own online storage,** optional, for your own devices. Google Drive, Dropbox and OneDrive, and moving between them, are built and tested against stand-ins. Dropbox can be tried now. Google Drive and OneDrive stay hidden until the site has their ids. Next: real accounts.
 - [x] **Importers, text:** paste recipes or open a Word file, one or many at once.
 - [ ] **Importers, photos** of printed pages.

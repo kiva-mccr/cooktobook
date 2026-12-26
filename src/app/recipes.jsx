@@ -4,6 +4,7 @@ import { linkTo } from './app.jsx'
 import { all, idOf, isIn, titleOf } from './books.js'
 import { BinderLine } from './changes.jsx'
 import { Choice } from './choice.jsx'
+import { LookButton } from './look.jsx'
 import { counted, SelectBar } from './select.jsx'
 import { Moved, stateOf } from './sync.jsx'
 
@@ -130,6 +131,7 @@ export function Recipes({ drive, shelf, here, everything, onOpen, onDeleteBook, 
           <a class="btn go" href="#add">Add your first recipe</a>
           {open}
           {drive && !drive.on && <a class="btn plain" href="#places">Connect your online storage</a>}
+          <LookButton />
         </div>
         <p class="soft">Free, no account. Your recipes stay on this device.</p>
       </>
@@ -209,6 +211,7 @@ export function Recipes({ drive, shelf, here, everything, onOpen, onDeleteBook, 
             {drive && <a class="btn" href="#places">{drive.on ? 'Change' : 'Keep them in more places'}</a>}
             <button class="btn" onClick={onSaveCopy}>Save a backup</button>
             {open}
+            <LookButton />
           </div>
         </div>
       )}
