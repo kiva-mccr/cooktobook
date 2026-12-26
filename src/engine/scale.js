@@ -84,7 +84,7 @@ const uneven = 'Does not divide evenly. Round up or down.'
 
 const digits = String.raw`(?:\d[\d./⁄,]*(?:\s+\d+[/⁄]\d+|\s?[¼-¾⅐-⅞])?|[¼-¾⅐-⅞])`
 const numbers = `${digits}(?:\\s*(?:x|×|by|to|or|-|–)\\s*${digits})*`
-const numberWord = '(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|half|quarter|thirds?|dozen|couple|several)\\b'
+const numberWord = '(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|twenty|thirty|half|quarter|thirds?|dozen|couple|several)\\b'
 const measureWord = '(?:cups?|tablespoons?|teaspoons?|tbsps?|tsps?|pints?|quarts?|gallons?|ounces?|oz|pounds?|lbs?|grams?|kilos?|lit(?:er|re)s?)\\b'
 const length = '(?:inch(?:es)?\\b|in\\.|cm\\b|mm\\b|["”″])'
 // Numbers that stay true in any batch.
