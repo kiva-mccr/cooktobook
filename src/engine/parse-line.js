@@ -391,6 +391,11 @@ export function parseLine(original, { moved = false, ...brands } = {}) {
         else if (allUnits[result.unit].type === 'count' && result.unit !== 'stick' && result.quantity !== 1 && !each) doubt('each or in total')
         else if (result.unit !== 'stick' && !/\d/.test(text.slice(second.endIndex, close))) {
           result.also = each ? { ...size, quantity: size.quantity * result.quantity } : size
+          // "1 pound (450 g)" says it twice, "1 pound/4 ounces" is two different weights.
+          if (allUnits[size.unit].type === 'mass' && convertible(size.unit, result.unit)) {
+            const ratio = convert(result.also.quantity, size.unit, result.unit) / result.quantity
+            if (ratio < 0.85 || ratio > 1.15) doubt('two amounts')
+          }
         }
         at = close
       }

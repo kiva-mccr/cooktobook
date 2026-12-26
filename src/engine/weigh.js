@@ -71,7 +71,12 @@ const nothingSaid = /^[\s,;.()–—-]*(?:(?:divided|optional|(?:or )?to taste|(
 const otherForm = /\b(?<!(?:pat|patted|spun|and|well) )(?:dried|dry)\b|\b(?:candied|crystalli[sz]ed|canned|jarred|pickled|fried|powder(?:ed)?|strips|ribbons)\b/i
 
 function preparations(text) {
-  const words = text.toLowerCase().replace(/(?:loosely|lightly) packed/g, 'loose').match(/[\p{L}-]+/gu) ?? []
+  const words = text
+    .toLowerCase()
+    .replace(/(?:loosely|lightly|not(?: too)?(?: (?:tightly|firmly|well))?) packed/g, 'loose')
+    // "not cooked" is not "cooked". "Not too finely chopped" is still chopped.
+    .replace(/(?<!\p{L})not (?!too )(?:\p{L}+ly )?(?=\p{L})/gu, 'not-')
+    .match(/[\p{L}-]+/gu) ?? []
   return [...new Set(words)].filter((word) => !neutral.has(word))
 }
 

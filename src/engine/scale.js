@@ -143,6 +143,9 @@ export function scaleLine(line, by, measures = 'us', weight = 'g') {
   if (!(quantity > 0) || !first || type === 'length' || doubtsOf(line).some((doubt) => !sureAmount.includes(doubt))) return asWritten(unscaled)
   const count = amounts.find((m) => m.part === 'quantity')
   if (!count && !bare) return asWritten(unscaled)
+  // A correction by hand can mark a unit that was not understood, or leave a number out.
+  if (unit === null && amounts.some((m) => m.part === 'unit')) return asWritten(unscaled)
+  if (first.part === 'quantity' && amounts[1]?.part === 'unit' && /\d/.test(original.slice(first.end, amounts[1].start)) && !size) return asWritten(unscaled)
   // In "1 ripe Dole banana" the last part is what there is more of.
   const nouns = line.marks.filter((m) => m.part === 'ingredient' && m.start >= (count?.end ?? 0))
   const split = line.marks.some((m) => m.part === 'brand' && m.start > nouns[0]?.start && m.end <= nouns.at(-1).start)
