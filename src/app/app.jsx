@@ -388,6 +388,26 @@ export function App() {
     if (typing.read('found by') === 'paste') typing.write('pasted', null)
     setFound(null)
   }
+  /** Deletes what was brought in. Undo brings it back, beside what came in meanwhile. */
+  function deleteFound() {
+    const gone = typing.read('found')
+    if (!gone) return // The second half of a double tap.
+    const [pasted, by] = [typing.read('pasted'), typing.read('found by')]
+    const undo = () => {
+      const now = typing.read('found')
+      if (!now) {
+        typing.write('found by', by)
+        if (by === 'paste' && !typing.read('pasted')) typing.write('pasted', pasted)
+      }
+      setFound([...gone, ...(now ?? [])])
+      setToast({ text: 'Put back.' })
+    }
+    forgetFound()
+    setTrouble('')
+    setToast({ text: `Deleted ${gone.length === 1 ? `“${foundTitle(gone[0]) || gone[0].lines[0].text}”` : counted(gone.length)}.`, undo })
+    go('add')
+    main.current?.focus({ preventScroll: true }) // The button is gone.
+  }
   // One recipe goes through the same check as a typed one.
   function checkFound([recipe]) {
     if (halfTyped()) return setTrouble('There is a half-typed recipe under “Add a recipe”. Save or cancel that one first. This one waits here.')
@@ -670,7 +690,7 @@ export function App() {
       return (
         <Form
           key={key ?? 'new'}
-          bring={!key && ((empty) => <BringBox empty={empty} waiting={found ? regroup(found).length : 0} onFile={bringFile} onPhoto={(file) => bringPhoto(file)} />)}
+          bring={!key && ((empty) => <BringBox empty={empty} waiting={found ? regroup(found).length : 0} onDelete={deleteFound} onFile={bringFile} onPhoto={(file) => bringPhoto(file)} />)}
           notes={key ? undefined : typing.read('new')?.notes}
           onNotes={(notes) => typing.write('new', { ...typing.read('new'), notes })}
           book={typing.read(slotOf(key))?.start ?? (key ? record.book : undefined)}
@@ -690,14 +710,14 @@ export function App() {
     if (at.screen === 'found' && found) {
       // While lines are being corrected nothing is regrouped, or they would jump.
       const one = at.id ? Number(at.id) - 1 : found.length === 1 ? 0 : -1
-      if (!found[one]) return <Found recipes={regroup(found)} have={have} onChange={setFound} onAdd={addFound} onCancel={() => (forgetFound(), go('add'))} />
+      if (!found[one]) return <Found recipes={regroup(found)} have={have} onChange={setFound} onAdd={addFound} onDelete={deleteFound} />
       const done = () => {
         const recipes = regroup(found)
         if (found.length === 1 && recipes.length === 1) return checkFound(recipes)
         setFound(recipes)
         go('found')
       }
-      return <SortLines key={one} recipe={found[one]} only={found.length === 1} first={one === 0} onChange={(lines) => setFound(found.with(one, { ...found[one], lines }))} onNext={done} onPhoto={found.length === 1 && typing.read('found by') === 'photo' ? (file) => bringPhoto(file, true) : undefined} />
+      return <SortLines key={one} recipe={found[one]} only={found.length === 1} first={one === 0} onChange={(lines) => setFound(found.with(one, { ...found[one], lines }))} onNext={done} onDelete={found.length === 1 ? deleteFound : undefined} onPhoto={found.length === 1 && typing.read('found by') === 'photo' ? (file) => bringPhoto(file, true) : undefined} />
     }
     if (at.screen === 'check' && !at.id && draft) return <Checker key="draft" draft={draft} onChange={setDraft} onSave={saveChecked} />
     if (['lines', 'check'].includes(at.screen) && record) {

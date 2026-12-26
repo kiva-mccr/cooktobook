@@ -32,16 +32,23 @@ const UsePhoto = ({ onPhoto, children }) => (
 )
 
 /** `waiting` is how many recipes were brought in before and not added yet. */
-export const BringBox = ({ empty, waiting, onFile, onPhoto }) =>
+export const BringBox = ({ empty, waiting, onDelete, onFile, onPhoto }) =>
   (empty || waiting > 0) && (
     <div class="bring">
       <p><strong>{waiting ? `${counted(waiting)} waiting to be added.` : 'Have it written down already?'}</strong> {!waiting && <small>One recipe or a whole collection. Photos: printed pages and screenshots.</small>}</p>
-      <div class="row">
-        {waiting > 0 && <a class="btn" href="#found">Go on with {waiting === 1 ? 'it' : 'them'}</a>}
-        {empty && <a class="btn" href="#paste">Paste text</a>}
-        {empty && <OpenFile onFile={onFile} />}
-        {empty && <UsePhoto onPhoto={onPhoto}>Use a photo</UsePhoto>}
-      </div>
+      {waiting > 0 && (
+        <div class="row">
+          <a class="btn" href="#found">Go on with {waiting === 1 ? 'it' : 'them'}</a>
+          <button type="button" class="btn plain" onClick={onDelete}>Delete {waiting === 1 ? 'it' : 'them'}</button>
+        </div>
+      )}
+      {empty && (
+        <div class="row">
+          <a class="btn" href="#paste">Paste text</a>
+          <OpenFile onFile={onFile} />
+          <UsePhoto onPhoto={onPhoto}>Use a photo</UsePhoto>
+        </div>
+      )}
     </div>
   )
 
@@ -72,7 +79,7 @@ const count = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`
 
 let looked = -1 // which one was opened, to come back to it
 
-export function Found({ recipes, have, onChange, onAdd, onCancel }) {
+export function Found({ recipes, have, onChange, onAdd, onDelete }) {
   const list = useRef()
   useEffect(() => {
     list.current.querySelector(`#look-${looked}`)?.scrollIntoView?.({ block: 'center' })
@@ -110,7 +117,7 @@ export function Found({ recipes, have, onChange, onAdd, onCancel }) {
       </div>
       <div class="bar row">
         <button class="btn go" disabled={!on.length} onClick={() => onAdd(recipes)}>Add {counted(on.length)}</button>
-        <button class="btn plain" onClick={onCancel}>Cancel</button>
+        <button class="btn plain" onClick={onDelete}>Delete them</button>
       </div>
     </>
   )
@@ -184,7 +191,7 @@ export function Reading({ photo, step = {}, since, onCancel }) {
   )
 }
 
-export function SortLines({ recipe, only, first, onChange, onNext, onPhoto }) {
+export function SortLines({ recipe, only, first, onChange, onNext, onDelete, onPhoto }) {
   const { lines } = recipe
   const titles = lines.filter((l) => l.kind === 'title').length
   const patch = (i, change) => onChange(lines.with(i, { ...lines[i], ...change }))
@@ -259,6 +266,7 @@ export function SortLines({ recipe, only, first, onChange, onNext, onPhoto }) {
       {onPhoto && <div class="row"><UsePhoto onPhoto={onPhoto}>Add another photo of this recipe</UsePhoto></div>}
       <div class="bar row">
         <button class="btn go" disabled={left > 0} onClick={onNext}>{only ? (titles > 1 ? 'Next' : 'Next: check the weights') : 'Done'}</button>
+        {onDelete && <button class="btn plain" onClick={onDelete}>Delete it</button>}
       </div>
     </>
   )
