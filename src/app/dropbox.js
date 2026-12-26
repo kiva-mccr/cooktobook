@@ -126,7 +126,7 @@ export const dropbox = {
     },
     async read(pass, hash) {
       const file = await call(pass, 'filesDownload', { path: fontAt(hash) })
-      return file ? new Uint8Array(await new Response(file.fileBlob ?? file.fileBinary).arrayBuffer()) : null
+      return file ? new Uint8Array(file.fileBlob ? await file.fileBlob.arrayBuffer() : file.fileBinary) : null
     },
     write: (pass, hash, bytes) => call(pass, 'filesUpload', { path: fontAt(hash), contents: new Blob([bytes]), mode: { '.tag': 'overwrite' }, mute: true }),
     remove: (pass, hash) => call(pass, 'filesDeleteV2', { path: fontAt(hash) }),

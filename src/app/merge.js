@@ -15,7 +15,7 @@
 //   spreadsheet wins, or two devices would keep renaming it.
 // - `seen` may be from before there were friends, so read it through whole().
 // - Of a style changed on both sides, the one saved last wins. Its name must be unlike
-//   the others, because names are all that tells styles apart on the screen.
+//   the others, in the order of the spreadsheet, because names are all that tells styles apart on the screen.
 // - Which style a book wears (`wears`) has no date. When both sides chose, the device
 //   that syncs last wins, except at a first meeting: there the spreadsheet does.
 // - Text leaves out empty fields and "food", which is what no kind means, so a new field does not make every recipe look
@@ -206,23 +206,24 @@ export function merge(mine, sheet, seen, { missing } = {}) {
   for (const id of keysOf(there.wears, here.wears).filter((name) => shelf.has(name))) {
     const [m, t] = [here.wears[id], there.wears[id]]
     const side = sideOf(was.wears[id], m, t)
-    wears[id] = t && (!m || side === 'theirs' || (side === 'both' && !was.wears[id])) ? t : m
+    wears[id] = t && (!m || side === 'theirs' || (side === 'both' && !seen?.wears)) ? t : m
   }
   return { state: { records: named, choices: { ...(Object.keys(brands).length && { brands }), picks: settings('picks'), own }, books, binders, friends, shares, styles: mergeStyles(mine, sheet, was.styles, here.styles, there.styles), wears }, count }
 }
 
 function mergeStyles({ styles: mine = [] }, { styles: theirs, knowsStyles, damaged }, was, here, there) {
   const [m, t] = [mine, theirs].map((list) => new Map(list.map((style) => [style.id, style])))
-  const styles = [...new Set([...m.keys(), ...t.keys()])].flatMap((id) => {
+  const styles = [...new Set([...t.keys(), ...m.keys()])].flatMap((id) => {
     const [ours, other] = [m.get(id), t.get(id)]
+    // As it is written there, or two devices would keep writing their own order of its parts.
+    if (ours && other && here[id] === there[id]) return other
     // A spreadsheet made by an app from before styles were synced says nothing about them.
     let side = damaged[`style: ${id}`] || (!knowsStyles && !other) ? 'mine' : sideOf(was[id], here[id], there[id])
     if (side === 'both') side = !ours || (other && later(other.changed, ours.changed)) ? 'theirs' : 'mine'
     return (side === 'theirs' ? other : ours) ?? []
   })
-  const taken = styles.filter(({ id }) => t.has(id)).map(({ name }) => name)
+  const taken = []
   return styles.map((style) => {
-    if (t.has(style.id)) return style
     const name = freeName(style.name, taken)
     taken.push(name)
     return name === style.name ? style : { ...style, name }

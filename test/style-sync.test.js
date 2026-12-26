@@ -65,9 +65,9 @@ test('of a style changed on both sides the one saved last wins, and a changed on
   await sync(laptop)
   await sync(phone)
   await laptop.save({ styles: [style('a', { name: 'Late', changed: at(9) }), style('b', { name: 'Early', changed: at(2) }), style('c', { name: 'Changed', changed: at(2) })] })
-  await phone.save({ styles: [style('a', { name: 'Early', changed: at(2) }), style('b', { name: 'Late', changed: at(9) }), style('d')] })
+  await phone.save({ styles: [style('a', { name: 'Early', changed: at(2) }), style('b', { name: 'Later', changed: at(9) }), style('d')] })
   for (const d of [laptop, phone, laptop]) await sync(d)
-  for (const d of [laptop, phone]) expect((await d.load()).styles.map((s) => `${s.id} ${s.name}`).sort()).toEqual(['a Late', 'b Late', 'c Changed'])
+  for (const d of [laptop, phone]) expect((await d.load()).styles.map((s) => `${s.id} ${s.name}`).sort()).toEqual(['a Late', 'b Later', 'c Changed'])
 })
 
 test('two new styles with one name get names of their own, the same on both devices', async () => {
@@ -80,6 +80,39 @@ test('two new styles with one name get names of their own, the same on both devi
     expect((await d.load()).styles.find((s) => s.id === 'a').name).toBe('My style')
     expect(await d.waiting()).toBe(0)
   }
+})
+
+test('styles made in another order of parts, on both devices, settle at once', async () => {
+  const [laptop, phone] = await some()
+  const mixed = (id) => Object.fromEntries(Object.entries(style(id)).reverse())
+  await laptop.save({ styles: [mixed('a')] })
+  await phone.save({ styles: [mixed('b')] })
+  for (const d of [laptop, phone, laptop]) await sync(d)
+  const uploads = () => cloud.calls.filter((call) => call.includes('upload')).length
+  const before = uploads()
+  for (const d of [phone, laptop, phone, laptop]) await sync(d)
+  expect(uploads()).toBe(before)
+})
+
+test('two styles given one name on two devices get names of their own again', async () => {
+  const [laptop, phone] = await some()
+  await laptop.save({ styles: [style('a'), style('b')] })
+  await sync(laptop)
+  await sync(phone)
+  await laptop.save({ styles: [style('a', { name: 'Beach', changed: at(2) }), style('b')] })
+  await phone.save({ styles: [style('a'), style('b', { name: 'Beach', changed: at(3) })] })
+  for (const d of [laptop, phone, laptop]) await sync(d)
+  for (const d of [laptop, phone]) expect((await names(d)).sort()).toEqual(['Beach', 'Beach 2'])
+})
+
+test('of two first choices for a book, the one synced last wins', async () => {
+  const [laptop, phone] = await some()
+  await phone.save({ wears: { [first]: 'kitchen-legible' } })
+  await sync(phone)
+  await laptop.save({ wears: { [first]: 'editorial' } })
+  await sync(laptop)
+  await sync(phone)
+  for (const d of [laptop, phone]) expect((await d.load()).wears).toEqual({ [first]: 'editorial' })
 })
 
 test('which style a book wears: a new choice wins, and at a first meeting the spreadsheet does', async () => {

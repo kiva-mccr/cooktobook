@@ -8,8 +8,8 @@
 //   made last in any book. A book keeps its look once it was printed, even if
 //   nothing was changed: its binder is in that look.
 // - Which style a book has is also kept with the recipes (`wears`) and synced. That
-//   one counts. Change it only when a style is chosen here, or the book has none yet:
-//   otherwise an old choice would undo one from another device.
+//   one counts. Change it only when a style is chosen here, or the book is printed
+//   and has none yet: otherwise an old choice would undo one from another device.
 // - Units are not among them: until a book has its own, it follows the units
 //   chosen for every recipe (see units.jsx).
 // - Recipes left out are remembered, not those chosen, so that a new recipe is
@@ -126,12 +126,14 @@ export function Book({ id = first, styles: mine = [], wears, onWear, onStyle, na
     setLook((now) => dressed(now, wear, mine, binder?.now?.look.style))
     again()
   }, [wear])
+  // `chosen`: the style itself was, or the book is printed in it. Another choice says
+  // nothing about the style, and must not win from one chosen on another device.
   function keepLook(now, chosen) {
     // A style that only the binder has is kept whole, or it would be lost.
     const whole = styleOf(now.style, styles)
     const next = { ...now, style: mine.includes(whole) ? whole.id : whole }
     remember(slot(id), next)
-    if (chosen || !wear) onWear?.(nameOf(next.style))
+    if (chosen && nameOf(next.style) !== wear) onWear?.(nameOf(next.style))
     const { title, subtitle, units, ...choices } = next
     remember('last look', choices)
   }
@@ -158,7 +160,7 @@ export function Book({ id = first, styles: mine = [], wears, onWear, onStyle, na
   const made = useRef() // what this PDF holds
   const left = choosing ? recipes.filter((r) => without.includes(r.id) && !chosen.includes(r)).map((r) => r.title) : []
   async function make() {
-    keepLook(look)
+    keepLook(look, !wear)
     if ((await maker.make(pages, options)) && isBinder) made.current = onMade([...ids], { ...look, style, units })
   }
 

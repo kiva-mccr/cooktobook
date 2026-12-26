@@ -24,7 +24,7 @@ import { dropLine, freeId, isDrink, makeRecipe, newId, reviseRecipe, rulesOf, se
 import { sortPhoto } from '../engine/photo-text.js'
 import { isOn, linesOf, regroup, sortText, titleOf as foundTitle, typedOf } from '../engine/sort-text.js'
 import { addFontText, fontsAsText, keepFonts } from '../book/own-fonts.js'
-import { freeName } from '../book/style.js'
+import { freeName, usualStyle } from '../book/style.js'
 import { makeCopy, mergeCopy, readCopy, rename } from './backup.js'
 import { wholeBinder } from './binder.js'
 import { all, idOf, isIn, shelfOf, titleOf, withBook } from './books.js'
@@ -45,7 +45,7 @@ import { recall, remember } from './remember.js'
 import { counted } from './select.jsx'
 import { Share, Shared } from './share.jsx'
 import { fromPlain } from './share.js'
-import { changedRecord, load, newRecord, onOtherTab, save, wholeBook } from './store.js'
+import { changedRecord, load, newRecord, onOtherTab, save, update, wholeBook } from './store.js'
 import { services } from './services.js'
 import { StyleMaker } from './style.jsx'
 import { Cloud, ManyGone, Places, SyncButton, useDrive } from './sync.jsx'
@@ -531,10 +531,10 @@ export function App() {
     return done
   }
   const drive = useDrive({ data, refresh, inTurn, tell: (text) => (setTrouble(''), setToast({ text })), fail: setTrouble })
-  const keepBooks = (change, said, { binders, undo } = {}) =>
+  const keepBooks = (change, said, { binders, worn, undo } = {}) =>
     inTurn(async () => {
       const latest = await load().catch(() => ({ books }))
-      return keep({ books: change(latest.books), binders }, said, undo)
+      return keep({ books: change(latest.books), binders, ...(worn && { wears: { ...latest.wears, ...worn } }) }, said, undo)
     })
   /** Puts recipes in a book or takes them out. `moves` are pairs of a key and whether it is in. */
   const sortRecipes = (moves, id, said) =>
@@ -554,7 +554,7 @@ export function App() {
     const at = books.findIndex((b) => b.id === here.id)
     const back = async () => {
       const stopped = shares[here.id] && !(await load().catch(() => ({ shares }))).shares[here.id]
-      if (!(await keepBooks((list) => list.toSpliced(at, 0, here), stopped ? 'Put back. Its friends link has stopped, so make a new one.' : 'Put back.', { binders: { [here.id]: binder } }))) return
+      if (!(await keepBooks((list) => list.toSpliced(at, 0, here), stopped ? 'Put back. Its friends link has stopped, so make a new one.' : 'Put back.', { binders: { [here.id]: binder }, worn: wears[here.id] && { [here.id]: wears[here.id] } }))) return
       openBook(here.id)
       main.current?.focus({ preventScroll: true })
     }
@@ -589,12 +589,29 @@ export function App() {
     }).catch(() => {})
     savingStyle.current = false
   }
-  const wear = (style) => inTurn(async () => keep({ wears: { ...(await load().catch(() => ({ wears }))).wears, [here.id]: style } }))
+  // Not through keep(), which would take away the Undo of what was done just before.
+  const wear = (style) =>
+    inTurn(async () => {
+      try {
+        await update((latest) => ({ wears: { ...latest.wears, [here.id]: style } }))
+        setData(await load())
+      } catch {
+        setTrouble('The style of this book could not be saved. The device may be full.')
+      }
+    })
   const deleteStyle = (style) =>
     inTurn(async () => {
-      const { styles: list } = await load().catch(() => ({ styles }))
-      const back = () => inTurn(async () => keep({ styles: [...(await load()).styles.filter((s) => s.id !== style.id), style] }, 'Put back.'))
-      if (!(await keep({ styles: list.filter((s) => s.id !== style.id) }, `Deleted the style “${style.name}”.`, back))) return
+      const { styles: list, wears: worn } = await load().catch(() => ({ styles, wears }))
+      // Or a binder printed in it would dress its book in it again.
+      const bare = Object.keys(worn).filter((id) => worn[id] === style.id)
+      const all = (name) => Object.fromEntries(bare.map((id) => [id, name]))
+      const back = () =>
+        inTurn(async () => {
+          const latest = await load()
+          const still = Object.fromEntries(Object.entries(all(style.id)).filter(([id]) => [undefined, usualStyle].includes(latest.wears[id])))
+          return keep({ styles: [...latest.styles.filter((s) => s.id !== style.id), style], wears: { ...latest.wears, ...still } }, 'Put back.')
+        })
+      if (!(await keep({ styles: list.filter((s) => s.id !== style.id), wears: { ...worn, ...all(usualStyle) } }, `Deleted the style “${style.name}”.`, back))) return
       typing.write(styleSlot, null)
       go('book')
     })

@@ -76,6 +76,7 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
     setBusy(true)
     const { what, to } = plan
     const one = serviceOf(to)
+    let fontTrouble
     try {
       const result = await alone(async () => {
         // While we waited, another tab may have moved or disconnected.
@@ -93,6 +94,8 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
         if (came && first.to === drive.file && signedIn) return syncOnce(service, pass, { missing, inTurn, stay: true })
         return came ? { ...first, elsewhere: true } : first
       })
+      // Before anything is shown, or a page in a new style would miss its font.
+      if (one.fonts && result?.sheet) await alone(() => carryFonts(one, one.pass(), result.sheet)).catch((error) => (fontTrouble = error))
       if (!result) {
         await refresh()
         if (!quiet) tell('This was changed in another tab. Look again.')
@@ -119,7 +122,7 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
         await after?.(one, one.pass())
         const again = after && (await syncOnce(one, one.pass(), { inTurn }))
         const gone = !one.sharing ? [] : await publish(one, one.pass(), { unsure: Object.keys((again?.sheet ?? result.sheet).badShares).length > 0 })
-        if (one.fonts) await carryFonts(one, one.pass(), again?.sheet ?? result.sheet)
+        if (fontTrouble) throw fontTrouble
         setBehind(0)
         return gone
       }).finally(() => after && refresh())

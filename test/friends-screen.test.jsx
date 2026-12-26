@@ -181,3 +181,23 @@ test('a style with a font of one’s own follows by itself, font and all', async
   expect(dropbox.tab('Settings')).toContainEqual(expect.arrayContaining([`styleOf: ${first}`, 'a']))
   await save({ styles: [], wears: {} })
 }, 20000)
+
+test('a font from another device is here before its style is shown', async () => {
+  const { hashOf, readFont } = await import('../src/book/own-fonts.js')
+  const { serviceOf } = await import('../src/app/services.js')
+  const bytes = new Uint8Array([3, 1, 4])
+  const hash = await hashOf(bytes)
+  await save({ styles: [{ id: 'a', name: 'Beach', changed: '2026-01-02T00:00:00.000Z', letters: 'warm', size: 'medium', title: 'left', steps: 'circles', weights: 'bold', color: '#1f3a68', units: { food: 'both', drink: 'both' }, font: { name: 'Granny', family: 'Granny', files: [hash], for: 'titles' } }], wears: { [first]: 'a' } })
+  await connected()
+  await clear()
+  await save({ styles: [], wears: {} })
+  dropbox.files.push({ id: 'id:font', path: `/Fonts/${hash}.ttf`, bytes })
+  localStorage.setItem('dropbox pass', JSON.stringify({ refresh: 'pass' }))
+  await open('#places')
+  await press('Connect Dropbox')
+  await waitFor(async () => expect((await load()).styles).toHaveLength(1))
+  location.hash = '#book'
+  await screen.findByLabelText('Beach')
+  expect([...(await readFont(hash))]).toEqual([...bytes])
+  await save({ styles: [], wears: {} })
+}, 20000)

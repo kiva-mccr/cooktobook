@@ -108,6 +108,38 @@ test('a style chosen on another device is used here, with its units, also while 
   channel.close()
 })
 
+test('a deleted style stays away from the book that was printed in it, and Undo outlives another choice', async () => {
+  open('#style')
+  await type('Name', 'Beach')
+  await press('Save style')
+  await screen.findByLabelText('Beach')
+  await press('Make the PDF')
+  await press('They’re in my binder')
+  await screen.findByText('Your binder is up to date.')
+  open()
+  await press('Change this style')
+  await press('Delete this style')
+  await waitFor(() => expect(screen.getByLabelText('Kitchen legible').checked).toBe(true))
+  expect((await load()).wears).toEqual({ first: 'kitchen-legible' })
+  await tick('Editorial')
+  await waitFor(async () => expect((await load()).wears).toEqual({ first: 'editorial' }))
+  screen.getByRole('button', { name: 'Undo' })
+  await tick('Kitchen legible')
+  await waitFor(async () => expect((await load()).wears).toEqual({ first: 'kitchen-legible' }))
+  localStorage.clear()
+  open()
+  expect((await screen.findByLabelText('Kitchen legible')).checked).toBe(true)
+})
+
+test('paper alone says nothing about the style, but printing does', async () => {
+  open()
+  await tick('A4')
+  await waitFor(() => expect(JSON.parse(localStorage.book).paper).toBe('a4'))
+  expect((await load()).wears).toEqual({})
+  await press('Make the PDF')
+  await waitFor(async () => expect((await load()).wears).toEqual({ first: 'kitchen-legible' }))
+})
+
 test('two styles never have the same name', async () => {
   for (const name of ['Editorial', 'editorial']) {
     open('#style')
