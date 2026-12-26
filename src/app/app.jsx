@@ -313,15 +313,16 @@ export function App() {
   const halfTyped = () => isTyped(typing.read('new')?.text)
   /** Sorts lines that were pasted or opened. Returns whether there were any. */
   function bring(lines, pasted) {
-    const recipes = sortText(lines).map((recipe) => (pasted ? { ...recipe, pasted: true } : recipe))
+    const batch = pasted && newId() // Which text it came from.
+    const recipes = sortText(lines).map((recipe) => (pasted ? { ...recipe, pasted: batch } : recipe))
     if (!recipes.length) return setTrouble('There is no text in it.')
     setTrouble('')
     const now = typing.read('found') ?? []
     // The field still holds what was pasted before. Unchanged, the corrections stay.
     if (pasted && now.some((r) => r.pasted) && typing.read('sorted') === pasted) return true
     const names = recipes.map((r) => slug(foundTitle(r)))
-    const again = pasted && now.filter((r) => r.pasted).every((r) => foundTitle(r) && names.includes(slug(foundTitle(r))))
-    beside(again ? now.filter((r) => !r.pasted) : now, recipes, pasted ? 'paste' : 'file')
+    const again = (old) => pasted && old.pasted && now.filter((r) => r.pasted === old.pasted).every((r) => foundTitle(r) && names.includes(slug(foundTitle(r))))
+    beside(now.filter((r) => !again(r)), recipes, pasted ? 'paste' : 'file')
     if (pasted) typing.write('sorted', pasted)
     return true
   }

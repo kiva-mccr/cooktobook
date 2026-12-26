@@ -236,3 +236,17 @@ test('the same text pasted again replaces itself, and unchanged it keeps the cor
   await screen.findByRole('heading', { name: 'Is this right?' })
   await screen.findByLabelText('What is “2 cups flour”?')
 })
+
+test('a corrected text replaces only itself when another pasted recipe is waiting', async () => {
+  open()
+  await paste(one)
+  await follow('Back to Add a recipe')
+  await paste('Pie\n3 plums\nBake until soft.')
+  await screen.findByRole('heading', { name: '2 recipes found' })
+  await follow('Back to Add a recipe')
+  await paste('Pie\n4 plums\nBake until soft.')
+  await screen.findByRole('heading', { name: '2 recipes found' })
+  screen.getByText('Buns')
+  await follow('Look at Pie')
+  await screen.findByLabelText('What is “4 plums”?')
+})
