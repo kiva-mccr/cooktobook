@@ -327,7 +327,7 @@ export function App() {
       setTrouble(error instanceof Unreadable ? error.message : 'This file could not be opened. Try again, or copy the text and paste it.')
     }
   }
-  const [photo, setPhoto] = useState(null) // { file, more } being read
+  const [photo, setPhoto] = useState(null) // { file, more, step, since } being read
   const reading = useRef() // stops it
   function stopReading() {
     reading.current?.abort()
@@ -346,8 +346,17 @@ export function App() {
     let vague = false
     try {
       const { readPhoto } = await import('./photo.js')
-      const { lines, blurred, stripOf } = await readPhoto(file, mine.signal)
+      let step = {}
+      let since
+      const { lines, blurred, stripOf } = await readPhoto(file, mine.signal, (now) => {
+        if (mine.signal.aborted) return
+        if (!since || 'had' in now) since = Date.now()
+        step = now
+        setPhoto({ file, more, step, since })
+      })
       if (mine.signal.aborted) return
+      // Right after a download it takes longer than it will the next time.
+      if (step.had) remember('photo times', [...(recall('photo times') ?? []), (Date.now() - since) / 1000].slice(-5))
       vague = blurred
       const sorted = sortPhoto(lines, more).map(({ of, ...line }) => (of ? { ...line, strip: stripOf(of) } : line))
       const now = typing.read('found')
@@ -660,7 +669,7 @@ export function App() {
       )
     }
     if (at.screen === 'paste') return <Paste start={typing.read('pasted') ?? ''} onType={(text) => typing.write('pasted', text)} onNext={(text) => bring(linesOf(text), true) && go('found')} />
-    if (at.screen === 'photo' && photo) return <Reading photo={photo.file} onCancel={() => (stopReading(), go(photo.more && found ? 'found' : 'add'))} />
+    if (at.screen === 'photo' && photo) return <Reading photo={photo.file} step={photo.step} since={photo.since} onCancel={() => (stopReading(), go(photo.more && found ? 'found' : 'add'))} />
     if (at.screen === 'found' && found) {
       // While lines are being corrected nothing is regrouped, or they would jump.
       const one = at.id ? Number(at.id) - 1 : found.length === 1 ? 0 : -1

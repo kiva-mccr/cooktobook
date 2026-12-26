@@ -10,7 +10,7 @@ import { load, save } from '../src/app/store.js'
 import { Unreadable } from '../src/app/word.js'
 
 const reader = vi.hoisted(() => ({ next: null }))
-vi.mock('../src/app/photo.js', () => ({ readPhoto: (file, signal) => reader.next(signal) }))
+vi.mock('../src/app/photo.js', () => ({ readPhoto: (file, signal, onStep) => reader.next(signal, onStep) }))
 
 const user = userEvent.setup()
 const press = async (name) => user.click(await screen.findByRole('button', { name }))
@@ -73,6 +73,33 @@ test('a photo that cannot be read says why', async () => {
   reader.next = answer([])
   await pick()
   await screen.findByText(/^No text was found/)
+})
+
+test('the download is only mentioned when there is one, and the time comes from earlier photos', async () => {
+  let done
+  let tell
+  reader.next = (signal, onStep) => ((tell = onStep), new Promise((resolve) => (done = resolve)))
+  localStorage.setItem('photo times', '[18, 90, 12]')
+  open()
+  await pick()
+  await waitFor(() => expect(tell).toBeTruthy())
+  await act(async () => tell({ share: 0.25 }))
+  await screen.findByText('Getting the reader, 40 MB, only this once: 25%')
+  expect(screen.getByRole('progressbar').value).toBe(0.25)
+  await act(async () => tell({ had: false }))
+  expect(screen.queryByText(/40 MB/)).toBe(null)
+  await screen.findByText('About 20 seconds left')
+  await act(async () => done(await answer(page)()))
+  await screen.findByText('1 amount needs your eyes.')
+  // Slower than usual, so it is not remembered.
+  expect(JSON.parse(localStorage.getItem('photo times'))).toHaveLength(3)
+  tell = null
+  await pick('Add another photo of this recipe')
+  await waitFor(() => expect(tell).toBeTruthy())
+  await act(async () => tell({ had: true }))
+  expect(screen.queryByText(/40 MB/)).toBe(null)
+  await act(async () => done(await answer(page)()))
+  await waitFor(() => expect(JSON.parse(localStorage.getItem('photo times'))).toHaveLength(4))
 })
 
 test('cancelling, or doing something else meanwhile, is respected', async () => {
