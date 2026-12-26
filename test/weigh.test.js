@@ -199,7 +199,7 @@ test('less usual units', () => {
   expect(grams('1 dessertspoon sugar', { measures: 'metric' })).toBe('8.4 g')
   expect(weigh(parseLine('1 gill milk'), { measures: 'metric' }).status).toBe('flagged')
   // Their size varies, so there is no weight.
-  for (const line of ['3 squares unsweetened chocolate', '1 knob butter', '1 teacup sugar', '2 pats butter', '1 #10 can tomatoes', '10# can tomatoes', '1 lb 31/40# shrimp', 'a kilo and a half of flour', 'a pound and a half of flour']) expect(weigh(parseLine(line)).grams, line).toBe(null)
+  for (const line of ['3 squares unsweetened chocolate', '1 knob butter', '1 teacup sugar', '2 pats butter', '1 #10 can tomatoes', '10# can tomatoes', '1 lb 31/40# shrimp', 'a kilo and a half of flour', 'a pound and a half of flour', '1 kilo and half of flour', '16/20# scallops', '10# large can tomatoes']) expect(weigh(parseLine(line)).grams, line).toBe(null)
   expect(grams('1 teacup (150 ml) milk')).toBe('155 g')
   // A drizzle for serving says nothing against the spoons.
   expect(grams('2 tablespoons olive oil, plus a drizzle for serving')).toBe('27 g')

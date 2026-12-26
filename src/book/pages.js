@@ -85,7 +85,7 @@ const typedGrams = /\d\s*(?:g|gr|gm|gms|grams?|kg|kilos?|kilograms?)(?![\p{L}\d]
 const typedOunces = /[\d¼-¾⅐-⅞][\s-]*(?:oz|ozs|ounces?|lbs?|pounds?|#)(?![\p{L}\d])/iu
 // What belongs to the amount after its unit: "tsp.", "/240 ml", "(8 oz)", and
 // the bracket that closes "tahini (1 c)".
-const rest = /^\.?(?:\s*\/\s*[\d.,/⁄\s½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞]+[a-z]+\.?)?(\s*\([^)]*\))?\)?/i
+const rest = /^\.?(?:\s*\/\s*[\d.,/⁄\s½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞]+(?:fl\.?\s?)?[a-z]+\.?)?(\s*\([^)]*\))?\)?/i
 
 // "(8 oz)", but not "(8 oz, softened)".
 const onlyAmount = /^\s*\((?:(?:about|approximately|or)\s+)?[\d.,/⁄\s½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞–-]+[a-z]+(?: [a-z]+)?\.?\)$/i
@@ -127,6 +127,8 @@ export function printedLine(saved, { units = usualUnits, measures } = {}) {
   // "1½ oz (45 ml)" already says both.
   if (status === 'poured') return also && isPourUnit(also.unit) && isMetricPour(also.unit) !== isMetricPour(unit) ? line : put(beside(saved, 1, measures))
   const inOunces = units.weight === 'oz'
+  // "half a pound of butter"
+  if (inOunces && ['ounce', 'pound'].some((one) => one === unit || one === also?.unit)) return line
   if (grams === null || ((inOunces ? typedOunces : typedGrams).test(original) && !(size && quantity > 1))) return line
   const givenInOunces = status === 'given' && aside[1] && ['ounce', 'pound'].includes(also?.unit)
   if (status !== 'weighed' && !givenInOunces && !(inOunces && status === 'given')) return line

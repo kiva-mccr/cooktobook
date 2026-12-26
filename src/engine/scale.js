@@ -211,7 +211,7 @@ export function scaleLine(line, by, measures = 'us', weight = 'g') {
 
   // The writer's own second measure goes, because it is for the old amount.
   if (also) {
-    const without = after.replace(/^\s*\/\s*[\d.,/⁄\s¼-¾⅐-⅞]+\p{L}+\.?|^([^(]*?)\s*\([^)]*\d[^)]*\)/u, '$1')
+    const without = after.replace(/^\s*\/\s*[\d.,/⁄\s¼-¾⅐-⅞]+(?:fl\.?\s?)?\p{L}+\.?|^([^(]*?)\s*\([^)]*\d[^)]*\)/u, '$1')
     if (without === after) return asWritten(unscaled)
     after = without
   }

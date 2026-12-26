@@ -145,7 +145,7 @@ function tidy(line) {
   // The library misses units typed without a space, such as "180g".
   replace(new RegExp(`[\\d¼-¾⅐-⅞](?=${unitWord})`, 'giu'), (digit) => `${digit} `)
   // "2# flour" is pounds. "10# can", "#10 can" and "31/40# shrimp" are sizes.
-  replace(new RegExp(`(?<=^[\\s•*·▢☐-]*(?:(?:about|approximately|around)\\s+)?${range}\\s?)#(?:s(?!\\p{L}))?(?=\\s*(?:\\p{L}|\\d+\\s*oz))(?!\\s*(?:cans?|tins?|shrimps?|prawns?)(?!\\p{L}))`, 'giu'), () => ' lb ')
+  if (!/^\D*\d\d+\s*[/⁄]\s*\d\d+\s*#/.test(line)) replace(new RegExp(`(?<=^[\\s•*·▢☐-]*(?:(?:about|approximately|around)\\s+)?${range}\\s?)#(?:s(?!\\p{L}))?(?=\\s*(?:\\p{L}|\\d+\\s*oz))(?!.*(?<!\\p{L})(?:cans?|tins?|shrimps?|prawns?|scallops?)(?!\\p{L}))`, 'giu'), () => ' lb ')
   replace(new RegExp(`${start}half-(?=(?:pint|gallon)(?!\\p{L}))`, 'giu'), () => '1/2 ')
   // "2. c. flour": a stray dot. "3. cup sugar" is more likely line 3 of a list.
   replace(new RegExp(`(?<=^[\\s•*·▢☐-]*${range})\\.\\s*(?!${oneUnit})(?=${measuredWord}(?! of ))`, 'giu'), () => ' ')
@@ -153,7 +153,7 @@ function tidy(line) {
   replace(/(?<=^\s*\d+)\s?[x×]\s?(?=\d)/giu, () => ' ')
   replace(new RegExp(`${start}half (?:an? )?(?=\\p{L})`, 'giu'), () => '1/2 ')
   replace(new RegExp(`(${start}|(?<=\\d (?:to|or) ))(${Object.keys(words).join('|')})(?=[\\s-])`, 'giu'), (_, __, word) => String(words[word.toLowerCase()]))
-  replace(new RegExp(`${start}an?(?= (?:(?:${between}),? )*(?:${unitWord}|\\d))`, 'giu'), () => '1')
+  replace(new RegExp(`${start}an?(?! (?:${wordsToo}) of \\d)(?= (?:(?:${between}),? )*(?:${unitWord}|\\d))`, 'giu'), () => '1')
   replace(/(?<=\d) (?:and|&) (?=\d+[/⁄]\d)/g, () => ' ')
   // "1-1/2 cups" is one and a half, not a range.
   replace(/(?<![\d/⁄.])(\d+)\s?-\s?(?=(\d+)[/⁄](\d+))/g, (all, whole, top, bottom) => (+top < +bottom ? `${whole} ` : all))
@@ -190,7 +190,7 @@ const poundCake = new RegExp(`^${range}\\s+pound cakes?(?=\\s*(?:$|[,;(]|mix(?!\
 // "20 square wrappers", "1 leaf lettuce" and "1 cube steak" have no unit.
 const isName = (unit, quantity, said, after) =>
   Object.hasOwn(amountsInName, unit) &&
-  (/^\s*(?:[,;]|$)|^\s+of\s+\d/.test(after) || (said.endsWith(unit) && (quantity > 1 || said.endsWith('-square') || /^[\s-]+(?:lettuce|lard|steak|onion|piece|block|bottle|cake|(?:baking )?(?:dish|pan|tin))(?!\p{L})/iu.test(after))))
+  (/^\s*(?:[,;]|$)|^\s+of\s+\d/.test(after) || (said.endsWith(unit) && (quantity > 1 || said.endsWith('-square') || /^[\s-]+(?:lettuce|lard|steak|onion|piece|block|bottle|cake|(?:\p{L}+ )?(?:dish|pan|tin|sheet))(?!\p{L})/iu.test(after))))
 
 const convertible = (a, b) => allUnits[a]?.conversionFactor && allUnits[b]?.conversionFactor && allUnits[a].type === allUnits[b].type
 
@@ -309,8 +309,6 @@ export function parseLine(original, { moved = false, ...brands } = {}) {
     const said = text.slice(at - (first.endIndex - first.startIndex), at)
     const packages = new RegExp(`^[\\s-]*(?:(?:${between}) )*(?:${containers.join('|')}|pkg|pouch|sachet|sleeve|tub|tube)(?:s|es)?\\b`, 'i').test(text.slice(at))
     if (/^\d+ \d+[/⁄]\d+-/.test(said) || (packages && /^\d+(?:\s?[-–]\s?\d| \d+[/⁄]\d)/.test(said))) doubt('two readings of the number')
-    // "A pound and a half"
-    if (/^\s+(?:and|&)\s+(?:an?|one)[\s-](?:half|third|quarter)\b/i.test(text.slice(at))) doubt('two amounts')
     // "1 cup plus 2 tbsp", "2 lb 3 oz"
     for (;;) {
       const joined = skip(at, /^,?\s*(?:plus|and|\+|&)\s+/i)
@@ -322,6 +320,8 @@ export function parseLine(original, { moved = false, ...brands } = {}) {
       markMeasure(more)
       at = more.endIndex
     }
+    // "A pound and a half", "1 kilo and ½"
+    if (/^,?\s+(?:and|&)\s+(?:(?:an?|one|two|three)[\s-])?(?:half|thirds?|quarters?|[\d¼-¾⅐-⅞])/i.test(text.slice(at))) doubt('two amounts')
   } else if (bare) {
     const [parsed] = parseIngredient(`${bare[0]} x`, options)
     result.quantity = parsed.quantity

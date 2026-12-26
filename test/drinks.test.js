@@ -86,6 +86,7 @@ test('food weighed in ounces', () => {
   expect(all(food, { ...oz, food: 'grams' }).slice(0, 7)).toEqual(['*8.5 oz* flour', '2 tsp baking powder', '*1 lb 1.2 oz* milk', '8 oz cream cheese', '*8.5 oz* sugar', '*4.2 oz* flour', '*3.5–5.2 oz* sugar'])
   expect(all(food, { ...oz, food: 'cups' })[0]).toBe('2 cups flour')
   expect(all(food, oz, 2).slice(0, 5)).toEqual(['4 cups *1 lb 0.9 oz* flour', '1 tbsp + 1 tsp *0.6 oz* baking powder', '2 pints *2 lb 2 oz* milk', '16 oz cream cheese', '480 g *1 lb 0.9 oz* sugar'])
+  expect(all(make('half a pound of butter\n250 ml/8 fl oz milk', 'food'), oz)).toEqual(['half a pound of butter', '250 ml/8 fl oz *9.1 oz* milk'])
   // Drinks keep their own choice.
   expect(all(negroni, oz)[0]).toBe('1 oz *30 ml* Tanqueray gin')
   const text = JSON.stringify(bookPages(food, { units: oz }).measuring)
