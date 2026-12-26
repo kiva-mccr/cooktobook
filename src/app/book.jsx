@@ -11,6 +11,8 @@ import { all, first, usualName } from './books.js'
 import { Filed } from './changes.jsx'
 import { Choice } from './choice.jsx'
 import { fileName, MakeButton, useMaker } from './maker.jsx'
+import { isDrink } from '../engine/recipe.js'
+import { myUnits, UnitChoice } from './units.jsx'
 
 const pictures = import.meta.glob('./previews/*.webp', { query: '?url', import: 'default', eager: true })
 const kinds = ['story', 'tip', 'warning']
@@ -60,6 +62,7 @@ export function Book({ id = first, name, onName, book, binder, inBinder = [], on
     } catch {}
   }
   const field = (part) => ({ value: look[part], onInput: (e) => (change({ [part]: e.target.value }), part === 'title' && rename(e.target.value.trim())) })
+  const units = look.units ?? myUnits()
   const title = look.title.trim() || name || usual.title
 
   const recipes = [...book.recipes].sort((a, b) => !a.category.trim() - !b.category.trim() || byName(a.category.trim(), b.category.trim()) || byName(a.title, b.title))
@@ -75,7 +78,7 @@ export function Book({ id = first, name, onName, book, binder, inBinder = [], on
     const date = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
     const part = (list) => list.filter((row) => ids.has(row.recipeId))
     const pages = { recipes: chosen, ingredients: part(book.ingredients), steps: part(book.steps), notes: part(book.notes) }
-    if ((await maker.make(pages, { ...look, title, date })) && isBinder) made.current = onMade([...ids], look)
+    if ((await maker.make(pages, { ...look, units, title, date })) && isBinder) made.current = onMade([...ids], { ...look, units })
   }
 
   const page = kinds.reduce((sum, kind, i) => sum + (look.notes.includes(kind) ? 2 ** i : 0), 0)
@@ -105,6 +108,7 @@ export function Book({ id = first, name, onName, book, binder, inBinder = [], on
             <Choice label="It will live in" options={{ binder: 'A binder', bound: 'A bound book' }} value={look.binding} onChange={(binding) => change({ binding })} />
             <small>{look.binding === 'binder' ? 'No page numbers, so you can swap or add a page later. Print on one side.' : 'Page numbers run through the whole book.'}</small>
           </div>
+          <UnitChoice kinds={['food', 'drink'].filter((kind) => recipes.some((r) => isDrink(r) === (kind === 'drink')))} units={units} onChange={(units) => change({ units })} />
           <div class="field">
             Section pages
             <Choice label="Section pages" options={{ none: 'None', name: 'Name only', list: 'Name and recipes' }} value={look.sections} onChange={(sections) => change({ sections })} />
@@ -131,7 +135,7 @@ export function Book({ id = first, name, onName, book, binder, inBinder = [], on
                 {isBinder && !binder?.now && !binder?.made && chosen.length > 0 && (
                   <>
                     <small>Already printed these in this style, and nothing changed since?</small>
-                    <div class="row"><button class="btn" onClick={() => onHave([...ids], look)}>My binder is up to date</button></div>
+                    <div class="row"><button class="btn" onClick={() => onHave([...ids], { ...look, units })}>My binder is up to date</button></div>
                   </>
                 )}
               </MakeButton>

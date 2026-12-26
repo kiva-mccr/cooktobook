@@ -4,6 +4,7 @@ import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { all, first, usualName } from '../src/app/books.js'
+import { textOf } from '../src/app/merge.js'
 import { readSheet, writeSheet } from '../src/app/sheet.js'
 import { noChoices } from '../src/engine/check.js'
 import { checkBook, makeRecipe, reviseRecipe, typedText } from '../src/engine/recipe.js'
@@ -237,6 +238,41 @@ test('edits made in the spreadsheet by hand arrive, and lines are read again', a
   expect((await laptop.get('Bread')).book.ingredients[0].grams).toBeCloseTo((240 / 236.588) * 250, 0)
 })
 
+test('brands and drinks go to the other device, and food can be made a drink by hand', async () => {
+  const [laptop, phone] = [await device(), await device()]
+  const brands = { Tanqueray: true, Kadota: false }
+  await laptop.add('Negroni', { kind: 'drink', ingredients: '1 oz Tanqueray gin\n4 oz blackberries' })
+  await laptop.add('Spritz', { ingredients: '3 oz prosecco' })
+  await laptop.save({ choices: { ...noChoices, brands } })
+  await laptop.sync()
+  await phone.sync()
+  expect((await phone.get('Negroni')).book).toEqual((await laptop.get('Negroni')).book)
+  expect((await phone.get('Negroni')).book.ingredients[0]).toMatchObject({ brand: 'Tanqueray', status: 'poured', grams: null })
+  expect((await phone.load()).choices.brands).toEqual(brands)
+  expect([await laptop.waiting(), await phone.waiting()]).toEqual([0, 0])
+
+  // Each device says something else about a brand, and both count.
+  await phone.save({ choices: { ...noChoices, brands: { ...brands, Kadota: true } } })
+  await laptop.save({ choices: { ...noChoices, brands: { ...brands, Maldon: true } } })
+  expect(await phone.waiting()).toBe(1)
+  for (const d of [phone, laptop, phone]) await d.sync()
+  for (const d of [laptop, phone]) expect((await d.load()).choices.brands).toEqual({ Tanqueray: true, Kadota: true, Maldon: true })
+
+  google.edit('Recipes', ['Spritz'], 'kind', 'drink')
+  await laptop.sync()
+  expect((await laptop.get('Spritz')).book.ingredients[0]).toMatchObject({ status: 'poured', grams: null })
+  google.edit('Recipes', ['Spritz'], 'kind', '')
+  await laptop.sync()
+  expect((await laptop.get('Spritz')).book.ingredients[0].status).not.toBe('poured')
+})
+
+test('a recipe from before there were drinks and brands is the same as one with none', () => {
+  const book = makeRecipe({ title: 'Bread', ingredients: '1 cup flour' })
+  const { kind, ...recipe } = book.recipes[0]
+  const old = { ...book, recipes: [recipe], ingredients: book.ingredients.map(({ brand, ...line }) => line) }
+  expect([kind, textOf({ book: old })]).toEqual(['food', textOf({ book })])
+})
+
 test('columns people add stay beside their row', async () => {
   const [laptop, phone] = await two('Bread', 'Soup', 'Pie')
   const cells = google.tab('Recipes')
@@ -381,8 +417,8 @@ test('a newer app’s extra column survives a sync by this one', () => {
   const record = { key: 'k', changed: '2026-01-01T00:00:00.000Z', books: [first], book: makeRecipe({ title: 'Negroni', ingredients: '1 oz gin' }) }
   const nothing = Object.fromEntries(['Recipes', 'Ingredients', 'Steps', 'Notes', 'Books', 'Settings'].map((name) => [name, []]))
   const tabs = writeSheet({ records: [record], choices: noChoices, books: [], binders: {} }, readSheet(nothing))
-  tabs.Ingredients[0].push('brand')
-  tabs.Ingredients[1].push('Tanqueray')
+  tabs.Ingredients[0].push('glass')
+  tabs.Ingredients[1].push('coupe')
   const sheet = readSheet(tabs)
   expect(sheet.records).toEqual([record])
   expect(writeSheet(sheet, sheet)).toEqual(tabs)

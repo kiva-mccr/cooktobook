@@ -14,10 +14,15 @@
 //   said about them: "1 tsp oregano" is dried, "oregano, chopped" is not.
 // - `alone` entries stand for several foods, so any remark after the name, such
 //   as "chopped nuts (I use almonds)", means no weight.
+// - A brand can be another food on the scale: "Better Than Bouillon chicken stock"
+//   is a paste. So a brand that is not in the table is never weighed as the plain
+//   food by itself; the user is asked, and check.js remembers the answer.
 // - King Arthur's chart is copyrighted: add single figures with credit, never
 //   copy it wholesale.
 // - Do not round here. formatGrams() rounds for printing only.
 import { convertUnit, unitsOfMeasure } from 'parse-ingredient'
+import { isPourUnit } from './pour.js'
+import { saidAs } from './parse-line.js'
 import table from './weights.json' with { type: 'json' }
 
 // Millilitres where they differ from the US measures.
@@ -71,7 +76,40 @@ export function afterIngredient({ original, marks }) {
 /** The name a table entry goes by, such as "pecans, chopped". */
 export const entryName = (entry) => (entry.prep && !entry.prep.includes('') ? `${entry.names[0]}, ${entry.prep[0]}` : entry.names[0])
 
+// "butter (like Kerrygold)" is any butter.
+const example = /[(,;]?\s*(?:preferably|ideally|such as|like|i use|we use|e\.g\.,?)\s*$/i
+
+/** The line as if no brand was written. Spaces take its place, so marks still fit. */
+export function withoutBrand(line) {
+  const brands = line.marks.filter((m) => m.part === 'brand')
+  if (!brands.length) return line
+  let { original } = line
+  for (const m of brands) {
+    let { start, end } = m
+    start -= original.slice(0, start).match(example)?.[0].length ?? 0
+    const [open, close] = [original.slice(0, start).match(/\(\s*$/), original.slice(end).match(/^\s*\)/)]
+    if (/^\s*\(/.test(original.slice(start)) && close) end += close[0].length
+    else if (open && close) [start, end] = [open.index, end + close[0].length]
+    original = original.slice(0, start) + ' '.repeat(end - start) + original.slice(end)
+  }
+  const marks = line.marks.filter((m) => m.part !== 'brand' && original.slice(m.start, m.end).trim())
+  return { ...line, original, brand: '', marks }
+}
+/** What a brand would weigh as when it is taken for the plain food. */
+export const plainEntry = (line, own = []) => findEntry(withoutBrand(line), [...own, ...table]).entry
+
 function findEntry(parsed, entries) {
+  const brand = parsed.marks.find((m) => m.part === 'brand')
+  if (brand) {
+    // Some brands have their own figure, such as Diamond Crystal salt.
+    const first = brand.start < parsed.marks.find((m) => m.part === 'ingredient')?.start
+    const marks = parsed.marks.flatMap((m) => (m !== brand ? [m] : first ? [{ ...m, part: 'ingredient' }] : []))
+    const whole = findEntry({ ...parsed, marks, ingredient: saidAs({ ...parsed, marks }, 'ingredient') }, entries)
+    if (whole.entry?.names.some((name) => plain(name).includes(plain(saidAs(parsed, 'brand'))))) return whole
+    const unbranded = findEntry(withoutBrand(parsed), entries)
+    if (!unbranded.entry || example.test(parsed.original.slice(0, brand.start))) return unbranded
+    return { reason: 'new brand' }
+  }
   const full = plain(parsed.ingredient)
   const short = full.replace(extras, ' ').replace(/\s+/g, ' ').trim()
   const named = [full, short].map((name) => entries.filter((e) => e.names.some((n) => plain(n) === name))).find((list) => list.length)
@@ -113,15 +151,25 @@ function findEntry(parsed, entries) {
 // An ounce of these may well be a fluid ounce.
 const pours = /\b(?:water|milk|cream|juice|broth|stock|wine|beer|ale|stout|cider|vinegar|oil|sauce|syrup|liqueur|rum|gin|vodka|whiske?y|bourbon|scotch|rye|tequila|mezcal|brandy|cognac|vermouth|sherry|port|soda|tonic|coffee|tea|espresso|champagne|prosecco|soup|extract|bitters|buttermilk|half and half|kirsch|campari|aperol|kefir|cola|coke|lemonade|limeade|seltzer|eggnog|nectar|schnapps|absinthe|amaretto|cointreau|triple sec|grand marnier|curacao|kahlua|chartreuse|calvados|armagnac|marsala|madeira|sake|mirin|liquor|spirits?|concentrate)\b(?! (?:cheese|chocolate|sausage))/
 
+// What is eaten or muddled, not poured. Judged by its last word: "ginger" is
+// solid, "ginger beer" and "cream of coconut" are not. plain() has taken an s off.
+const lastWord = (text) => plain(text).split(' of ')[0].split(' ').at(-1)
+const solids = new Set([
+  ...table.filter((e) => !e.liquid).flatMap((e) => e.names.map(lastWord)).filter((word) => !pours.test(word) && !/^(?:puree|pulp|honey|agave|grenadine|cordial|bitter|tonic)$/.test(word)),
+  ...'fruit berry berrie strawberry strawberrie blackberry blackberrie raspberry raspberrie blueberry blueberrie cranberry cranberrie cherry cherrie currant grape melon watermelon cantaloupe honeydew pineapple peach peache mango mangoe papaya kiwi plum pear apple apricot fig date lychee guava passionfruit pomegranate rhubarb cucumber celery carrot beet tomato tomatoe jalapeno chile chili chilie pepper ginger lemongrass mint basil rosemary thyme sage cilantro lavender leaf leave sprig petal flower zest peel rind wheel wedge slice chunk piece cube bean seed nut pod stick powder sugar salt chocolate cocoa candy cookie marshmallow bacon butter'.split(' '),
+])
+const isSolid = (ingredient) => solids.has(lastWord(ingredient))
+
 /**
  * Weighs one line read by parseLine().
  * @param {object} options
  * @param {'us'|'metric'|'australian'} [options.measures] which cup and spoon
+ * @param {boolean} [options.drink] an ounce is a fluid ounce, and nothing poured is weighed
  * @param {object[]} [options.extra] the user's own entries, tried first
  * @param {string} [options.pick] entryName() the user chose by hand
- * @returns {{status: 'weighed'|'given'|'skipped'|'flagged', reason: string, match: string|null, grams: number|null, gramsMax: number|null}}
+ * @returns {{status: 'weighed'|'given'|'poured'|'skipped'|'flagged', reason: string, match: string|null, grams: number|null, gramsMax: number|null}}
  */
-export function weigh(parsed, { measures = 'us', extra = [], pick } = {}) {
+export function weigh(parsed, { measures = 'us', drink = false, extra = [], pick } = {}) {
   const result = (status, reason, grams = null, entry = null) => ({
     status,
     reason,
@@ -130,14 +178,26 @@ export function weigh(parsed, { measures = 'us', extra = [], pick } = {}) {
     gramsMax: grams && parsed.quantityMax !== null ? grams(parsed.quantityMax) : null,
   })
   const { quantity, unit, size, also } = parsed
+  const entries = [...extra, ...table]
+  const chosen = pick && entries.find((e) => entryName(e) === pick)
+  const { entry, reason } = chosen ? { entry: chosen } : parsed.kind === 'section' ? {} : findEntry(parsed, entries)
   if (parsed.kind === 'section') return result('skipped', 'heading')
-  if (parsed.doubts.length) return result('flagged', parsed.doubts[0])
+  // Which of two juices it is does not matter for the millilitres.
+  const unsure = drink && isPourUnit(unit) && isPoured() ? parsed.doubts.filter((doubt) => !['a choice of ingredients', 'more than one ingredient'].includes(doubt)) : parsed.doubts
+  if (unsure.length) return result('flagged', unsure[0])
   if (['pinch', 'dash', 'drop', 'handful'].includes(unit)) return result('skipped', 'too vague to weigh')
   if (quantity === null) return result('skipped', 'no amount')
 
-  const entries = [...extra, ...table]
-  const chosen = pick && entries.find((e) => entryName(e) === pick)
-  const { entry, reason } = chosen ? { entry: chosen } : findEntry(parsed, entries)
+
+  if (drink) {
+    if (['tablespoon', 'teaspoon'].includes(unit)) return result('skipped', 'spoon')
+    if (size) return result('skipped', 'counted')
+    // "4 oz strawberries" is a weight, also in a drink.
+    const food = entry ?? plainEntry(parsed, extra)
+    if (isPourUnit(unit) && !(food ? !food.liquid : isSolid(parsed.ingredient)) && !(kindOf(also?.unit) === 'mass' && also.unit !== 'ounce')) {
+      return measures !== 'us' && ['pint', 'quart', 'gallon'].includes(unit) ? result('flagged', 'which country\'s measure?') : result('poured', '')
+    }
+  }
 
   // Spoons and cups were added up in US sizes, and a pint is not the same everywhere.
   const foreign = measures !== 'us'
@@ -159,7 +219,7 @@ export function weigh(parsed, { measures = 'us', extra = [], pick } = {}) {
   }
 
   if (unit === 'stick') {
-    if (!['butter', 'margarine'].includes(entry?.names[0])) return result('flagged', 'not in the table')
+    if (!['butter', 'margarine'].includes(entry?.names[0])) return result('flagged', reason === 'new brand' ? reason : 'not in the table')
     return result('weighed', '', (n) => (n * gramsPerMl(entry) * millilitres(1, 'cup')) / 2, entry)
   }
   if (kindOf(measured.unit) !== 'volume') return result('skipped', 'counted')

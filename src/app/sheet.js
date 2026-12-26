@@ -10,14 +10,14 @@
 //   in recipe.js), and are found by their heading. So a new field needs nothing
 //   here, as long as recipes without it are still valid. Raise `format` only for
 //   a change that an older app would get wrong.
-// - `readAs` is the measures and text a line's parts and weight were made from.
+// - `readAs` is the measures (and "drink") and text a line's parts and weight were made from.
 //   When it differs from the line, someone edited the line by hand, and it is
 //   read again. So write it from what was read, never by itself.
 // - Columns that people add are carried along with their row.
 // - A cell holds 50,000 characters. Long settings go on in the next cells.
 import * as v from 'valibot'
 import { leaveOut, noChoices, reweigh, withSalts } from '../engine/check.js'
-import { checkBook, fields, makeRecipe, newId, settleNotes, slug } from '../engine/recipe.js'
+import { checkBook, fields, makeRecipe, newId, rulesOf, settleNotes, slug } from '../engine/recipe.js'
 import { Binder } from './binder.js'
 import { booksOf } from './books.js'
 
@@ -46,6 +46,7 @@ function fromCell(schema, cell) {
     if (inner.type === 'nullable') none = null
     inner = inner.wrapped
   }
+  if (schema.type === 'optional' && inner.type === 'string') none = ''
   if (blank(cell) || (!['string', 'picklist'].includes(inner.type) && !String(cell).trim())) return inner !== schema ? none : inner.type === 'string' ? '' : inner.type === 'array' ? [] : undefined
   if (inner.type === 'number') return typeof cell === 'string' ? Number(cell) : cell
   if (inner.type === 'boolean') return cell === true || /^true$/i.test(cell)
@@ -69,7 +70,7 @@ function rowsOf(tab, values) {
 }
 
 function readSettings(rows) {
-  const found = { devices: {}, picks: {}, own: [], binders: {}, damaged: {}, others: [] }
+  const found = { devices: {}, picks: {}, brands: {}, own: [], binders: {}, damaged: {}, others: [] }
   for (const row of rows.slice(1)) {
     const [name, ...cells] = row
     if (blank(name)) continue
@@ -80,6 +81,7 @@ function readSettings(rows) {
       else if (name === 'headings') found.headings = JSON.parse(value)
       else if (name === 'devices') found.devices = JSON.parse(value)
       else if (kind === 'match' && value) found.picks[rest] = value
+      else if (kind === 'brand' && /^(true|false)$/i.test(value)) found.brands[rest] = /^true$/i.test(value)
       else if (kind === 'weight' && Number(value) > 0) found.own.push({ names: [rest], grams: Number(value), amount: 1, unit: 'cup', liquid: true })
       else if (kind === 'binder') found.binders[rest] = v.parse(Binder, JSON.parse(value))
       else found.others.push(row)
@@ -91,19 +93,20 @@ function readSettings(rows) {
   return found
 }
 
-const textRead = (readAs) => /^\w+: (.*)$/s.exec(readAs ?? '')?.[1]
-function readLine(line, readAs, { measures, choices }) {
+const readAsOf = ({ measures, drink }, text) => `${measures}${drink ? ' drink' : ''}: ${text}`
+const textRead = (readAs) => /^\w+(?: drink)?: (.*)$/s.exec(readAs ?? '')?.[1]
+function readLine(line, readAs, { choices, ...rules }) {
   const original = line.original.replace(/\s*\n\s*/g, ' ').trim()
-  if (readAs === `${measures}: ${line.original}`) {
+  if (readAs === readAsOf(rules, line.original)) {
     // A weight that was typed in, or emptied, by hand.
     const weighed = ['weighed', 'given'].includes(line.status)
     if (weighed && line.grams === null) return leaveOut(line)
     return !weighed && line.grams !== null ? { ...line, status: 'given', reason: '' } : line
   }
   const text = textRead(readAs)
-  // Only the size of the cups was changed.
-  if (text === line.original) return ['left as written', 'heading'].includes(line.reason) ? line : reweigh(line, { measures, choices })
-  const [read] = makeRecipe({ title: 'x', ingredients: original, measures }, { choices }).ingredients
+  // Only the size of the cups, or food or drink, was changed.
+  if (text === line.original) return ['left as written', 'heading'].includes(line.reason) ? line : reweigh(line, { ...rules, choices })
+  const [read] = makeRecipe({ title: 'x', ingredients: original, measures: rules.measures, kind: rules.drink ? 'drink' : 'food' }, { choices }).ingredients
   return { ...read, id: line.id, recipeId: line.recipeId, order: line.order, section: line.section }
 }
 
@@ -123,7 +126,7 @@ function inOrder(rows) {
 export function readSheet(values) {
   const nothing = { records: [], choices: noChoices, books: [], binders: {}, unread: [], strays: [], devices: {}, damaged: {}, others: [], added: {}, extras: {} }
   if (tabNames.every((tab) => values[tab].every((row) => row.every(blank)))) return { ...nothing, empty: true }
-  const { format: found, headings, devices, picks, own, binders, damaged, others } = readSettings(values.Settings)
+  const { format: found, headings, devices, picks, brands, own, binders, damaged, others } = readSettings(values.Settings)
   if (found > format) throw new Trouble('The spreadsheet was saved by a newer CookToBook. Reload the page and try again.')
   if (!found || !headings) throw new Trouble('The “Settings” tab of the spreadsheet is damaged. In Google Sheets, use File > Version history to bring it back, then sync again.')
 
@@ -137,7 +140,7 @@ export function readSheet(values) {
   }
   const keepExtra = (tab, id, { extra }) => extra.some((cell) => !blank(cell)) && (extras[`${tab} ${id}`] = extra)
 
-  const choices = { picks, own }
+  const choices = { ...(Object.keys(brands).length && { brands }), picks, own }
   const taken = new Set()
   const recipes = tables.Recipes.rows.map((row) => {
     const { cells, at } = row
@@ -179,7 +182,7 @@ export function readSheet(values) {
       const recipe = decode('recipes', { ...cells, id, title, measures: cells.measures || 'us' })
       const steps = inOrder(rows.Steps.map((row) => decode('steps', row)))
       const typed = rows.Ingredients.map((row) => decode('ingredients', row))
-      const options = { measures: recipe.measures, choices: withSalts(choices, typed.filter((line, i) => line.match && line.marks.length && textRead(rows.Ingredients[i].readAs) === line.original)) }
+      const options = { ...rulesOf(recipe), choices: withSalts(choices, typed.filter((line, i) => line.match && line.marks.length && textRead(rows.Ingredients[i].readAs) === line.original)) }
       const ingredients = inOrder(typed.map((line, i) => readLine(line, rows.Ingredients[i].readAs, options)))
       const notes = settleNotes(rows.Notes.map((row) => decode('notes', { ...row, kind: row.kind || 'tip' })), { ingredients, steps })
       const book = { recipes: [recipe], ingredients, steps, notes }
@@ -216,8 +219,8 @@ export function writeSheet({ records: everything, choices, books, binders }, { u
     tabs[tab] = [names, ...[...rows, ...asTheyWere].map(([id, row]) => [...columns[tab].map((name) => toCell(row[name])), ...(extras[`${tab} ${id}`] ?? (added[tab] ?? []).map(() => ''))])]
   }
   table('Recipes', records.map((r) => [r.key, { ...r.book.recipes[0], key: r.key, books: booksOf(r).join(', '), changed: r.changed, sorted: r.sorted }]))
-  const all = (list) => records.flatMap((r) => [...r.book[list]].sort((a, b) => a.order - b.order || 0).map((row) => [row.id, row, r.book.recipes[0].measures]))
-  table('Ingredients', all('ingredients').map(([id, row, measures]) => [id, { ...row, readAs: `${measures}: ${row.original}` }]))
+  const all = (list) => records.flatMap((r) => [...r.book[list]].sort((a, b) => a.order - b.order || 0).map((row) => [row.id, row, rulesOf(r.book.recipes[0])]))
+  table('Ingredients', all('ingredients').map(([id, row, rules]) => [id, { ...row, readAs: readAsOf(rules, row.original) }]))
   table('Steps', all('steps'))
   table('Notes', all('notes'))
   table('Books', books.map((book) => [book.id, book]))
@@ -229,6 +232,7 @@ export function writeSheet({ records: everything, choices, books, binders }, { u
     ['headings', ...long(headings)],
     ['devices', ...long(devices)],
     ...Object.entries(choices.picks).map(([name, match]) => [`match: ${name}`, match]),
+    ...Object.entries(choices.brands ?? {}).map(([name, is]) => [`brand: ${name}`, is]),
     ...choices.own.map(({ names, grams }) => [`weight: ${names[0]}`, grams]),
     ...Object.values(damaged),
     ...Object.entries(binders).filter(([id]) => !damaged[id]).map(([id, binder]) => [`binder ${id}`, ...long(binder)]),

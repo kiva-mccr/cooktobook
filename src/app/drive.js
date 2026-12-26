@@ -212,7 +212,7 @@ export async function syncOnce(token, { missing, inTurn = (work) => work() } = {
       const changes = {
         records: records.filter(({ key }) => untouched(key)),
         gone: gone.filter(untouched),
-        ...(same('picks', 'own') && { choices }),
+        ...(same('picks', 'brands', 'own') && { choices }),
         ...(same('books') && { books }),
         binders: same('binders') ? Object.fromEntries(Object.entries(binders).map(([id, binder]) => [id, binder && { ...binder, made: latest.binders[id]?.made ?? null }])) : {},
       }

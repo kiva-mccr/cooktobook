@@ -15,11 +15,17 @@ Each step should leave something usable on its own.
 - [x] **Section pages:** a page before each chapter, with its name or also its recipes.
 - [x] **Several books** from one set of recipes, such as cocktails beside family recipes.
 - [x] **Removing several recipes** from the list, out of one book or out of all.
+- [x] **Brands and drinks:** a brand on any ingredient, drinks in ounces or millilitres, and everyone picks the units they see and print.
 - [ ] **Google Drive sync,** optional, for your own devices. Built and tested against a stand-in for Google; it stays hidden until the site has a Google id and a real account has been tried.
 - [ ] **Importers:** pasted text, Word files, photos of printed pages, other apps' exports.
+- [ ] **Shared fixes:** ask once, then share ingredient matches anonymously. They only show which names to look up; weights still come from King Arthur or USDA. Build it just before opening to the public.
 - [ ] **Open it to the public.**
 
 Later, maybe: nutrition, baker's percentages.
+
+## Ideas, not approved yet
+
+- Fill the commonest gaps in the weight table (rice vinegar, fish sauce, arborio rice, chopped dill, chives, plain "cornmeal"). In 20,000 random New York Times lines, 24% of cup and spoon lines had a name the table cannot match; the 50 commonest names make up about a fifth of those.
 
 ## Not yet verified
 
@@ -40,4 +46,6 @@ Later, maybe: nutrition, baker's percentages.
 ## Known problems
 
 - The book prints emoji, and Chinese, Japanese, Hebrew and Arabic letters, as empty boxes.
+- A line with a second packed amount, such as "8 ounces Gruyère, about 2 loosely packed cups", gets marks that overlap. A recipe with one is refused when a saved copy is opened.
+- About 1 in 5 guessed brands is a place or a variety. One tap corrects it.
 - Ingredient lines read wrongly: "1 000 g flour" (space inside the number), "0 cups flour" (prints 0.1 g), "8 fl. oz. milk" and "1 cup (warm) water" (no weight).

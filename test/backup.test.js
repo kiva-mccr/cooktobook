@@ -59,7 +59,7 @@ test('other files and damaged copies are refused in plain words', () => {
   expect(() => readCopy('hello')).toThrow('not a CookToBook copy')
   refuse(() => [1]).toThrow('not a CookToBook copy')
   refuse(() => null).toThrow('not a CookToBook copy')
-  refuse((c) => ({ ...c, version: 3 })).toThrow('newer CookToBook')
+  refuse((c) => ({ ...c, version: 99 })).toThrow('newer CookToBook')
   refuse((c) => (c.records[0].book.ingredients[0].grams = 'x', c)).toThrow('damaged')
   refuse((c) => (c.records[0].book = null, c)).toThrow('damaged')
   refuse((c) => (delete c.choices, c)).toThrow('damaged')

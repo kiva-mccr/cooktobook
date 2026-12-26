@@ -13,7 +13,7 @@
 //   book here and editing the text there are not a clash.
 // - A recipe's id is only a name, so it is not part of its text. The one in the
 //   spreadsheet wins, or two devices would keep renaming it.
-// - Text leaves out empty fields, so a new field does not make every recipe look
+// - Text leaves out empty fields and "food", which is what no kind means, so a new field does not make every recipe look
 //   changed, and rounds numbers, because a spreadsheet may drop the last digit.
 import { fields, freeId, newId } from '../engine/recipe.js'
 import { rename } from './backup.js'
@@ -23,7 +23,7 @@ import { Trouble } from './sheet.js'
 const empty = (value) => value === undefined || value === null || value === '' || (Array.isArray(value) && !value.length)
 const round = (_, value) => (typeof value === 'number' ? Number(value.toPrecision(12)) : value)
 export function textOf({ book }) {
-  const tidy = (list, row) => Object.keys(fields[list]).flatMap((name) => (['recipeId', 'order'].includes(name) || (list === 'recipes' && name === 'id') || empty(row[name]) ? [] : [[name, row[name]]]))
+  const tidy = (list, row) => Object.keys(fields[list]).flatMap((name) => (['recipeId', 'order'].includes(name) || (list === 'recipes' && name === 'id') || empty(row[name]) || (name === 'kind' && row[name] === 'food') ? [] : [[name, row[name]]]))
   const inOrder = (rows) => [...rows].sort((a, b) => a.order - b.order || 0)
   return JSON.stringify(Object.keys(fields).map((list) => inOrder(book[list]).map((row) => tidy(list, row))), round)
 }
@@ -49,10 +49,11 @@ export const piecesOf = ({ records, choices, books, binders }) => ({
   places: byKey(records, (record) => [...booksOf(record)].sort().join()),
   books: byKey(books, ({ name }) => name, 'id'),
   picks: { ...choices.picks },
+  brands: { ...choices.brands },
   own: Object.fromEntries(choices.own.map(({ names, grams }) => [names[0], grams])),
   binders: Object.fromEntries(Object.entries(binders).filter(([, binder]) => binder?.now).map(([id, { now, changed }]) => [id, print(JSON.stringify([now, changed]))])),
 })
-export const nothingSeen = { text: {}, places: {}, books: {}, picks: {}, own: {}, binders: {} }
+export const nothingSeen = { text: {}, places: {}, books: {}, picks: {}, brands: {}, own: {}, binders: {} }
 
 const keysOf = (...maps) => [...new Set(maps.flatMap((map) => Object.keys(map)))]
 
@@ -85,7 +86,7 @@ export function agreedOn(state, heres, old) {
 export function waiting(state, { seen, unread = [] }) {
   const now = piecesOf(state)
   const differ = (part) => keysOf(now[part], seen[part]).filter((key) => now[part][key] !== seen[part][key])
-  const rest = ['books', 'picks', 'own', 'binders'].flatMap(differ).length
+  const rest = ['books', 'picks', 'brands', 'own', 'binders'].flatMap(differ).length
   return [...new Set([...differ('text'), ...differ('places')])].filter((key) => !unread.includes(key)).length + (rest ? 1 : 0)
 }
 
@@ -198,7 +199,8 @@ export function merge(mine, sheet, seen, { missing } = {}) {
     return result
   }
   const own = Object.entries(settings('own')).map(([name, grams]) => ({ names: [name], grams, amount: 1, unit: 'cup', liquid: true }))
-  return { state: { records: named, choices: { picks: settings('picks'), own }, books, binders }, count }
+  const brands = settings('brands')
+  return { state: { records: named, choices: { ...(Object.keys(brands).length && { brands }), picks: settings('picks'), own }, books, binders }, count }
 }
 
 function placesOf(mine, theirs, seen) {
@@ -228,7 +230,7 @@ export function changesTo(state, mine) {
   return {
     records: state.records.filter((r) => now.text[r.key] !== next.text[r.key] || now.places[r.key] !== next.places[r.key] || ids[r.key] !== r.book.recipes[0].id),
     gone: mine.records.map((r) => r.key).filter((key) => !(key in next.text)),
-    ...(!(same('picks') && same('own')) && { choices: state.choices }),
+    ...(!['picks', 'brands', 'own'].every(same) && { choices: state.choices }),
     ...(!same('books') && { books: state.books }),
     // null removes one, but not a PDF that was only just made.
     binders: Object.fromEntries(keysOf(next.binders, now.binders).filter((id) => next.binders[id] !== now.binders[id]).map((id) => [id, state.binders[id] ?? (mine.binders[id].made ? { ...mine.binders[id], now: null } : null)])),

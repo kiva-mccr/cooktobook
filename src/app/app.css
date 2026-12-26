@@ -22,6 +22,8 @@
   --unit-bg: light-dark(#fbebd5, #43291a);
   --ingredient: light-dark(#1b6e45, #86dbae);
   --ingredient-bg: light-dark(#ddf1e5, #173626);
+  --brand: light-dark(#a3174f, #ff9dc0);
+  --brand-bg: light-dark(#fbe3ec, #4a1a2d);
   --preparation: light-dark(#7438aa, #d3a8f7);
   --preparation-bg: light-dark(#efe4f8, #352444);
   --stop: light-dark(#a3271b, #ff9d8f);
@@ -47,7 +49,7 @@ main:focus, .line:focus { outline: 0; }
 header, main { max-width: 912px; margin: auto; padding: 14px 16px; }
 header { display: flex; gap: 12px; justify-content: space-between; align-items: center; min-height: 72px; }
 main { display: grid; gap: 28px; padding-bottom: 72px; }
-.brand { font: 600 22px var(--serif); text-decoration: none; padding: 8px 0; }
+header .brand { font: 600 22px var(--serif); text-decoration: none; padding: 8px 0; }
 header .btn { flex: none; }
 /* Away from the list, the way back stays in sight */
 .stay { position: sticky; top: 0; z-index: 2; background: var(--bg); }
@@ -155,6 +157,7 @@ body:has(.act) .toast { bottom: auto; top: 12px; }
 .mark svg { color: var(--colour); flex: none; }
 .mark.quantity { --colour: var(--quantity); --back: var(--quantity-bg); }
 .mark.unit { --colour: var(--unit); --back: var(--unit-bg); }
+.mark.brand { --colour: var(--brand); --back: var(--brand-bg); }
 .mark.ingredient { --colour: var(--ingredient); --back: var(--ingredient-bg); }
 .mark.preparation { --colour: var(--preparation); --back: var(--preparation-bg); }
 .mark.none { --colour: var(--edge); --back: transparent; border-bottom-style: dashed; }

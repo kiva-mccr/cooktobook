@@ -19,6 +19,7 @@
 import pluralize from 'pluralize'
 import { doubtsOf } from './check.js'
 import { allUnits } from './parse-line.js'
+import { formatOz, toMl } from './pour.js'
 import { formatGrams } from './weigh.js'
 
 for (const [one, many] of [['chili', 'chilies'], ['cookie', 'cookies'], ['brownie', 'brownies']]) pluralize.addIrregularRule(one, many)
@@ -77,6 +78,9 @@ const sureAmount = ['a choice of ingredients', 'more than one ingredient']
 const vague = ['pinch', 'dash', 'drop', 'handful']
 const containers = ['bag', 'bottle', 'box', 'can', 'carton', 'container', 'envelope', 'jar', 'pack', 'package', 'packet', 'tin']
 const unscaled = 'Not scaled. This amount is as first written.'
+const [tooSmall, notExact] = ['Too small for a measuring spoon.', 'Nearest spoon measure, not exact.']
+/** Finds the remarks that are only about spoons. */
+export const spoonFlags = new RegExp(`^(?:${tooSmall}|${notExact}) ?`)
 const uneven = 'Does not divide evenly. Round up or down.'
 
 const digits = String.raw`(?:\d[\d./⁄,]*(?:\s+\d+[/⁄]\d+|\s?[¼-¾⅐-⅞])?|[¼-¾⅐-⅞])`
@@ -121,8 +125,9 @@ function numberedFood(food, was, n) {
 }
 
 /**
- * A saved ingredient row, `by` times: { before, grams, after, flag }. `flag`
- * says what the cook has to decide, or is empty.
+ * A saved ingredient row, `by` times: { before, grams, after, flag, lead }.
+ * `flag` says what the cook has to decide, or is empty. `lead` is what `before`
+ * has in front of the amount, and is missing when nothing was scaled.
  */
 export function scaleLine(line, by, measures = 'us') {
   const { original, unit, size, also } = line
@@ -138,7 +143,11 @@ export function scaleLine(line, by, measures = 'us') {
   if (quantity === null) return asWritten(unit || /[\d¼-¾⅐-⅞]/.test(original) || amountInWords.test(original.trim()) ? unscaled : '')
   if (!(quantity > 0) || !first || type === 'length' || doubtsOf(line).some((doubt) => !sureAmount.includes(doubt))) return asWritten(unscaled)
   const count = amounts.find((m) => m.part === 'quantity')
-  const noun = unit === null && line.marks.find((m) => m.part === 'ingredient' && m.start >= count.end)
+  if (!count && !bare) return asWritten(unscaled)
+  // In "1 ripe Dole banana" the last part is what there is more of.
+  const nouns = line.marks.filter((m) => m.part === 'ingredient' && m.start >= (count?.end ?? 0))
+  const split = line.marks.some((m) => m.part === 'brand' && m.start > nouns[0]?.start && m.end <= nouns.at(-1).start)
+  const noun = unit === null && nouns.at(split ? -1 : 0)
   // "1 and a half cups flour", "2 (to 3) cups": the amount was not understood.
   const upToNoun = noun ? original.slice(count.end, noun.end).replace(harmless, '') : ''
   if (!size && new RegExp(`\\d|\\b(?:${numberWord}|${measureWord})`, 'iu').test(upToNoun)) return asWritten(unscaled)
@@ -169,13 +178,14 @@ export function scaleLine(line, by, measures = 'us') {
       const found = [n, max].filter((m) => m !== null).map((m) => measure(m * (cupsIn[unit] ?? 1), cupsIn[unit] ? 'cup' : unit, measures))
       if (found.includes(null)) {
         text = `${formatNumber(by)} × ${typed}`
-        flag = 'Too small for a measuring spoon.'
+        flag = tooSmall
       } else {
         text = [found.map((f) => f.text).join(' to '), between].filter(Boolean).join(' ')
-        if (found.some((f) => f.rough)) flag = 'Nearest spoon measure, not exact.'
+        if (found.some((f) => f.rough)) flag = notExact
       }
     } else {
-      if (unit === 'gram') text = both(formatGrams)
+      if (line.status === 'poured' && /ounce/.test(unit)) text = both((m) => formatOz(toMl(m, unit)))
+      else if (unit === 'gram') text = both(formatGrams)
       else if (unit === 'pound' && /\./.test(both(formatNumber))) text = `${both((m) => formatNumber(m * 16))} oz`
       else text = `${both(formatNumber)} ${amounts.length === 2 ? numberedUnit(original.slice(last.start, last.end), unit, was, now) : allUnits[unit].short || unit}`
       if (between) text += ` ${between}`
@@ -212,7 +222,9 @@ export function scaleLine(line, by, measures = 'us') {
   after = after.slice(closing.length)
   // The size of one can, "1 can (14 oz)", stays true.
   const others = size ? after.replace(/^\s*\([^)]*\)/, '') : after
-  const other = [...`${original.slice(0, first.start)} ; ${others}`.replace(harmless, ' ; ').matchAll(leftover)].map(([found]) => `“${found.trim()}”`)
+  // The 8 in "V-8" is a name.
+  const unbranded = `${original.slice(0, first.start)} ; ${others}`.replace(line.brand || '', ' ')
+  const other = [...unbranded.replace(harmless, ' ; ').matchAll(leftover)].map(([found]) => `“${found.trim()}”`)
   if (other.length) flag = [flag, `${other.join(' and ')} ${other.length > 1 ? 'are' : 'is'} as first written.`].filter(Boolean).join(' ')
 
   let grams = null
@@ -221,5 +233,5 @@ export function scaleLine(line, by, measures = 'us') {
     const [low, high] = [line.grams * by, line.gramsMax === null ? null : line.gramsMax * by].map((g) => g && formatGrams(g))
     grams = high && high !== low ? `${low.replace(' g', '')}–${high}` : low
   }
-  return { before, grams, after, flag }
+  return { before, grams, after, flag, lead: original.slice(0, first.start) }
 }
