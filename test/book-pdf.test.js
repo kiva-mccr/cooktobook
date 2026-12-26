@@ -23,7 +23,7 @@ async function read(pdf) {
   for (let n = 1; n <= doc.numPages; n++) {
     const page = await doc.getPage(n)
     const { items } = await page.getTextContent()
-    pages.push({ size: page.view.slice(2).map(Math.round), text: items.map((i) => i.str + (i.hasEOL ? ' ' : '')).join('').replace(/\s+/g, ' ') })
+    pages.push({ items, size: page.view.slice(2).map(Math.round), text: items.map((i) => i.str + (i.hasEOL ? ' ' : '')).join('').replace(/\s+/g, ' ') })
   }
   return pages
 }
@@ -65,7 +65,7 @@ test.each(['kitchen-legible', 'editorial'])('the end of a recipe is never alone 
     Note: [{ source: 'Grandpa', notes: [['recipe', 0, 'tip', 'Freezes well.']] }, () => ['NOTES', 'Freezes well.', 'From Grandpa']],
     Long: [{ source: 'Grandpa', last: `\n${long} well` }, () => ['knead well', 'From Grandpa']],
   }
-  const counts = Array.from({ length: 16 }, (_, i) => i + 16)
+  const counts = Array.from({ length: 20 }, (_, i) => i + 16)
   const recipes = Object.entries(ends).flatMap(([name, [{ last = '', ...rest }]]) => counts.map((n) => ({ title: `${name} ${n}`, ingredients: '1 egg', steps: steps(n) + last, ...rest })))
   const pages = await print({ style }, sampleBook(recipes))
   for (const [name, [, expected]] of Object.entries(ends)) {
@@ -74,6 +74,27 @@ test.each(['kitchen-legible', 'editorial'])('the end of a recipe is never alone 
     expect(last.length, name).toBeLessThan(counts.length) // so some just fit, and one just does not
     for (const [n, page] of last) for (const text of expected(n)) expect(page.text).toContain(text)
   }
+})
+
+test.each(['kitchen-legible', 'editorial'])('gaps close a little when that keeps a recipe on one page: %s', async (style) => {
+  const recipe = (n) => ({ title: `Stew ${n}`, source: 'Grandpa', ingredients: '1 onion', steps: Array.from({ length: n }, (_, i) => `Cook number ${i + 1}x${' and stir'.repeat(6)}.`).join('\n') })
+  const counts = Array.from({ length: 26 }, (_, i) => i + 10)
+  const pages = await print({ style }, sampleBook(counts.map(recipe)))
+  const steps = (n) => {
+    const own = pages.filter((p) => p.text.includes(`Stew ${n}`) && p.text.includes('number'))
+    const rows = own[0].items.filter((i) => /number \d+x/.test(i.str))
+    return { pages: own.length, gap: rows[0].transform[5] - rows[1].transform[5], size: rows[0].height }
+  }
+  const all = counts.map(steps)
+  const usual = all[0]
+  const closer = all.filter((r) => r.gap < usual.gap - 0.1)
+  expect(closer.length).toBeGreaterThan(1)
+  // The gap is a part of the distance between two steps, so that shrinks by less.
+  for (const r of closer) expect([r.pages, r.gap > usual.gap * 0.8]).toEqual([1, true])
+  for (const r of all) expect(r.size).toBeCloseTo(usual.size)
+  const long = all.filter((r) => r.pages > 1)
+  expect(long.length).toBeGreaterThan(1)
+  for (const r of long) expect(r.gap).toBeCloseTo(usual.gap)
 })
 
 test('a long end of a recipe still fills the page before it', async () => {

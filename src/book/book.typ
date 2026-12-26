@@ -123,8 +123,8 @@
 
 // A recipe
 
-#let heading-line(body) = block(above: 1.9em, below: 0.95em, sticky: true, label(body, fill: tint))
-#let section-line(name) = if name != "" { block(above: 1.1em, below: 0.75em, sticky: true, strong(name)) }
+#let heading-line(body, air) = block(above: 1.9em * air, below: 0.95em * air, sticky: true, label(body, fill: tint))
+#let section-line(name, air) = if name != "" { block(above: 1.1em * air, below: 0.75em * air, sticky: true, strong(name)) }
 
 #let line-text(i) = {
   // Alone it takes the place of the amount: "240 g flour".
@@ -148,11 +148,11 @@
     for flag in w.lines.map(i => i.at("flag", default: "")).filter(f => f != "") { block(above: 0.5em, named("Check", flag)) }
   }
 }
-#let ingredient(r, i) = {
+#let ingredient(r, i, air) = {
   let notes = notes-on(r, i.id)
   let swaps = i.at("swaps", default: ())
   let flag = i.at("flag", default: "")
-  keep-together(below: 0.68em, short: notes.len() == 0 and swaps.len() == 0 and is-short(i.before + i.after + flag, 200), {
+  keep-together(below: 0.68em * air, short: notes.len() == 0 and swaps.len() == 0 and is-short(i.before + i.after + flag, 200), {
     par(hanging-indent: 0.9em, line-text(i))
     // Only a line of a scaled batch can have a flag.
     if flag != "" { block(above: 0.5em, inset: (left: 0.9em), text(size: s.noteSize * 1pt, named("Check", flag))) }
@@ -161,10 +161,10 @@
   })
 }
 // Two columns of about equal height, filled down the left one first.
-#let two-columns(items) = layout(area => {
+#let two-columns(items, air) = layout(area => {
   let gap = 30pt
   let width = (area.width - gap) / 2
-  let heights = items.map(i => measure(block(width: width, i)).height + 0.68 * size)
+  let heights = items.map(i => measure(block(width: width, i)).height + 0.68 * size * air)
   let half = heights.sum(default: 0pt) / 2
   let (cut, filled) = (0, 0pt)
   while cut < items.len() and filled + heights.at(cut) / 2 < half + 1pt {
@@ -179,66 +179,87 @@
     align(center + horizon, text(fill: white, size: 0.78em, weight: s.bold, str(n))))))
 } else if s.color == none [#n.] else { text(fill: tint, strong[#n.]) }
 
+// In letters. A line break counts as a whole line.
+#let length(text) = text.len() + 70 * text.matches("\n").len()
+
 // The end of a recipe should not be a lone line on the next page. So the last two
 // steps or notes stay together, and "From" stays with what is above it. This
 // gives the numbers of those that must stay with what follows. Never a long one:
 // Typst moves it whole, which leaves a page nearly empty.
 #let stays(texts, source) = {
-  let length(text) = text.len() + 70 * text.matches("\n").len()
   let last = texts.len()
   ()
   if last > 0 and source != "" and length(texts.at(-1)) < 800 { (last,) }
   if last > 1 and length(texts.at(-2)) + length(texts.at(-1)) < 500 { (last - 1,) }
 }
 
-#let recipe(r, chapter) = {
-  pagebreak(weak: true)
-  mark(r.id)
-  [#metadata(none) #anchor(r.id)]
-  if chapter != "" { placed(block(below: 1em, label(chapter, fill: soft))) }
-  placed(block(below: 1.15em, big(size: s.titleSize * 1pt, par(leading: 0.4em, r.title))))
-  if r.intro != "" { placed(block(below: 1em, text(style: if s.introItalic { "italic" } else { "normal" }, r.intro))) }
-  block(width: 100%, above: 1em, below: 0pt, stroke: (top: tinted-rule, bottom: if s.ruleBelow and r.facts.len() > 0 { tinted-rule }), inset: (y: 7.5pt),
+// Fits on a page for sure, going by its number of letters. Measuring takes time.
+#let is-brief(r) = {
+  let texts = (r.title * 4, r.intro, ..r.steps.map(s => s.text), ..r.notes.map(n => n.text), ..r.ingredients.map(i => i.before + i.after))
+  r.ingredients.all(i => "swaps" not in i) and texts.map(t => length(t) + 70).sum() < 2000
+}
+
+// `air` is the share of the usual gaps between lines, steps and headings.
+#let recipe-body(r, chapter, air) = {
+  if chapter != "" { placed(block(below: 1em * air, label(chapter, fill: soft))) }
+  placed(block(below: 1.15em * air, big(size: s.titleSize * 1pt, par(leading: 0.4em, r.title))))
+  if r.intro != "" { placed(block(below: 1em * air, text(style: if s.introItalic { "italic" } else { "normal" }, r.intro))) }
+  block(width: 100%, above: 1em * air, below: 0pt, stroke: (top: tinted-rule, bottom: if s.ruleBelow and r.facts.len() > 0 { tinted-rule }), inset: (y: 7.5pt),
     placed(text(font: label-font, size: s.stripSize * 1pt, r.facts.map(((name, value)) => box[#strong(name) #value]).join([ #h(14pt) ]))))
 
   if opt.batch != none {
     block(above: 1em, width: 100%, stroke: rule, inset: (x: 7.5pt, y: 6pt), text(size: s.noteSize * 1pt)[#strong[#opt.batch.name.] #opt.batch.note])
   }
   for n in notes-on(r, "top") { keep-together(width: reading-width, above: 1em, below: 0.5em, note(n)) }
-  if r.ingredients.len() > 0 { heading-line("Ingredients") }
+  if r.ingredients.len() > 0 { heading-line("Ingredients", air) }
   // A section name used twice stays in both places.
   let groups = ()
   for i in r.ingredients {
     if groups.len() > 0 and groups.last().first().section == i.section { groups.last().push(i) } else { groups.push((i,)) }
   }
   for lines in groups {
-    section-line(lines.first().section)
-    two-columns(lines.map(i => ingredient(r, i)))
+    section-line(lines.first().section, air)
+    two-columns(lines.map(i => ingredient(r, i, air)), air)
   }
 
   let notes = notes-on(r, none)
   let written(step) = step.text + notes-on(r, step.id).map(n => "\n" + n.text).join("")
   let step-stays = if notes.len() > 0 { () } else { stays(r.steps.map(written), r.source) }
-  if r.steps.len() > 0 { heading-line("Method") }
+  if r.steps.len() > 0 { heading-line("Method", air) }
   let section = ""
   for (n, step) in r.steps.enumerate(start: 1) {
-    if step.section != section { section-line(step.section) }
+    if step.section != section { section-line(step.section, air) }
     section = step.section
     let notes = notes-on(r, step.id)
-    keep-together(width: reading-width, below: 1.02em, sticky: n in step-stays, short: notes.len() == 0 and is-short(step.text, 400),
+    keep-together(width: reading-width, below: 1.02em * air, sticky: n in step-stays, short: notes.len() == 0 and is-short(step.text, 400),
       grid(columns: (if s.steps == "circles" { 24pt } else { 20pt }, 1fr), step-number(n), {
         step.text
         for n in notes { block(above: 0.68em, note(n)) }
       }))
   }
 
-  if notes.len() > 0 { heading-line("Notes") }
+  if notes.len() > 0 { heading-line("Notes", air) }
   let note-stays = stays(notes.map(n => n.text), r.source)
   for (i, n) in notes.enumerate(start: 1) {
     // The heading already says what a tip about the whole recipe is.
-    keep-together(width: reading-width, below: 0.8em, sticky: i in note-stays, if n.kind == "tip" { n.text } else { note(n) })
+    keep-together(width: reading-width, below: 0.8em * air, sticky: i in note-stays, if n.kind == "tip" { n.text } else { note(n) })
   }
-  if r.source != "" { block(above: 1.3em, text(font: label-font, size: 9.5pt, fill: soft)[From #r.source]) }
+  if r.source != "" { block(above: 1.3em * air, text(font: label-font, size: 9.5pt, fill: soft)[From #r.source]) }
+}
+
+#let recipe(r, chapter) = {
+  pagebreak(weak: true)
+  mark(r.id)
+  [#metadata(none) #anchor(r.id)]
+  // Smaller gaps, never smaller text, if that keeps the recipe on one page.
+  let body = recipe-body.with(r, chapter)
+  if is-brief(r) { body(1) } else {
+    layout(area => {
+      let fits(air) = measure(block(width: area.width, body(air))).height <= area.height
+      let air = (1, 0.95, 0.9, 0.85, 0.8).find(fits)
+      body(if air == none { 1 } else { air })
+    })
+  }
 }
 
 // The book
