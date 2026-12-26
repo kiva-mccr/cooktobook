@@ -20,6 +20,8 @@ Each step should leave something usable on its own.
 - [ ] **Google Drive sync,** optional, for your own devices. Built and tested against a stand-in for Google; it stays hidden until the site has a Google id and a real account has been tried.
 - [x] **Importers, text:** paste recipes or open a Word file, one or many at once.
 - [ ] **Importers, photos** of printed pages.
+- [x] **Sharing a recipe by link.** The recipe is inside the link, so there is no server.
+- [ ] **Friends:** a link to a whole book that keeps up with it, and a page with your friends' books. The copy stays in the sharer's own Google Drive, so Google Drive sync has to work first.
 - [ ] **Shared fixes:** ask once, then share ingredient matches anonymously. They only show which names to look up; weights still come from King Arthur or USDA. Build it just before opening to the public.
 - [ ] **Open it to the public.**
 
@@ -37,6 +39,8 @@ Later, maybe: nutrition, baker's percentages.
 - The app in Safari, Firefox and on real phones. It works in Chromium at phone size.
 - Google sign-in from a static page, and Google's review before going public.
 - Reading text from phone photos in the browser.
+- Whether messaging apps keep a recipe's link whole. Of 123 home recipes half are under 1,200 characters, and the longest is 2,800.
+- Opening a Google Drive file to anyone with its link, and reading it without signing in.
 
 ## Still open
 

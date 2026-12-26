@@ -56,15 +56,22 @@ export function pickFor(line, { picks, salts = {} }) {
   return Object.hasOwn(from, pickKey(line)) ? from[pickKey(line)] : undefined
 }
 
-/** Adds the salts picked in this recipe. Two different ones for the same words count as none. */
-export function withSalts(choices, lines) {
-  const salts = {}
-  for (const line of lines.filter((l) => l.match && isSalt(l))) {
+// What these lines were matched to. Two different ones for the same words count as none.
+function matchesOf(lines) {
+  const found = {}
+  for (const line of lines) {
     const key = pickKey(line)
-    salts[key] = Object.hasOwn(salts, key) && salts[key] !== line.match ? undefined : line.match
+    found[key] = Object.hasOwn(found, key) && found[key] !== line.match ? undefined : line.match
   }
-  return { ...choices, salts }
+  return found
 }
+/** Adds the salts picked in this recipe. */
+export const withSalts = (choices, lines) => ({ ...choices, salts: matchesOf(lines.filter((l) => l.match && isSalt(l))) })
+/**
+ * Adds everything this recipe was matched to, for editing it. A recipe from a
+ * friend was matched with picks that are not on this device.
+ */
+export const withMatches = (choices, lines) => ({ ...withSalts(choices, lines), picks: { ...matchesOf(lines.filter((l) => l.match && !isSalt(l))), ...choices.picks } })
 /** What may be saved for all recipes. */
 export const withoutSalts = ({ salts, ...choices }) => choices
 

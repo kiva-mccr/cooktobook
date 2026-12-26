@@ -271,3 +271,7 @@ header .btn { gap: 0.3em; }
   .tagged li { padding: 10px 0; }
   .tagged select { width: 160px; }
 }
+
+/* Sharing a recipe */
+.tick { display: flex; gap: 12px; align-items: center; min-height: 44px; cursor: pointer; }
+.tick input { width: 22px; height: 22px; margin: 0; flex: none; accent-color: var(--go); }
