@@ -166,3 +166,13 @@ test('a real Word file, plain text, and files that cannot be read', async () => 
   expect((await readFile(file(Uint8Array.of(67, 114, 232, 109, 101)))).map((l) => l.text)).toEqual(['Crème'])
   await expect(readFile(file('%PDF-1.7'))).rejects.toThrow('cannot be opened')
 })
+
+test('"1 pound" is an amount, not the first step', () => {
+  const kinds = (lines) => sortText(lines.map((text) => ({ text, level: 0, list: '', gap: false })))[0].lines.map(({ kind, text }) => `${kind}: ${text}`)
+  expect(kinds(['Soup', '1 cup rice', '1 pound chicken thighs', '1 cube butter', '1 Pound the chicken flat.', '2 Stir in the rice.'])).toEqual(['title: Soup', 'ingredient: 1 cup rice', 'ingredient: 1 pound chicken thighs', 'ingredient: 1 cube butter', 'step: Pound the chicken flat.', 'step: Stir in the rice.'])
+})
+
+test.each(['1 Cream butter and sugar until fluffy.', '2 Line a baking sheet with paper.', '3 Roll out the dough.', '4 Chill for 2 hours.', '5 Brown meat in a skillet.', '2 Slice onions.'])('still the number of a step: %s', (text) => {
+  const lines = ['Soup', '1 cup rice', '2 eggs', text].map((one) => ({ text: one, level: 0, list: '', gap: false }))
+  expect(sortText(lines)[0].lines.at(-1)).toMatchObject({ kind: 'step', text: text.slice(2) })
+})

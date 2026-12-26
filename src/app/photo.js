@@ -1,0 +1,243 @@
+// Purpose: reads the text in a photo of a printed recipe, on this device.
+//
+// Rules and pitfalls:
+// - The photo never leaves the device. PaddleOCR.js would load its parts from
+//   other sites, so all of them are named here: the two models are in
+//   public/reader, the program that runs them comes from onnxruntime-web.
+// - onnxruntime-web must be the version that PaddleOCR.js was built with, now
+//   1.24.3. Look for "onnxruntime-web@" in its files before updating either.
+// - The reader drops a line that fills its box badly, without a word. So pages
+//   are made flat first (flatten.js), and it is told to be less strict.
+// - Shrink the photo first, and read one line at a time. At full size a page
+//   takes 2 GB of memory. The second look needs the full size.
+// - The reader does turn a sideways line, but only one way, and not one that is
+//   upside down. So the photo is turned and read again. See turnOf().
+// - Browsers keep the models for good. A new model needs a new file name.
+// - All is loaded for the first photo only (about 40 MB) and stopped after each,
+//   because phones close pages that hold on to so much memory.
+import wasm from 'onnxruntime-web/ort-wasm-simd-threaded.jsep.wasm?url'
+import mjs from 'onnxruntime-web/ort-wasm-simd-threaded.jsep.mjs?url'
+import { maybeAmount, sureness, turnOf } from '../engine/photo-text.js'
+import { bendOf, flattened } from './flatten.js'
+import { fractionsIn, isTyped } from './second-look.js'
+import { Unreadable } from './word.js'
+
+const canvas = (width, height) => Object.assign(document.createElement('canvas'), { width: Math.round(width), height: Math.round(height) })
+const inkOf = (canvas) => canvas.getContext('2d', { willReadFrequently: true })
+
+/** The photo with at most this many pixels, the right way up. */
+function sized(image, pixels) {
+  const part = Math.min(1, Math.sqrt(pixels / (image.width * image.height)))
+  const out = canvas(image.width * part, image.height * part)
+  const ink = inkOf(out)
+  ink.imageSmoothingQuality = 'high'
+  ink.drawImage(image, 0, 0, out.width, out.height)
+  return out
+}
+
+/** The photo turned by 90, 180 or 270 degrees, clockwise. */
+function turned(photo, degrees) {
+  const out = degrees === 180 ? canvas(photo.width, photo.height) : canvas(photo.height, photo.width)
+  const ink = inkOf(out)
+  ink.translate(out.width / 2, out.height / 2)
+  ink.rotate((degrees * Math.PI) / 180)
+  ink.drawImage(photo, -photo.width / 2, -photo.height / 2)
+  return out
+}
+
+/** The photo with the lines of a curved page made straight. */
+function flat(photo) {
+  let out = photo
+  // What is left of a strong bend goes the second time.
+  for (let i = 0; i < 2; i++) {
+    const small = sized(out, 1e6)
+    const bend = bendOf(grayOf(small), small.width, small.height)
+    if (!bend) break
+    const { width, height } = out
+    const pixels = inkOf(out).getImageData(0, 0, width, height)
+    out = canvas(width, height)
+    inkOf(out).putImageData(new ImageData(flattened(pixels.data, width, height, bend), width, height), 0, 0)
+  }
+  return out
+}
+
+/** A line cut out and set straight. `room` is the space around it, in line heights. */
+function cut(photo, corners, tall, { room, longest }) {
+  const [a, b, , d] = corners
+  const across = Math.hypot(b[0] - a[0], b[1] - a[1])
+  const down = Math.hypot(d[0] - a[0], d[1] - a[1])
+  const part = tall / down
+  const edge = room * tall
+  const out = canvas(Math.max(1, Math.min(across * part + 2 * edge, longest)), tall + 2 * edge)
+  const ink = inkOf(out)
+  ink.fillStyle = '#fff'
+  ink.fillRect(0, 0, out.width, out.height)
+  ink.imageSmoothingQuality = 'high'
+  const turn = new DOMMatrix([(b[0] - a[0]) / across, (b[1] - a[1]) / across, (d[0] - a[0]) / down, (d[1] - a[1]) / down, a[0], a[1]]).inverse()
+  ink.setTransform(new DOMMatrix().translate(edge, edge).scale(part).multiply(turn))
+  ink.drawImage(photo, 0, 0)
+  return out
+}
+
+function grayOf(picture) {
+  const { data } = inkOf(picture).getImageData(0, 0, picture.width, picture.height)
+  const gray = new Uint8ClampedArray(data.length / 4)
+  for (let i = 0; i < gray.length; i++) gray[i] = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2]
+  const low = gray.reduce((a, b) => Math.min(a, b), 255)
+  const high = gray.reduce((a, b) => Math.max(a, b), 0)
+  return high > low ? gray.map((v) => ((v - low) * 255) / (high - low)) : gray
+}
+
+// Draws each fraction again as "1 2/3" in large digits, one under the other.
+const row = 96
+const digit = 44
+function sheetOf(fractions) {
+  const sheet = canvas(420, row * fractions.length + 40)
+  const ink = inkOf(sheet)
+  ink.fillStyle = '#fff'
+  ink.fillRect(0, 0, sheet.width, sheet.height)
+  fractions.forEach(({ gray, width, map, whole, upper, lower }, i) => {
+    const top = 40 + i * row
+    let x = 60
+    const put = (shape) => {
+      const picture = canvas(shape.w, shape.h)
+      const pixels = new ImageData(shape.w, shape.h)
+      for (let py = 0; py < shape.h; py++) {
+        for (let px = 0; px < shape.w; px++) {
+          const at = (shape.y + py) * width + shape.x + px
+          const v = map[at] === shape.id ? gray[at] : 255
+          pixels.data.set([v, v, v, 255], (py * shape.w + px) * 4)
+        }
+      }
+      inkOf(picture).putImageData(pixels, 0, 0)
+      const wide = (shape.w * digit) / shape.h
+      ink.imageSmoothingQuality = 'high'
+      ink.drawImage(picture, x, top, wide, digit)
+      x += wide + 7
+    }
+    whole.forEach(put)
+    if (whole.length) x += 18
+    put(upper)
+    ink.lineWidth = 4
+    ink.beginPath()
+    ink.moveTo(x, top + digit + 3)
+    ink.lineTo(x + 16, top - 3)
+    ink.stroke()
+    x += 23
+    put(lower)
+  })
+  return sheet
+}
+
+const blobOf = (picture) => new Promise((done, fail) => picture.toBlob((blob) => (blob ? done(blob) : fail(new Error('no picture'))), 'image/jpeg', 0.92))
+
+async function startReader() {
+  const { PaddleOCR } = await import('@paddleocr/paddleocr-js')
+  const model = (name) => ({ url: new URL(`${import.meta.env.BASE_URL}reader/${name}.tar`, location.href).href })
+  const reader = await PaddleOCR.create({
+    worker: true,
+    textDetectionModelName: 'PP-OCRv6_small_det',
+    textDetectionModelAsset: model('det'),
+    textRecognitionModelName: 'PP-OCRv6_small_rec',
+    textRecognitionModelAsset: model('rec'),
+    textRecognitionBatchSize: 1,
+    ortOptions: { backend: 'wasm', numThreads: 1, wasmPaths: { mjs: new URL(mjs, location.href).href, wasm: new URL(wasm, location.href).href } },
+  })
+  const read = async (picture) => {
+    const [{ items }] = await reader.predict(await blobOf(picture), { text_det_box_thresh: 0.45 })
+    return items.map(({ text, score, poly }) => ({ text, score, corners: poly.map((p) => (Array.isArray(p) ? p : [p.x, p.y])) }))
+  }
+  // Not reader.dispose(): that first waits for the page that is being read.
+  return { read, stop: () => reader.transportClient.dispose() }
+}
+
+async function lookAgain(read, photo, lines) {
+  const fractions = []
+  for (const line of lines) {
+    if (!maybeAmount(line.text)) continue
+    const picture = cut(photo, line.corners, 96, { room: 0.1, longest: 520 })
+    const gray = grayOf(picture)
+    const found = fractionsIn(gray, picture.width)
+    if (found.length) line.seen = 'unclear'
+    else if (/\d\/\d/.test(line.text) && isTyped(gray, picture.width, line.text.match(/[\d\s/]+/)[0].replace(/\s/g, '').length)) line.seen = 'typed'
+    fractions.push(...found.map((one) => ({ ...one, line, gray, width: picture.width })))
+  }
+  if (!fractions.length) return
+  const said = await read(sheetOf(fractions))
+  fractions.forEach(({ line, whole }, i) => {
+    if (line.seen !== 'unclear') return
+    const text = said
+      .filter(({ corners }) => Math.floor(((corners[0][1] + corners[2][1]) / 2 - 40 + (row - digit) / 2) / row) === i)
+      .sort((a, b) => a.corners[0][0] - b.corners[0][0])
+      .map((item) => item.text)
+      .join('')
+      .replace(/\s/g, '')
+    const [, before, lower] = text.match(/^(\d+)\/(\d)$/) ?? []
+    if (before?.length === whole.length + 1 && Number(before.slice(-1)) < Number(lower)) line.seen = { whole: Number(before.slice(0, -1)), upper: Number(before.slice(-1)), lower: Number(lower) }
+  })
+}
+
+/** A piece of the photo with these lines, small enough to keep. */
+function stripOf(photo, lines) {
+  const pieces = lines.map((line) => cut(photo, line.corners, 40, { room: 0.2, longest: 900 }))
+  const out = canvas(Math.max(...pieces.map((p) => p.width)), pieces.reduce((all, p) => all + p.height, 0))
+  const ink = inkOf(out)
+  ink.fillStyle = '#fff'
+  ink.fillRect(0, 0, out.width, out.height)
+  pieces.reduce((top, piece) => (ink.drawImage(piece, 0, top), top + piece.height), 0)
+  return out.toDataURL('image/jpeg', 0.75)
+}
+
+let last = Promise.resolve() // the reading before this one
+
+/** The lines in a photo, for sortPhoto(). `signal` stops it. `blurred` if many are a guess. `stripOf` gives the picture of some, by number. */
+export function readPhoto(file, signal) {
+  // One at a time: a reader that is stopped while it loads goes away a little
+  // later, and two would need twice the memory.
+  const mine = last.then(() => (signal?.throwIfAborted(), readOne(file, signal)))
+  last = mine.catch(() => {})
+  return mine
+}
+
+async function readOne(file, signal) {
+  const image = await createImageBitmap(file).catch(() => {
+    throw new Unreadable('This picture could not be opened. Save it as a JPEG or PNG, or take a screenshot of it, and try that one.')
+  })
+  const upright = sized(image, 12e6)
+  image.close()
+  let photo = flat(upright)
+  const { read, stop } = await startReader()
+  // Stopped at once, or a second reader would run beside this one.
+  signal?.addEventListener('abort', stop)
+  try {
+    signal?.throwIfAborted()
+    let said = await read(sized(photo, 2e6))
+    // Slanted wood under a card can look like a bent page. Then flat is worse.
+    if (photo !== upright && sureness(said) < 0.92) {
+      const plain = await read(sized(upright, 2e6))
+      const worth = (items) => items.reduce((all, { text, score }) => all + text.length * score, 0)
+      if (worth(plain) > worth(said)) [photo, said] = [upright, plain]
+    }
+    // A blurred photo reads as nonsense too, so the surest reading counts.
+    const first = turnOf(said)
+    let best = first % 180 ? 0 : sureness(said)
+    for (const way of [first, first === 90 && 270]) {
+      if (!way || best > 0.8) continue
+      const other = flat(turned(upright, way))
+      const again = await read(sized(other, 2e6))
+      if (sureness(again) > best) [photo, said, best] = [other, again, sureness(again)]
+    }
+    const part = Math.max(1, Math.sqrt((photo.width * photo.height) / 2e6))
+    const lines = said.map(({ text, corners }) => {
+      const at = corners.map(([x, y]) => [x * part, y * part])
+      const [xs, ys] = [0, 1].map((i) => at.map((corner) => corner[i]))
+      const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
+      return { text, corners: at, box, cut: box[0] < 4 || box[2] > photo.width - 4, tall: Math.hypot(at[3][0] - at[0][0], at[3][1] - at[0][1]) }
+    })
+    await lookAgain(read, photo, lines)
+    return { lines, blurred: sureness(said) < 0.92, stripOf: (of) => stripOf(photo, of.map((i) => lines[i])) }
+  } finally {
+    signal?.removeEventListener('abort', stop)
+    stop()
+  }
+}

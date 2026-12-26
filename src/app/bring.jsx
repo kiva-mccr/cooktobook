@@ -6,8 +6,11 @@
 //   does not look like a recipe, so that nothing goes missing unseen.
 // - Changing a kind to or from Title splits or joins recipes. That happens on
 //   leaving the page, not while lines are being corrected.
+// - A line from a photo carries `strip`, its piece of the photo, and `ask` while
+//   its amount is in doubt. Next stays off until each of those was answered.
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { isOn, kinds, oddity, titleOf } from '../engine/sort-text.js'
+import { canTap, fractions, withFraction } from '../engine/photo-text.js'
 import { counted } from './select.jsx'
 
 const OpenFile = ({ onFile }) => (
@@ -17,15 +20,24 @@ const OpenFile = ({ onFile }) => (
   </label>
 )
 
+// A phone offers the camera too. Resetting the value lets the same file be picked again.
+const UsePhoto = ({ onPhoto, children }) => (
+  <label class="btn">
+    {children}
+    <input type="file" accept="image/*" onChange={(e) => (e.target.files[0] && onPhoto(e.target.files[0]), (e.target.value = ''))} />
+  </label>
+)
+
 /** `waiting` is how many recipes were brought in before and not added yet. */
-export const BringBox = ({ empty, waiting, onFile }) =>
+export const BringBox = ({ empty, waiting, onFile, onPhoto }) =>
   (empty || waiting > 0) && (
     <div class="bring">
-      <p><strong>{waiting ? `${counted(waiting)} waiting to be added.` : 'Have it written down already?'}</strong> {!waiting && <small>One recipe or a whole collection.</small>}</p>
+      <p><strong>{waiting ? `${counted(waiting)} waiting to be added.` : 'Have it written down already?'}</strong> {!waiting && <small>One recipe or a whole collection. Photos: printed pages and screenshots.</small>}</p>
       <div class="row">
         {waiting > 0 && <a class="btn" href="#found">Go on with {waiting === 1 ? 'it' : 'them'}</a>}
         {empty && <a class="btn" href="#paste">Paste text</a>}
         {empty && <OpenFile onFile={onFile} />}
+        {empty && <UsePhoto onPhoto={onPhoto}>Use a photo</UsePhoto>}
       </div>
     </div>
   )
@@ -101,28 +113,99 @@ export function Found({ recipes, have, onChange, onAdd, onCancel }) {
   )
 }
 
-export function SortLines({ recipe, only, first, onChange, onNext }) {
+const Typed = ({ line, onType }) => <input type="text" value={line.text} aria-label="What was read" onInput={(e) => onType(e.target.value)} />
+
+const Kind = ({ line, onChange }) => (
+  <select value={line.kind} aria-label={`What is “${line.text}”?`} onChange={(e) => onChange(e.target.value)}>
+    {Object.entries(kinds).map(([kind, name]) => <option key={kind} value={kind}>{name}</option>)}
+  </select>
+)
+
+/** Shown while a photo is read. */
+export function Reading({ photo, onCancel }) {
+  const [address, setAddress] = useState()
+  useEffect(() => {
+    const made = URL.createObjectURL(photo)
+    setAddress(made)
+    return () => URL.revokeObjectURL(made)
+  }, [photo])
+  return (
+    <>
+      <h1>Reading your photo</h1>
+      <div class="reading">
+        {address && <img src={address} alt="Your photo" />}
+        <progress aria-label="Reading" />
+        <p>The first time, the reader has to download (about 40 MB). After that it takes a few seconds.</p>
+        <p class="soft">Your photo stays on this device.</p>
+        <div class="row"><button class="btn" onClick={onCancel}>Cancel</button></div>
+      </div>
+    </>
+  )
+}
+
+export function SortLines({ recipe, only, first, onChange, onNext, onPhoto }) {
   const { lines } = recipe
   const titles = lines.filter((l) => l.kind === 'title').length
+  const patch = (i, change) => onChange(lines.with(i, { ...lines[i], ...change }))
+  const all = lines.map((line, i) => ({ line, i }))
+  const doubted = all.filter(({ line }) => 'ask' in line && ['ingredient', 'step'].includes(line.kind))
+  const shown = all.filter((one) => one.line.strip && (doubted.includes(one) || one.line.kind === 'ingredient'))
+  const left = doubted.filter(({ line }) => line.ask).length
   const hint = titles > 1 ? 'A second title makes a second recipe.' : titles === 0 && (first ? 'Choose which line is the title.' : 'Without a title, these lines join the recipe above.')
   return (
     <>
       <div class="title">
         <h1>{only ? 'Is this right?' : nameOf(recipe)}</h1>
+        {doubted.length > 0 && <p class="narrow" role="status">{left ? <><strong>{left === 1 ? '1 amount needs' : `${left} amounts need`} your eyes.</strong> Tap what the photo shows.</> : 'All amounts are answered. Look over the rest.'}</p>}
         <p class="narrow">Each line has been sorted. Change any that is wrong. <strong role="status">{hint}</strong></p>
       </div>
+      {doubted.length > 0 && (
+        <ul class="asks">
+          {doubted.map(({ line, i }) => (
+            <li key={i} class={line.ask ? '' : 'done'}>
+              <img class="strip" src={line.strip} alt="This line in your photo" />
+              <div class="choices" role="group" aria-label="Which fraction does the photo show?">
+                {canTap(line.text) && fractions.map((sign) => (
+                  <label key={sign}>
+                    <input type="radio" name={`fraction-${i}`} checked={'tapped' in line && line.text.includes(sign)} onChange={() => patch(i, { ...withFraction(line.text, sign), tapped: true })} />
+                    <span>{sign}</span>
+                  </label>
+                ))}
+                {line.ask && <button class="btn" onClick={() => patch(i, { ask: false })} aria-label={`“${line.text}” is right`}>It is right</button>}
+              </div>
+              <Typed line={line} onType={(text) => patch(i, { text, ask: false })} />
+              <Kind line={line} onChange={(kind) => patch(i, { kind })} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {shown.length > doubted.length && (
+        <section>
+          <h2>Ingredients read without trouble</h2>
+          <ul class="lined">
+            {shown.filter((one) => !doubted.includes(one)).map(({ line, i }) => (
+              <li key={i}>
+                <img class="strip" src={line.strip} alt="This line in your photo" />
+                <div class="row">
+                  <Typed line={line} onType={(text) => patch(i, { text })} />
+                  <Kind line={line} onChange={(kind) => patch(i, { kind })} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <ul class="tagged">
-        {lines.map((line, i) => (
+        {all.filter((one) => !shown.includes(one)).map(({ line, i }) => (
           <li key={i}>
-            <select value={line.kind} aria-label={`What is “${line.text}”?`} onChange={(e) => onChange(lines.with(i, { ...line, kind: e.target.value }))}>
-              {Object.entries(kinds).map(([kind, name]) => <option key={kind} value={kind}>{name}</option>)}
-            </select>
+            <Kind line={line} onChange={(kind) => patch(i, { kind })} />
             <span class={line.kind}>{line.text}</span>
           </li>
         ))}
       </ul>
+      {onPhoto && <div class="row"><UsePhoto onPhoto={onPhoto}>Add another photo of this recipe</UsePhoto></div>}
       <div class="bar row">
-        <button class="btn go" onClick={onNext}>{only ? (titles > 1 ? 'Next' : 'Next: check the weights') : 'Done'}</button>
+        <button class="btn go" disabled={left > 0} onClick={onNext}>{only ? (titles > 1 ? 'Next' : 'Next: check the weights') : 'Done'}</button>
       </div>
     </>
   )
