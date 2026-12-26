@@ -208,13 +208,11 @@ export function Book({ id = first, styles: mine = [], onStyle, name, onName, boo
             <Waiting lines={waiting} />
           </div>
         </div>
-        <figure>
-          {chosen.length > 0 && (
-            <OwnPages have={maker.have} onHave={maker.onHave} book={pages} options={options}>
-              {!style.id && <div class="page" role="img" aria-label="A sample page in this style" style={{ aspectRatio: look.paper === 'a4' ? '210 / 297' : '8.5 / 11', backgroundImage: `url(${pictures[`./previews/${style}-${look.paper}-${look.binding}.webp`]})`, backgroundPosition: `0 ${(page / 7) * 100}%` }} />}
-            </OwnPages>
-          )}
-        </figure>
+        {chosen.length > 0 && (
+          <OwnPages have={maker.have} onHave={maker.onHave} book={pages} options={options}>
+            {!style.id && <div class="page" role="img" aria-label="A sample page in this style" style={{ aspectRatio: look.paper === 'a4' ? '210 / 297' : '8.5 / 11', backgroundImage: `url(${pictures[`./previews/${style}-${look.paper}-${look.binding}.webp`]})`, backgroundPosition: `0 ${(page / 7) * 100}%` }} />}
+          </OwnPages>
+        )}
       </div>
       <div class="bar field" role="status">
         {left.length > 0 && chosen.length > 0 && (

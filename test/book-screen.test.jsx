@@ -173,6 +173,7 @@ test('a new device shows the sample page, and gets the typesetter after a tap', 
   await screen.findByText('Downloads 11 MB, once.')
   expect(makePages).not.toHaveBeenCalled()
   await press('See my own pages')
+  expect(document.activeElement.tagName).toBe('FIGURE') // and not lost with the button
   await waitFor(() => expect(progress).toBeTruthy())
   progress(0.427)
   await screen.findByText('Getting the typesetter, 11 MB: 42%')
@@ -209,6 +210,7 @@ test('own pages follow the choices, and the last ones stay in sight meanwhile', 
   expect(makePages).toHaveBeenCalledTimes(2)
   finish([{ name: 'recipe', picture: new Blob() }])
   await screen.findByText('Pages from your own book.')
+  await new Promise((done) => setTimeout(done, 450))
   expect(makePages).toHaveBeenCalledTimes(3)
   expect(makePages.mock.calls[2][1]).toMatchObject({ paper: 'a4', binding: 'bound', style: 'editorial' })
   vi.unstubAllGlobals()

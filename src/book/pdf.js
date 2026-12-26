@@ -48,13 +48,20 @@ function getTypst() {
   return typst
 }
 
+let memory
+/** How many bytes Typst holds. It never gives any back. */
+export const memoryUsed = () => memory?.buffer.byteLength ?? 0
+
 async function start(files) {
+  const engine = import('@myriaddreamin/typst-ts-web-compiler')
   const [wasm, ...fontFiles] = await Promise.all([getTypst(), ...files.map(fontFile)])
   const compiler = createTypstCompiler()
   await compiler.init({
+    getWrapper: () => engine,
     getModule: () => ({ module_or_path: wasm }),
     beforeBuild: [loadFonts(fontFiles, { assets: false })],
   })
+  memory = (await (await engine).default()).memory
   compiler.addSource('/book.typ', template)
   return compiler
 }

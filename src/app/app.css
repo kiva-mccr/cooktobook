@@ -50,7 +50,7 @@ h3 { font-size: 17px; margin: 12px 0 2px; }
 small { font-size: 15px; font-weight: 400; color: var(--soft); }
 button, input, textarea, select { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid var(--quantity); outline-offset: 2px; }
-main:focus, .line:focus { outline: 0; }
+main:focus, figure:focus, .line:focus { outline: 0; }
 
 header, main { max-width: 912px; margin: auto; padding: 14px 16px; }
 header { display: flex; gap: 12px; justify-content: space-between; align-items: center; min-height: 72px; }

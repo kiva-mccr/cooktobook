@@ -2,7 +2,7 @@
 // real worker file but a stand-in for the typesetter and for the worker itself.
 import { beforeEach, expect, test, vi } from 'vitest'
 
-vi.mock('../src/book/pdf.js', () => ({ makePdf: vi.fn(), makePages: vi.fn(), makePicture: vi.fn(), familyOf: vi.fn() }))
+vi.mock('../src/book/pdf.js', () => ({ makePdf: vi.fn(), makePages: vi.fn(), makePicture: vi.fn(), familyOf: vi.fn(), memoryUsed: vi.fn(() => 0) }))
 
 let background
 let workers
@@ -51,15 +51,29 @@ test('a font problem keeps its words and the worker', async () => {
   expect(workers.length).toBe(1)
 })
 
-test('after a failure everything that waits is told, and a new worker starts', async () => {
+test('a failure is only told to who asked, and the rest starts again in a new worker', async () => {
   const { makePages, makePdf } = await import('../src/book/pdf.js')
   makePages.mockRejectedValueOnce(new Error('offline'))
   makePdf.mockReturnValueOnce(new Promise(() => {})).mockResolvedValueOnce(7)
   const both = await Promise.allSettled([background.makePdf({}, {}), background.makePages({}, {})])
-  expect(both.map((one) => one.reason.message)).toEqual(['offline', 'offline'])
-  expect(workers[0].gone).toBe(true)
-  expect(await background.makePdf({}, {})).toBe(7)
-  expect(workers.length).toBe(2)
+  expect([both[0].value, both[1].reason.message]).toEqual([7, 'offline'])
+  expect([workers.length, workers[0].gone]).toEqual([2, true])
+})
+
+test('a worker that holds too much memory is replaced, but not before the PDF of the same pages', async () => {
+  const { makePages, makePdf, memoryUsed } = await import('../src/book/pdf.js')
+  makePages.mockResolvedValue([])
+  makePdf.mockResolvedValue(7)
+  memoryUsed.mockReturnValue(450e6)
+  await background.makePages({}, {})
+  await background.makePdf({}, {})
+  expect(workers.length).toBe(1)
+  await background.makePages({}, {})
+  expect([workers.length, workers[0].gone]).toEqual([2, true])
+  memoryUsed.mockReturnValue(2e9)
+  await background.makePdf({}, {})
+  await background.makePdf({}, {})
+  expect(workers.length).toBe(3)
 })
 
 test('a worker that dies is not waited for', async () => {
