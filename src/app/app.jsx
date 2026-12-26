@@ -19,8 +19,8 @@
 // - What is being typed is kept in localStorage until it is saved, because
 //   phones close pages in the background.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { addPicks, learnBrands, noChoices, pickFor, reweigh } from '../engine/check.js'
-import { freeId, isDrink, makeRecipe, newId, putSwap, reviseRecipe, rulesOf, settleNotes, slug, typedText } from '../engine/recipe.js'
+import { addPicks, dropPicks, learnBrands, noChoices, pickFor, reweigh, withSalts } from '../engine/check.js'
+import { dropLine, freeId, isDrink, makeRecipe, newId, reviseRecipe, rulesOf, settleNotes, slug, typedText } from '../engine/recipe.js'
 import { isOn, linesOf, regroup, sortText, titleOf as foundTitle, typedOf } from '../engine/sort-text.js'
 import { addFontText, fontsAsText, keepFonts } from '../book/own-fonts.js'
 import { makeCopy, mergeCopy, readCopy, rename } from './backup.js'
@@ -31,6 +31,8 @@ import { BringBox, Found, Paste, SortLines } from './bring.jsx'
 import { Changes } from './changes.jsx'
 import { Checker } from './checker.jsx'
 import { Form, isTyped } from './form.jsx'
+import { applyEdit, carryOver, isBlank, isShort, rowsOf } from './line-edit.js'
+import { Lines } from './lines.jsx'
 import { Recipe } from './recipe.jsx'
 import { ChooseRecipes, NameBook, Recipes } from './recipes.jsx'
 import { otherVersion, textOf } from './merge.js'
@@ -52,6 +54,8 @@ import { readFile, Unreadable } from './word.js'
 function typingStore() {
   const mine = {}
   return {
+    /** Only what was typed in this tab. */
+    here: (slot) => mine[slot],
     read(slot) {
       return mine[slot] || recall(`typing ${slot}`)
     },
@@ -126,9 +130,13 @@ export function App() {
   // Recipes of other books that these link to can be printed along.
   const linked = useMemo(() => linkedFrom(mine, records), [records, here.id])
   const alongIn = (pages) => linked.filter((r) => pages?.sheets[r.key])
-  // A recipe deleted in another tab can still be saved from the form open here.
+  // What is typed on one line of a recipe, apart from the recipe's text.
+  const lineSlot = (key) => `line ${key}`
+  const onLines = useRef() // the recipe whose lines are being edited
+  // A recipe deleted in another tab can still be saved from the form or the line open here.
+  const atLines = ['lines', 'check'].includes(at.screen) && at.id
   const editing = at.screen === 'edit' && typing.read(typing.read('last'))
-  const record = records.find((r) => idOf(r) === at.id) ?? (editing?.start && idOf({ book: editing.start }) === at.id ? { key: typing.read('last'), books: editing.books, book: editing.start } : undefined)
+  const record = records.find((r) => idOf(r) === at.id) ?? (editing?.start && idOf({ book: editing.start }) === at.id ? { key: typing.read('last'), books: editing.books, book: editing.start } : undefined) ?? (atLines && onLines.current && idOf(onLines.current) === at.id && typing.here(lineSlot(onLines.current.key))?.touched ? onLines.current : undefined)
 
   const refresh = () =>
     load().then(
@@ -232,6 +240,70 @@ export function App() {
     setDraft(null)
     go('recipe', idOf(saved))
   }
+  /** Puts one change into the recipe as it is saved by now. Returns the recipe, or nothing when it failed. */
+  const saveLine = (record, form) =>
+    inTurn(async () => {
+      const slot = lineSlot(record.key)
+      typing.write(slot, null)
+      const latest = await load().catch(() => ({ records, choices }))
+      // Deleted in another tab: what was typed is worth keeping, as in the form.
+      const old = latest.records.find((r) => r.key === record.key) ?? record
+      const picks = form.choices ? addPicks(latest.choices, form.before, form.choices) : latest.choices
+      const known = form.branded ? learnBrands(picks, rowsOf(form).filter((row) => form.branded.includes(row.original))) : picks
+      const book = applyEdit(old.book, form, known)
+      if (JSON.stringify(book) === JSON.stringify(old.book)) return asNow(book, old.key)
+      let saved = changedRecord(old, book)
+      let others = { changed: [], lines: 0 }
+      if (form.choices) {
+        saved = fillIn([saved], withSalts(known, book.ingredients)).changed[0] ?? saved
+        others = fillIn(latest.records.filter((r) => r.key !== record.key), known)
+      }
+      const before = [old, ...latest.records.filter((r) => others.changed.some((c) => c.key === r.key))]
+      const said = ['Saved on this device.', others.lines > 0 && `${plural(others.lines, 'line', 'lines')} in other recipes got a weight too.`]
+      // The text of the whole recipe may be half typed as well. It must not undo this.
+      const whole = typing.read(slotOf(record.key))
+      const undo = () =>
+        inTurn(async () => {
+          const now = await load().catch(() => ({ choices: known }))
+          if ((await keep({ records: before, ...(known !== latest.choices && { choices: dropPicks(now.choices, latest.choices, known) }) }, 'Undone.')) && whole) typing.write(slotOf(record.key), carryOver(typing.read(slotOf(record.key)), saved.book, old.book))
+        })
+      const done = await keep({ records: [saved, ...others.changed], choices: known }, said.filter(Boolean).join(' '), undo)
+      if (!done) {
+        if (!typing.read(slot)) typing.write(slot, form)
+        return undefined
+      }
+      setDraft((now) => (now?.key === record.key ? null : now)) // It was made from the recipe as it was.
+      if (whole) typing.write(slotOf(record.key), carryOver(whole, old.book, saved.book))
+      return asNow(saved.book, saved.key)
+    })
+  const removeLine = (record, { list, id }) =>
+    inTurn(async () => {
+      const latest = await load().catch(() => ({ records }))
+      const old = latest.records.find((r) => r.key === record.key) ?? record
+      const book = dropLine(old.book, list, id)
+      const moved = book.notes.filter((n, i) => n.on !== old.book.notes[i].on).length
+      const whole = typing.read(slotOf(record.key))
+      const carry = (from, to) => whole && typing.write(slotOf(record.key), carryOver(typing.read(slotOf(record.key)), from, to))
+      const undo = async () => (await keep({ records: [old] }, 'Put back.')) && carry(book, old.book)
+      const done = await keep({ records: [changedRecord(old, book)] }, `Removed.${moved ? ` ${plural(moved, 'note', 'notes')} moved to the end.` : ''}`, undo)
+      if (done) {
+        setDraft((now) => (now?.key === record.key ? null : now))
+        carry(old.book, book)
+      }
+      return done
+    })
+  // Left by Back with a line still open: it is saved, like when going on to
+  // another line. Not on closing the page, where it waits in `typing`.
+  // What cannot be saved yet waits there too, and so does what another tab types.
+  useEffect(() => {
+    const left = onLines.current
+    onLines.current = atLines ? record : undefined
+    if (!left || left.key === onLines.current?.key) return
+    const form = typing.here(lineSlot(left.key))
+    if (!form) return
+    if (isBlank(form)) typing.write(lineSlot(left.key), null)
+    else if (!isShort(form)) saveLine(left, form)
+  }, [at, data])
   const titles = new Set(records.map((r) => slug(titleOf(r))))
   const have = (title) => titles.has(slug(title))
   const halfTyped = () => isTyped(typing.read('new')?.text)
@@ -515,6 +587,9 @@ export function App() {
   }
 
   const pals = Object.keys(friends).length > 0
+  const categories = [...new Set(mine.map((r) => r.book.recipes[0].category).filter(Boolean))]
+  // The recipes that this one can link to.
+  const othersOf = (record) => records.filter((r) => r !== record).map((r) => ({ key: r.key, id: idOf(r), title: titleOf(r) }))
   function screen() {
     if (!data) return null
     if (at.screen === 'add' || (at.screen === 'edit' && record)) {
@@ -527,7 +602,7 @@ export function App() {
           onNotes={(notes) => typing.write('new', { ...typing.read('new'), notes })}
           book={typing.read(slotOf(key))?.start ?? (key ? record.book : undefined)}
           start={typing.read(slotOf(key))?.text ?? (draft?.key === key ? typedText(draft.book) : key ? typedText(record.book) : undefined)}
-          categories={[...new Set(mine.map((r) => r.book.recipes[0].category).filter(Boolean))]}
+          categories={categories}
           checked={key && draft?.key !== key ? typedText(typing.read(slotOf(key))?.start ?? record.book) : undefined}
           onType={(text, start) => (typing.write(slotOf(key), { ...typing.read(slotOf(key)), text, start, books: placeOf(slotOf(key)) }), typing.write('last', slotOf(key)))}
           onNext={next}
@@ -551,20 +626,17 @@ export function App() {
       return <SortLines key={one} recipe={found[one]} only={found.length === 1} first={one === 0} onChange={(lines) => setFound(found.with(one, { ...found[one], lines }))} onNext={done} />
     }
     if (at.screen === 'check' && !at.id && draft) return <Checker key="draft" draft={draft} onChange={setDraft} onSave={saveChecked} />
-    if (at.screen === 'check' && record) {
-      const own = draft?.key === record.key ? draft : draftOf(record)
-      return <Checker key={record.key} draft={own} onChange={setDraft} onSave={saveChecked} />
+    if (['lines', 'check'].includes(at.screen) && record) {
+      return <Lines key={record.key} book={record.book} choices={choices} others={othersOf(record)} categories={categories} start={typing.read(lineSlot(record.key))} onType={(form) => typing.write(lineSlot(record.key), form)} onSave={(form) => saveLine(record, form)} onRemove={(form) => removeLine(record, form)} onText={() => (setToast(null), go('edit', idOf(record)))} />
     }
     if (at.screen === 'share' && record) return <Share key={record.key} book={record.book} />
     if (at.screen === 'shared' && at.id) return <Shared key={at.id} packed={at.id} records={records} onAdd={addShared} />
     if (at.screen === 'recipe' && record) {
-      const slot = `note ${record.key}`
-      const change = (book, said) => keep({ records: [changedRecord(record, book)] }, said, said && (() => keep({ records: [record] })))
       const setBooks = (ids) => {
         const flip = books.find((b) => isIn(record, b.id) !== ids.includes(b.id))
         return sortRecipes([[record.key, ids.includes(flip.id)]], flip.id)
       }
-      return <Recipe key={record.key} from={at.from} book={record.book} look={here.id} binder={binder} styles={styles} books={shelf.length > 1 && books.length > 0 ? Object.fromEntries(books.map((b) => [b.id, b.name])) : undefined} inBooks={books.filter((b) => isIn(record, b.id)).map((b) => b.id)} onBooks={setBooks} start={typing.read(slot)} others={records.filter((r) => r !== record).map((r) => ({ key: r.key, id: idOf(r), title: titleOf(r) }))} onType={(note) => typing.write(slot, note)} onNotes={(notes, said) => change({ ...record.book, notes }, said)} onSwap={(line, swap, said) => change(putSwap(record.book, line, swap, choices), said)} />
+      return <Recipe key={record.key} from={at.from} book={record.book} look={here.id} binder={binder} styles={styles} books={shelf.length > 1 && books.length > 0 ? Object.fromEntries(books.map((b) => [b.id, b.name])) : undefined} inBooks={books.filter((b) => isIn(record, b.id)).map((b) => b.id)} onBooks={setBooks} others={othersOf(record)} />
     }
     if (at.screen === 'book' && mine.length) return <Book key={here.id} id={here.id} styles={styles} onStyle={(id) => go('style', id)} name={here.id === all.id ? undefined : here.name} onName={here.id === all.id ? undefined : nameBook} book={wholeBook([...mine, ...linked])} linked={linked.map(idOf)} binder={binder} keyOf={(id) => records.find((r) => idOf(r) === id)?.key} inBinder={[...mine.filter((r) => binder?.now?.sheets[r.key]), ...alongIn(binder?.now)].map(idOf)} onMade={(ids, look) => madePdf(wholeBinder(byId(ids), look))} onFiled={filed} onHave={(ids, look) => filed({ ...wholeBinder(byId(ids), look), contents: false })} />
     if (at.screen === 'style' && mine.length && (!at.id || styles.some((s) => s.id === at.id) || typing.read(styleSlot))) {
@@ -597,16 +669,14 @@ export function App() {
       const step = at.from.findIndex((id) => records.some((r) => idOf(r) === id))
       if (step >= 0) return [titleOf(records.find((r) => idOf(r) === at.from[step])), linkTo('recipe', at.from[step], at.from.slice(step + 1))]
     }
-    if (['edit', 'check', 'share'].includes(at.screen)) return [titleOf(record), linkTo('recipe', at.id)]
+    if (['lines', 'edit', 'check', 'share'].includes(at.screen)) return [titleOf(record), linkTo('recipe', at.id)]
     if (at.screen === 'style') return ['Print this book', '#book']
     if (at.screen === 'friends' && at.from.length) return ['The book', linkTo('friends', at.id)]
     if (at.screen === 'friends' && at.id) return ['Friends', '#friends']
     return [here.name, '#recipes']
   }
-  // Corrections made from the recipe's own page, and a style that was not saved,
-  // are dropped. Typed text is kept.
+  // A style that was not saved is dropped. Typed text is kept.
   function leave() {
-    if (at.screen === 'check' && at.id) setDraft(null)
     if (at.screen === 'style') typing.write(styleSlot, null)
   }
 

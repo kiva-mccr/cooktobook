@@ -130,3 +130,11 @@ test('whatever the size of the batch, spoons are within 5% or say that they are 
 test('numbers', () => expect([0.5, 1, 1.5, 2 / 3, 1.2, 12, 0.0625].map(formatNumber)).toEqual(['½', '1', '1½', '⅔', '1.2', '12', '0.063']))
 
 test('two of a pound cake are two cakes', () => expect(scaled('1 pound cake, cubed', 2)).toEqual(['2 pound cakes, cubed', '']))
+
+test.each([
+  ['2# flour', 2, '4 lbs [1814 g] flour'],
+  ['1 half-pint milk', 2, '2 half-pints [488 g] milk'],
+  ['1 dessertspoon sugar', 2, '2 dessertspoons [17 g] sugar'],
+  ['1 knob butter', 2, '2 knobs butter'],
+  ['A squeeze of lemon', 2, '2 squeezes of lemon'],
+])('%s, %d times, with less usual units', (line, by, expected) => expect(scaled(line, by)[0]).toBe(expected))

@@ -4,6 +4,7 @@
 // - Call `again` when a setting changes: the finished PDF is then out of date,
 //   and one still being made must not appear.
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { makePdf } from '../book/background.js'
 import { FontProblem } from '../book/own-fonts.js'
 import { haveTypst } from '../book/typesetter.js'
 
@@ -14,7 +15,7 @@ export const fileName = (title) => `${title.replace(/[^\p{L}\p{N}]+/gu, '-').rep
 
 export function useMaker() {
   const [state, setState] = useState({}) // { step: 'getting' | 'setting' | 'ready' | 'failed', share, url, sheets }
-  const [have, setHave] = useState(true)
+  const [have, setHave] = useState() // undefined until it is known
   const run = useRef(0)
   useEffect(() => {
     haveTypst().then(setHave)
@@ -29,7 +30,6 @@ export function useMaker() {
     const show = (next) => mine === run.current && setState(next)
     show({ step: 'getting', share: 0 })
     try {
-      const { makePdf } = await import('../book/pdf.js')
       const pdf = await makePdf(book, options, (share) => show(share < 1 ? { step: 'getting', share } : { step: 'setting' }))
       if (mine !== run.current) return false
       setHave(true)
@@ -41,17 +41,17 @@ export function useMaker() {
       return false
     }
   }
-  return { state, have, again, make }
+  return { state, have, again, make, onHave: () => setHave(true) }
 }
 
 /** Said before the first PDF on a device. */
-export const FirstTime = ({ maker }) => !maker.have && <small>The first PDF on this device downloads 11 MB, once. After that it works offline.</small>
+export const FirstTime = ({ maker }) => maker.have === false && <small>The first PDF on this device downloads 11 MB, once. After that it works offline.</small>
 
 /** The button, or how far it is. `children` are shown under the button. */
 export function MakeButton({ maker, label = 'Make the PDF', disabled, onClick, children }) {
   const { state, have } = maker
   if (state.step === 'getting' || state.step === 'setting') {
-    const waiting = state.step === 'setting' || have
+    const waiting = state.step === 'setting' || have !== false
     return (
       <>
         <p>{waiting ? 'Setting the pages…' : `Getting the typesetter, 11 MB: ${Math.floor(state.share * 100)}%`}</p>

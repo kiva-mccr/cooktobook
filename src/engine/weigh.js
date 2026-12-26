@@ -20,23 +20,24 @@
 // - King Arthur's chart is copyrighted: add single figures with credit, never
 //   copy it wholesale.
 // - Do not round here. formatGrams() rounds for printing only.
-import { convertUnit, unitsOfMeasure } from 'parse-ingredient'
 import { isPourUnit } from './pour.js'
-import { saidAs } from './parse-line.js'
+import { allUnits, convert, saidAs, vague } from './parse-line.js'
 import table from './weights.json' with { type: 'json' }
 
 // Millilitres where they differ from the US measures.
 const measureSystems = {
   us: {},
-  metric: { cup: 250, tablespoon: 15, teaspoon: 5 },
-  australian: { cup: 250, tablespoon: 20, teaspoon: 5 },
+  metric: { cup: 250, tablespoon: 15, dessertspoon: 10, teaspoon: 5 },
+  australian: { cup: 250, tablespoon: 20, dessertspoon: 10, teaspoon: 5 },
 }
+// Not the same amount in every country.
+const national = ['gill', 'half pint', 'pint', 'quart', 'half gallon', 'gallon', 'fluid ounce']
 export const measureNames = Object.keys(measureSystems)
 
-const kindOf = (unit) => unitsOfMeasure[unit]?.type
+const kindOf = (unit) => allUnits[unit]?.type
 export const millilitres = (quantity, unit, measures = 'us') =>
-  measureSystems[measures][unit] ? quantity * measureSystems[measures][unit] : convertUnit(quantity, unit, 'milliliter')
-const inGrams = (quantity, unit) => convertUnit(quantity, unit, 'gram')
+  measureSystems[measures][unit] ? quantity * measureSystems[measures][unit] : convert(quantity, unit, 'milliliter')
+const inGrams = (quantity, unit) => convert(quantity, unit, 'gram')
 
 const plain = (text) =>
   text
@@ -219,16 +220,16 @@ export function weigh(parsed, { measures = 'us', drink = false, extra = [], pick
   if (either) return either
   const unsure = eitherOr && chosen ? [] : settled
   if (unsure.length) return result('flagged', unsure[0])
-  if (['pinch', 'dash', 'drop', 'handful'].includes(unit)) return result('skipped', 'too vague to weigh')
+  if (vague.includes(unit)) return result('skipped', 'too vague to weigh')
   if (quantity === null) return result('skipped', 'no amount')
 
   if (drink) {
-    if (['tablespoon', 'teaspoon'].includes(unit)) return result('skipped', 'spoon')
+    if (['tablespoon', 'dessertspoon', 'teaspoon'].includes(unit)) return result('skipped', 'spoon')
     if (size) return result('skipped', 'counted')
     // "4 oz strawberries" is a weight, also in a drink.
     const food = entry ?? plainEntry(parsed, extra)
     if (isPourUnit(unit) && !(food ? !food.liquid : isSolid(parsed.ingredient)) && !(kindOf(also?.unit) === 'mass' && also.unit !== 'ounce')) {
-      return measures !== 'us' && ['pint', 'quart', 'gallon'].includes(unit) ? result('flagged', 'which country\'s measure?') : result('poured', '')
+      return measures !== 'us' && national.includes(unit) ? result('flagged', 'which country\'s measure?') : result('poured', '')
     }
   }
 
@@ -257,7 +258,7 @@ export function weigh(parsed, { measures = 'us', drink = false, extra = [], pick
   }
   if (kindOf(measured.unit) !== 'volume') return result('skipped', 'counted')
   if (!entry) return result('flagged', reason)
-  if (foreign && ['pint', 'quart', 'gallon', 'fluid ounce', 'fluidounce'].includes(measured.unit)) {
+  if (foreign && national.includes(measured.unit)) {
     if (!['milliliter', 'liter'].includes(also?.unit)) return result('flagged', 'which country\'s measure?')
     return result('weighed', '', () => gramsPerMl(entry) * millilitres(also.quantity, also.unit), entry)
   }
@@ -270,6 +271,26 @@ export function weigh(parsed, { measures = 'us', drink = false, extra = [], pick
 
 // The sources measure with US cups and spoons.
 const gramsPerMl = (entry) => entry.grams / millilitres(entry.amount, entry.unit)
+
+const gramsPerOz = 28.349523
+/** Ounces as printed: "4.2 oz", "1 lb 1.2 oz", and whole ounces from two pounds on. */
+export function formatOunces(grams) {
+  const exact = grams / gramsPerOz + 1e-6
+  const oz = exact < 31.95 ? Math.round(exact * 10) / 10 : Math.round(exact)
+  const [pounds, left] = [Math.floor(oz / 16), Math.round((oz % 16) * 10) / 10]
+  return [pounds && `${pounds} lb`, (left || !pounds) && `${left} oz`].filter(Boolean).join(' ')
+}
+
+/**
+ * What to print beside an amount. In ounces it is null under half an ounce, where a
+ * spoon is more exact. `max` is for a range, or null.
+ */
+export function formatWeight(grams, max, weight = 'g') {
+  if (weight === 'oz' && (max ?? grams) < gramsPerOz / 2) return null
+  const [low, high] = [grams, max].map((g) => g && (weight === 'oz' ? formatOunces(g) : formatGrams(g)))
+  if (!high || high === low) return low
+  return `${/lb/.test(low + high) ? `${low} ` : low.replace(/ \w+$/, '')}–${/lb/.test(low + high) ? ' ' : ''}${high}`
+}
 
 /** Grams as printed: whole, or one decimal under 10 g. */
 export function formatGrams(grams) {

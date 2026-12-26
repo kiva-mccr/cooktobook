@@ -10,11 +10,11 @@ import { App } from '../src/app/app.jsx'
 import { wholeBinder } from '../src/app/binder.js'
 import { load, newRecord, save } from '../src/app/store.js'
 import { bookPages } from '../src/book/pages.js'
-import { makePdf } from '../src/book/pdf.js'
+import { makePdf } from '../src/book/background.js'
 import { noChoices } from '../src/engine/check.js'
 import { makeRecipe } from '../src/engine/recipe.js'
 
-vi.mock('../src/book/pdf.js', () => ({ makePdf: vi.fn() }))
+vi.mock('../src/book/background.js', () => ({ makePdf: vi.fn(), makePages: vi.fn() }))
 
 const user = userEvent.setup()
 const press = async (name) => user.click(await screen.findByRole('button', { name }))
@@ -79,6 +79,7 @@ test('a recipe can be in two books, and a change shows in both', async () => {
   await tick('Cocktails')
   await waitFor(async () => expect((await load()).records.find((r) => r.book.recipes[0].id === 'soup').books).toEqual(['first', 'x']))
   await follow('Edit')
+  await press('Edit as text')
   await type(/^Title/, 'Broth')
   await press('Save recipe')
   await screen.findByText('Batch size') // The saved recipe opens by itself.
@@ -267,7 +268,7 @@ test('deleting a book ends selecting', async () => {
 test('units chosen for every recipe count in a book without its own', async () => {
   await two(); localStorage.setItem('open book', 'first')
   open('#book')
-  await tick('Grams')
+  await tick('Weights')
   open('#recipe/soup')
   await tick('Cups and spoons')
   localStorage.setItem('open book', 'x')
