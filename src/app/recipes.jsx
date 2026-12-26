@@ -117,7 +117,7 @@ export function Recipes({ drive, shelf, here, everything, onOpen, onDeleteBook, 
   const isBook = many && here.id !== all.id
   const open = (
     <label class="btn plain">
-      Open a backup
+      {drive?.on ? 'Restore a backup' : 'Open a backup'}
       <input type="file" accept=".json,application/json" onChange={(e) => (e.target.files[0] && onOpenCopy(e.target.files[0]), (e.target.value = ''))} />
     </label>
   )
