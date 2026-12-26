@@ -6,6 +6,7 @@
 // - A font file is kept on the device as soon as it is added. App removes the
 //   ones no style uses when a style is saved.
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { familyOf } from '../book/background.js'
 import { addFont, FontProblem, isVariable } from '../book/own-fonts.js'
 import { black, readable } from '../book/style.js'
 import { readAnswer, request } from './ask-ai.js'
@@ -73,7 +74,6 @@ function OwnFont({ font, onChange, onBusy }) {
     setState('Reading the font…')
     onBusy(true)
     try {
-      const { familyOf } = await import('../book/pdf.js')
       const bytes = await Promise.all(files.map(async (file) => new Uint8Array(await file.arrayBuffer())))
       const family = await familyOf(bytes)
       onChange({ name: family, family, files: await Promise.all(bytes.map(addFont)), for: font?.for ?? 'titles' })

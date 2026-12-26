@@ -8,11 +8,11 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../src/app/app.jsx'
 import { load, newRecord, save } from '../src/app/store.js'
-import { makePdf } from '../src/book/pdf.js'
+import { makePdf } from '../src/book/background.js'
 import { noChoices } from '../src/engine/check.js'
 import { checkBook, makeRecipe, typedText } from '../src/engine/recipe.js'
 
-vi.mock('../src/book/pdf.js', () => ({ makePdf: vi.fn() }))
+vi.mock('../src/book/background.js', () => ({ makePdf: vi.fn(), makePages: vi.fn() }))
 
 const user = userEvent.setup()
 const press = async (name) => user.click(await screen.findByRole('button', { name }))

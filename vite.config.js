@@ -17,6 +17,7 @@ const keep = (cacheName, urlPattern, maxEntries) => ({ urlPattern, handler: 'Cac
 export default defineConfig({
   base: '/cooktobook/',
   define: { __TYPST_BYTES__: statSync(new URL(typst, import.meta.url)).size },
+  worker: { format: 'es' }, // it is in several files
   oxc: { jsx },
   optimizeDeps: { rolldownOptions: { transform: { jsx } } },
   plugins: [

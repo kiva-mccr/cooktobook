@@ -1,8 +1,8 @@
 // Purpose: choosing how the book looks, and making the PDF.
 //
 // Rules and pitfalls:
-// - The page shown beside the settings is a picture of a sample recipe, because
-//   the real one needs the 11 MB typesetter. Make the pictures again with
+// - Beside the settings are pages of the book itself (own-pages.jsx). Until the
+//   11 MB typesetter is there, that is a picture of a sample recipe. Make the pictures again with
 //   `npm run previews` when the book's design changes; a test reminds you.
 // - Every choice is remembered for each book. A new book starts with the choices
 //   made last in any book. A book keeps its look once it was printed, even if
@@ -11,8 +11,8 @@
 //   chosen for every recipe (see units.jsx).
 // - Recipes left out are remembered, not those chosen, so that a new recipe is
 //   in. They are kept by key: a new recipe can get the id of a deleted one.
-// - A style someone made has no such picture, so its page is really made
-//   (sample.jsx). `look.style` holds its id, and the PDF gets the whole style.
+// - A style someone made has no such picture, so nothing shows until
+//   then. `look.style` holds its id, and the PDF gets the whole style.
 // - Each picture file holds eight pages, one for each set of notes.
 import { useRef, useState } from 'preact/hooks'
 import { byName } from '../book/pages.js'
@@ -22,8 +22,8 @@ import { all, first, usualName } from './books.js'
 import { Filed } from './changes.jsx'
 import { Choice } from './choice.jsx'
 import { fileName, FirstTime, MakeButton, useMaker, Waiting } from './maker.jsx'
+import { OwnPages } from './own-pages.jsx'
 import { recall, remember } from './remember.js'
-import { Sample } from './sample.jsx'
 import { myUnits, UnitChoice } from './units.jsx'
 
 const pictures = import.meta.glob('./previews/*.webp', { query: '?url', import: 'default', eager: true })
@@ -133,14 +133,14 @@ export function Book({ id = first, styles: mine = [], onStyle, name, onName, boo
   // A PDF without some of the sheets in the binder is something else, such as a
   // gift booklet, so it never replaces what is known about the binder.
   const isBinder = look.binding === 'binder' && Boolean(onMade) && (!binder?.now || inBinder.every((id) => ids.has(id)))
+  const part = (list) => list.filter((row) => ids.has(row.recipeId))
+  const pages = { recipes: chosen, ingredients: part(book.ingredients), steps: part(book.steps), notes: part(book.notes) }
+  const options = { ...look, style, units, title, date: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) }
   const made = useRef() // what this PDF holds
   const left = choosing ? recipes.filter((r) => without.includes(r.id) && !chosen.includes(r)).map((r) => r.title) : []
   async function make() {
     keepLook(look)
-    const date = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
-    const part = (list) => list.filter((row) => ids.has(row.recipeId))
-    const pages = { recipes: chosen, ingredients: part(book.ingredients), steps: part(book.steps), notes: part(book.notes) }
-    if ((await maker.make(pages, { ...look, style, units, title, date })) && isBinder) made.current = onMade([...ids], { ...look, style, units })
+    if ((await maker.make(pages, options)) && isBinder) made.current = onMade([...ids], { ...look, style, units })
   }
 
   const page = kinds.reduce((sum, kind, i) => sum + (look.notes.includes(kind) ? 2 ** i : 0), 0)
@@ -208,10 +208,11 @@ export function Book({ id = first, styles: mine = [], onStyle, name, onName, boo
             <Waiting lines={waiting} />
           </div>
         </div>
-        <figure>
-          {style.id ? <Sample style={style} paper={look.paper} binding={look.binding} notes={look.notes} units={units} /> : <div class="page" role="img" aria-label="A sample page in this style" style={{ aspectRatio: look.paper === 'a4' ? '210 / 297' : '8.5 / 11', backgroundImage: `url(${pictures[`./previews/${style}-${look.paper}-${look.binding}.webp`]})`, backgroundPosition: `0 ${(page / 7) * 100}%` }} />}
-          <figcaption class="soft">A sample page in this style.</figcaption>
-        </figure>
+        {chosen.length > 0 && (
+          <OwnPages have={maker.have} onHave={maker.onHave} book={pages} options={options}>
+            {!style.id && <div class="page" role="img" aria-label="A sample page in this style" style={{ aspectRatio: look.paper === 'a4' ? '210 / 297' : '8.5 / 11', backgroundImage: `url(${pictures[`./previews/${style}-${look.paper}-${look.binding}.webp`]})`, backgroundPosition: `0 ${(page / 7) * 100}%` }} />}
+          </OwnPages>
+        )}
       </div>
       <div class="bar field" role="status">
         {left.length > 0 && chosen.length > 0 && (

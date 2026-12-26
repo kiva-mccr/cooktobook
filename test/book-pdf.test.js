@@ -9,7 +9,7 @@ import { beforeAll, expect, test, vi } from 'vitest'
 import { findLinks } from '../src/app/links.js'
 import { sheetCount } from '../src/app/maker.jsx'
 import { wholeBook } from '../src/app/store.js'
-import { makePdf } from '../src/book/pdf.js'
+import { makePdf, setPages } from '../src/book/pdf.js'
 import { makeRecipe } from '../src/engine/recipe.js'
 import { sampleBook } from './data/sample-book.js'
 
@@ -53,6 +53,45 @@ test('a long recipe continues on a second page, under its name', async () => {
   expect(second.text).toMatch(/^\s*Overnight cinnamon rolls, continued/)
   expect(second.text).toContain('Beat the cream cheese')
   expect(next.text).toContain('Buttermilk pancakes')
+})
+
+test.each(['kitchen-legible', 'editorial'])('the end of a recipe is never alone on the next page: %s', async (style) => {
+  const steps = (n) => Array.from({ length: n }, (_, i) => `Step number ${i + 1}x.`).join('\n')
+  const long = Array.from({ length: 75 }, () => 'knead').join(' ')
+  const ends = {
+    // What each kind of recipe must have on its last page, when that is not its first.
+    From: [{ source: 'Grandpa' }, (n) => [`number ${n - 1}x`, `number ${n}x`, 'From Grandpa']],
+    Step: [{}, (n) => [`number ${n - 1}x`, `number ${n}x`]],
+    Note: [{ source: 'Grandpa', notes: [['recipe', 0, 'tip', 'Freezes well.']] }, () => ['NOTES', 'Freezes well.', 'From Grandpa']],
+    Long: [{ source: 'Grandpa', last: `\n${long} well` }, () => ['knead well', 'From Grandpa']],
+  }
+  const counts = Array.from({ length: 16 }, (_, i) => i + 16)
+  const recipes = Object.entries(ends).flatMap(([name, [{ last = '', ...rest }]]) => counts.map((n) => ({ title: `${name} ${n}`, ingredients: '1 egg', steps: steps(n) + last, ...rest })))
+  const pages = await print({ style }, sampleBook(recipes))
+  for (const [name, [, expected]] of Object.entries(ends)) {
+    const last = counts.map((n) => [n, pages.find((p) => p.text.trim().startsWith(`${name} ${n}, continued`))]).filter(([, page]) => page)
+    expect(last.length, name).toBeGreaterThan(2)
+    expect(last.length, name).toBeLessThan(counts.length) // so some just fit, and one just does not
+    for (const [n, page] of last) for (const text of expected(n)) expect(page.text).toContain(text)
+  }
+})
+
+test('a long end of a recipe still fills the page before it', async () => {
+  const words = (n) => Array.from({ length: n }, (_, i) => `word${i}`).join(' ')
+  const source = 'Grandpa'
+  const few = 'Stir.\n'.repeat(6)
+  const pages = await print({}, sampleBook([
+    { title: 'One step', source, steps: words(320) },
+    { title: 'Long then short', source, steps: `${words(300)}\nEat.` },
+    { title: 'Long note', source, notes: [['recipe', 0, 'tip', words(350)]] },
+    { title: 'Steps, then a long one', source, steps: few + words(320) },
+    { title: 'Notes on the last steps', source, steps: `${few}Bake.\nEat.`, notes: [['step', 6, 'tip', words(130)], ['step', 7, 'tip', words(130)]] },
+  ].map((r) => ({ ingredients: '1 egg', ...r }))))
+  for (const title of ['One step', 'Long then short', 'Long note', 'Steps, then a long one', 'Notes on the last steps']) {
+    const first = pages.findIndex((p) => p.text.includes(title) && p.text.includes('1 egg'))
+    expect(pages[first].text, title).toContain('word100 ')
+    expect(pages[first + 2].text, title).not.toContain(`${title}, continued`)
+  }
 })
 
 test('a short step with many line breaks keeps its end', async () => {
@@ -127,7 +166,7 @@ test('awkward recipes print whole', async () => {
   const pages = await print(
     {},
     sampleBook([
-      { title: '#panic("no") *Crème* & $x$', ingredients: Array.from({ length: 90 }, (_, i) => `${i + 1} cups item${i}x`).join('\n'), steps: words.join(' '), notes: [['step', 0, 'warning', `${words.join(' ').replaceAll('word', 'care')}`]] },
+      { title: '#panic("no") *Crème* & $x$', source: 'Grandpa', ingredients: Array.from({ length: 90 }, (_, i) => `${i + 1} cups item${i}x`).join('\n'), steps: words.join(' '), notes: [['step', 0, 'warning', `${words.join(' ').replaceAll('word', 'care')}`]] },
       { title: 'Nothing but a name' },
       { title: 'Only steps', steps: 'Bake in a 9″ pan.\nCook 1/2 cup at a time.' },
     ]),
@@ -189,4 +228,20 @@ test('swaps print under their line, and a linked recipe says where it is', async
   expect([some.length, some[0].text]).toEqual([1, of(binder)])
   const alone = await print({ binding: 'binder', batch: 0.1 }, wholeBook([{ key: 'p', book: makeRecipe({ title: 'Pancakes', ingredients: '1 cup flour\nor 1/4 tsp baking soda' }) }]))
   expect(alone[0].text).toMatch(/CHECK ?Too small/)
+})
+
+// Drawing them needs a browser, so only their places are checked, against the PDF.
+test.each([
+  ['binder', 'none', ['title', 'contents', 'recipe', 'index']],
+  ['binder', 'name', ['title', 'contents', 'chapter', 'recipe', 'index']],
+  // Here the contents are on the chapter pages.
+  ['binder', 'list', ['title', 'chapter', 'recipe', 'index']],
+  ['bound', 'list', ['title', 'contents', 'chapter', 'recipe', 'index']],
+])('pages to look at before printing: %s, chapter pages %s', async (binding, sections, names) => {
+  const options = { title: 'The Kitchen Binder', binding, sections }
+  const { places } = await setPages(sampleBook(), options)
+  expect(Object.keys(places)).toEqual(names)
+  const pages = await print(options)
+  const says = { title: /^The Kitchen Binder/, contents: /^Contents/, chapter: /^Breads/, recipe: /Banana bread.*INGREDIENTS/i, index: /^Index by ingredient/ }
+  for (const name of names) expect(pages[places[name] - 1].text.trim()).toMatch(says[name])
 })

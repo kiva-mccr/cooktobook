@@ -11,10 +11,10 @@ import { makeCopy, mergeCopy, readCopy } from '../src/app/backup.js'
 import { load, newRecord, save } from '../src/app/store.js'
 import { addFont, addFontText, fontsAsText, FontProblem, keepFonts, readFont } from '../src/book/own-fonts.js'
 import { bookPages } from '../src/book/pages.js'
-import { familyOf, makePdf, makePicture } from '../src/book/pdf.js'
+import { familyOf, makePdf, makePicture } from '../src/book/background.js'
 import { makeRecipe } from '../src/engine/recipe.js'
 
-vi.mock('../src/book/pdf.js', () => ({ makePdf: vi.fn(), makePicture: vi.fn(), familyOf: vi.fn() }))
+vi.mock('../src/book/background.js', () => ({ makePdf: vi.fn(), makePages: vi.fn(), makePicture: vi.fn(), familyOf: vi.fn() }))
 
 const user = userEvent.setup()
 const press = async (name) => user.click(await screen.findByRole('button', { name }))
