@@ -10,7 +10,7 @@ import { Moved, stateOf } from './sync.jsx'
 const { compare: byName } = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
 
 /** The name of the open book. Tapping it lists the others, and what can be done with this one. */
-function Switcher({ shelf, here, everything, onOpen, onDeleteBook }) {
+function Switcher({ shelf, here, everything, sharing, alone, onOpen, onDeleteBook }) {
   const [open, setOpen] = useState(false)
   const box = useRef()
   const button = useRef()
@@ -44,11 +44,13 @@ function Switcher({ shelf, here, everything, onOpen, onDeleteBook }) {
           <li><a href="#new">Start another book</a></li>
           {here.id !== all.id && (
             <>
-              {everything.length > 0 && <li class="apart"><a href="#choose">Choose recipes for this book</a></li>}
+              {sharing && everything.length > 0 && <li class="apart"><a href="#share-book">Share this book</a></li>}
+              {everything.length > 0 && <li class={sharing ? '' : 'apart'}><a href="#choose">Choose recipes for this book</a></li>}
               <li class={everything.length ? '' : 'apart'}><a href="#rename">Rename this book</a></li>
               <li><button onClick={() => (setOpen(false), onDeleteBook())}>Delete this book</button></li>
             </>
           )}
+          {alone && <li class="apart"><a href="#friends">What friends are making</a></li>}
         </ul>
       )}
     </div>
@@ -105,7 +107,8 @@ export function ChooseRecipes({ here, everything, onSave }) {
 // `records` are the recipes of the book that is open (`here`), `sheets` those that its binder is about, and `everything`
 // those of all books. With one book only, nothing is said about other books.
 // `drive` is the online storage (see sync.jsx), if the site has any.
-export function Recipes({ drive, shelf, here, everything, onOpen, onDeleteBook, records, sheets, binder, onFiled, onForget, onSaveCopy, onOpenCopy, onTakeOut, onDelete }) {
+// `alone`: there are no friends yet, so the way to them is in the menu.
+export function Recipes({ drive, alone, shelf, here, everything, onOpen, onDeleteBook, records, sheets, binder, onFiled, onForget, onSaveCopy, onOpenCopy, onTakeOut, onDelete }) {
   const [wanted, setWanted] = useState('')
   // The keys of the selected recipes, or null when not selecting.
   const [on, setOn] = useState(null)
@@ -170,7 +173,7 @@ export function Recipes({ drive, shelf, here, everything, onOpen, onDeleteBook, 
   return (
     <>
       <div class="row split">
-        <Switcher shelf={shelf} here={here} everything={everything} onOpen={(id) => (setWanted(''), setOn(null), onOpen(id))} onDeleteBook={() => (setWanted(''), setOn(null), onDeleteBook())} />
+        <Switcher shelf={shelf} here={here} everything={everything} sharing={Boolean(drive)} alone={alone} onOpen={(id) => (setWanted(''), setOn(null), onOpen(id))} onDeleteBook={() => (setWanted(''), setOn(null), onDeleteBook())} />
         {!selecting && <a class="btn go" href="#add">Add a recipe</a>}
       </div>
       {drive?.on && drive.moved && <Moved drive={drive} />}

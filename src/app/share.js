@@ -1,5 +1,6 @@
 // Purpose: puts one recipe inside a link, and takes it out again. Nothing is
-// stored online: the part after # is never sent to the site.
+// stored online: the part after # is never sent to the site. A shared book
+// (friends.js) holds its recipes in the same form.
 //
 // Rules and pitfalls:
 // - The parts and weights travel along, not only the text, so that a friend sees
@@ -40,29 +41,18 @@ const canCount = ({ unit, size, also, status }) => [unit, size?.unit, also?.unit
 
 const bare = ({ id, recipeId, order, link, ...row }) => row
 
-/** The recipe as text for a link. Fails when a friend could not open it. */
-export async function pack(book, { stories = false } = {}) {
+/** One recipe without its ids, ready to send. */
+export function toPlain(book, { stories = false } = {}) {
   const [{ id, photo, ...recipe }] = book.recipes
   const [ingredients, steps] = [inOrder(book.ingredients), inOrder(book.steps)]
   const places = [...ingredients, ...steps].map((row) => row.id)
   const notes = book.notes.filter((n) => stories || n.kind !== 'story').map((n) => ({ on: isWhole(n) ? n.on : places.indexOf(n.on), kind: n.kind, text: n.text }))
-  const plain = new TextEncoder().encode(JSON.stringify({ version: ingredients.some((row) => row.swap) ? version : 2, recipe, ingredients: ingredients.map(bare), steps: steps.map(bare), notes }))
-  const bytes = await through(plain, new CompressionStream('deflate-raw'))
-  const packed = btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-  await unpack(packed)
-  return packed
+  return { version: ingredients.some((row) => row.swap) ? version : 2, recipe, ingredients: ingredients.map(bare), steps: steps.map(bare), notes }
 }
 
-/** The recipe in a link, as a book of its own. `taken` are the recipe ids in use. */
-export async function unpack(packed, taken = []) {
-  let data
-  try {
-    const bytes = Uint8Array.from(atob(packed.replace(/[^\w-]+$/, '').replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))
-    data = JSON.parse(new TextDecoder().decode(await through(bytes, new DecompressionStream('deflate-raw'))))
-  } catch {
-    throw new Error('This link is not complete. Ask for it again, and copy all of it.')
-  }
-  if (data?.version > version) throw new Error('This link was made by a newer CookToBook. Reload the page and try again.')
+/** That recipe as a book of its own again. `taken` are the recipe ids in use. */
+export function fromPlain(data, taken = []) {
+  if (data?.version > version) throw new Error('This was shared by a newer CookToBook. Reload the page and try again.')
   try {
     const recipeId = freeId(slug(data.recipe.title), taken)
     const rows = (list) => list.map((row, i) => ({ ...row, id: newId(), recipeId, order: i + 1 }))
@@ -77,4 +67,24 @@ export async function unpack(packed, taken = []) {
     if (!checkBook(book).length && ingredients.every(canCount)) return book
   } catch {}
   throw new Error('This recipe cannot be read from the link.')
+}
+
+/** The recipe as text for a link. Fails when a friend could not open it. */
+export async function pack(book, options) {
+  const bytes = await through(new TextEncoder().encode(JSON.stringify(toPlain(book, options))), new CompressionStream('deflate-raw'))
+  const packed = btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  await unpack(packed)
+  return packed
+}
+
+/** The recipe in a link, as fromPlain() gives it. */
+export async function unpack(packed, taken) {
+  let data
+  try {
+    const bytes = Uint8Array.from(atob(packed.replace(/[^\w-]+$/, '').replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))
+    data = JSON.parse(new TextDecoder().decode(await through(bytes, new DecompressionStream('deflate-raw'))))
+  } catch {
+    throw new Error('This link is not complete. Ask for it again, and copy all of it.')
+  }
+  return fromPlain(data, taken)
 }

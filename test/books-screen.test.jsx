@@ -205,7 +205,7 @@ test('the list of books closes with Escape and when the focus leaves it', async 
   expect(screen.queryByRole('link', { name: 'Start another book' })).toBe(null)
   expect(document.activeElement.textContent).toBe('Family')
   await press('Family')
-  for (let i = 0; i < 7; i++) await user.tab()
+  for (let i = 0; i < 8; i++) await user.tab()
   expect(screen.queryByRole('link', { name: 'Start another book' })).toBeTruthy()
   await user.tab()
   await waitFor(() => expect(screen.queryByRole('link', { name: 'Start another book' })).toBe(null))

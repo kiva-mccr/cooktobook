@@ -24,7 +24,7 @@ Each step should leave something usable on its own.
 - [x] **Importers, text:** paste recipes or open a Word file, one or many at once.
 - [ ] **Importers, photos** of printed pages.
 - [x] **Sharing a recipe by link.** The recipe is inside the link, so there is no server.
-- [ ] **Friends:** a link to a whole book that keeps up with it, and a page with your friends' books. The copy stays in the sharer's own Google Drive, so Google Drive sync has to work first.
+- [x] **Friends:** a link to a whole book that keeps up with it, and a page with your friends' books. There is no server: the copy is in the sharer's own Dropbox, and friends need no account.
 - [ ] **Shared fixes:** ask once, then share ingredient matches anonymously. They only show which names to look up; weights still come from King Arthur or USDA. Build it just before opening to the public.
 - [ ] **Open it to the public.**
 
@@ -32,6 +32,7 @@ Later, maybe: nutrition, baker's percentages.
 
 ## Ideas, not approved yet
 
+- A place to paste a friend's link. On an iPhone a link opens in Safari, not in the app on the home screen, so without sync the friend is only added in Safari.
 - “Print the changes” does not offer a linked recipe that is in another book; “Print this book” does.
 - Sync does not carry your own styles and fonts yet; a backup does.
 - Fill the commonest gaps in the weight table (rice vinegar, fish sauce, arborio rice, chopped dill, chives, plain "cornmeal"). In 20,000 random New York Times lines, 24% of cup and spoon lines had a name the table cannot match; the 50 commonest names make up about a fifth of those.
@@ -45,7 +46,8 @@ Later, maybe: nutrition, baker's percentages.
 - Google sign-in from a static page, and Google's review before going public.
 - Reading text from phone photos in the browser.
 - Whether messaging apps keep a recipe's link whole. Of 123 home recipes half are under 1,200 characters, and the longest is 2,800.
-- Opening a Google Drive file to anyone with its link, and reading it without signing in.
+- Sharing a book from a real Dropbox account. A made-up one was used in the tests.
+- Sharing a book from Google Drive or OneDrive: whether a friend can read it without signing in. Until then, only Dropbox offers it.
 
 ## Still open
 

@@ -17,6 +17,7 @@ export async function device(service) {
   const { moveOnce, syncOnce, tellOld } = await import('../../src/app/exchange.js')
   const services = await import('../../src/app/services.js')
   const { waiting } = await import('../../src/app/merge.js')
+  const friends = await import('../../src/app/friends.js')
   const here = (work) => async (...args) => {
     vi.stubGlobal('indexedDB', database)
     return work(...args)
@@ -25,7 +26,14 @@ export async function device(service) {
   // `self.account`: they signed in with another one.
   const at = (id) => ({ service: services.serviceOf(id), pass: { ...passes[id], ...(self.account && { account: self.account }) } })
   const now = async () => (await self.load()).drive?.service ?? service
+  const on = (work) => here(async (...args) => {
+    const { service: to, pass } = at(await now())
+    return work(to, pass, ...args)
+  })
   const self = {
+    share: on(friends.startShare),
+    unshare: on(friends.stopShare),
+    publish: on(friends.publish),
     load: here(store.load),
     save: here(store.save),
     sync: here(async (options) => {
