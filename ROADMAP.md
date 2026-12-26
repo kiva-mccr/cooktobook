@@ -60,6 +60,7 @@ Later, maybe: nutrition, baker's percentages.
 
 ## Known problems
 
+- Making the PDF of a big book many times without reloading the page fills up its memory, and then no PDF can be made until a reload. In a test, a book of 200 recipes failed on the sixth time. A background worker that is closed after each book would solve it.
 - Deleting an ingredient by hand in the spreadsheet, but not its swaps, gives them to the line above.
 - The book prints emoji, and Chinese, Japanese, Hebrew and Arabic letters, as empty boxes.
 - A line with a second packed amount, such as "8 ounces Gruyère, about 2 loosely packed cups", gets marks that overlap. A recipe with one is refused when a saved copy is opened.

@@ -193,10 +193,14 @@
   if last > 1 and length(texts.at(-2)) + length(texts.at(-1)) < 500 { (last - 1,) }
 }
 
-// Fits on a page for sure, going by its number of letters. Measuring takes time.
-#let is-brief(r) = {
-  let texts = (r.title * 4, r.intro, ..r.steps.map(s => s.text), ..r.notes.map(n => n.text), ..r.ingredients.map(i => i.before + i.after))
-  r.ingredients.all(i => "swaps" not in i) and texts.map(t => length(t) + 70).sum() < 2000
+// About how much of a page a recipe takes, going by its number of letters.
+#let rough-share(r, height) = {
+  let line = reading-width / (size * 0.5) // letters
+  let texts = (r.intro, ..r.steps.map(s => s.text), ..r.notes.map(n => n.text))
+  let half-lines = r.ingredients.map(i => calc.max(1, length(i.before + i.after) / line * 2 + 0.2) + 2 * i.at("swaps", default: ()).len())
+  let sections = (..r.ingredients, ..r.steps).map(row => row.section).dedup().len()
+  let lines = 9 + 2 * sections + half-lines.sum(default: 0) / 2 + texts.map(t => calc.max(1, length(t) / line + 0.3) + 0.4).sum()
+  lines * 1.2 * size / height
 }
 
 // `air` is the share of the usual gaps between lines, steps and headings.
@@ -253,13 +257,13 @@
   [#metadata(none) #anchor(r.id)]
   // Smaller gaps, never smaller text, if that keeps the recipe on one page.
   let body = recipe-body.with(r, chapter)
-  if is-brief(r) { body(1) } else {
-    layout(area => {
-      let fits(air) = measure(block(width: area.width, body(air))).height <= area.height
-      let air = (1, 0.95, 0.9, 0.85, 0.8).find(fits)
-      body(if air == none { 1 } else { air })
-    })
-  }
+  layout(area => {
+    // Measuring takes time and memory, so only where it can matter.
+    let share = rough-share(r, area.height)
+    let near = share > 0.82 and share < 1.4
+    let fits(air) = measure(block(width: area.width, body(air))).height <= area.height
+    body(if not near or fits(1) or not fits(0.8) { 1 } else { (0.95, 0.9, 0.85, 0.8).find(fits) })
+  })
 }
 
 // The book
@@ -338,14 +342,17 @@
 #if data.titles.len() > 0 { part("Index by title") }
 #for id in data.titles { entry(id, recipes.at(id).title) }
 
-#if data.titles.len() > 0 { part("Index by ingredient") }
-#set text(size: size - 1.5pt)
-#columns(2, gutter: 30pt, for i in data.index {
-  block(above: 1.1em, below: 0.6em, sticky: true, strong(i.name))
-  for id in i.recipes {
-    block(below: 0.6em, inset: (left: 0.9em), linked(id, {
-      recipes.at(id).title
-      if place-of(id) != "" [, #place-of(id)]
-    }))
-  }
-})
+// Even an empty list takes some room, and so another page after a full one.
+#if data.titles.len() > 0 {
+  part("Index by ingredient")
+  set text(size: size - 1.5pt)
+  columns(2, gutter: 30pt, for i in data.index {
+    block(above: 1.1em, below: 0.6em, sticky: true, strong(i.name))
+    for id in i.recipes {
+      block(below: 0.6em, inset: (left: 0.9em), linked(id, {
+        recipes.at(id).title
+        if place-of(id) != "" [, #place-of(id)]
+      }))
+    }
+  })
+}

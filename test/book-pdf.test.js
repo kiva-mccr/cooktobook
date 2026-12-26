@@ -97,6 +97,14 @@ test.each(['kitchen-legible', 'editorial'])('gaps close a little when that keeps
   for (const r of long) expect(r.gap).toBeCloseTo(usual.gap)
 })
 
+test('no empty page follows a full one when a recipe is printed alone', async () => {
+  for (let n = 17; n < 27; n++) {
+    const steps = Array.from({ length: n }, (_, i) => `Step number ${i + 1}x.`).join('\n')
+    const pages = await print({ batch: 0.5 }, sampleBook([{ title: 'Buns', ingredients: '3 eggs\n1 cup flour', steps }]))
+    for (const page of pages) expect(page.text, `${n} steps`).toMatch(/number \d+x/)
+  }
+})
+
 test('a long end of a recipe still fills the page before it', async () => {
   const words = (n) => Array.from({ length: n }, (_, i) => `word${i}`).join(' ')
   const source = 'Grandpa'
