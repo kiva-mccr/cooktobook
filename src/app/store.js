@@ -11,7 +11,8 @@
 //   { id, name, changed }) and what is in each book's printed binder (see
 //   binder.js). The first book's binder is "binder", another's is "binder <id>".
 //   "styles" are the book styles people made (src/book/style.js); their font
-//   files are in src/book/own-fonts.js.
+//   files are in src/book/own-fonts.js. "wears" says which style each book is
+//   printed in, as { [book id]: name or id of the style }.
 //   "friends" are the addresses of friends' books, as { [token]: true }, and
 //   "shares" my books that friends can see, by book id (see friends.js).
 //   All are missing until there is something to keep. "drive" is what
@@ -22,7 +23,8 @@
 //   people have saved.
 import { openDB } from 'idb'
 import { noChoices } from '../engine/check.js'
-import { first, usualName } from './books.js'
+import { all, first, usualName } from './books.js'
+import { usualStyle } from '../book/style.js'
 import { linksInside } from './links.js'
 import { recall } from './remember.js'
 
@@ -55,7 +57,8 @@ async function read(tx) {
   })
   const setting = (name) => values[names.indexOf(name)]
   const drive = setting('drive')
-  return { records, choices: setting('choices') ?? noChoices, books: setting('books') ?? [onlyBook()], styles: setting('styles') ?? [], friends: setting('friends') ?? {}, shares: setting('shares') ?? {}, binders, ...(drive && { drive }) }
+  const books = setting('books') ?? [onlyBook()]
+  return { records, choices: setting('choices') ?? noChoices, books, styles: setting('styles') ?? [], wears: setting('wears') ?? wornBefore(books), friends: setting('friends') ?? {}, shares: setting('shares') ?? {}, binders, ...(drive && { drive }) }
 }
 export const load = async () => read((await open()).transaction(['recipes', 'settings']))
 
@@ -65,9 +68,21 @@ function onlyBook() {
   return { id: first, name: recall('book')?.title?.trim() || usualName, changed: new Date(0).toISOString() }
 }
 
+// Before it was kept here, the browser only remembered the style with the other
+// choices for printing (see book.jsx). The usual style may not have been chosen.
+function wornBefore(books) {
+  const wears = {}
+  for (const { id } of [...books, all]) {
+    const style = recall(id === first ? 'book' : `book ${id}`)?.style
+    const name = style?.id ?? style
+    if (typeof name === 'string' && name !== usualStyle) wears[id] = name
+  }
+  return wears
+}
+
 /**
  * Saves records, removes the keys in `gone`, and saves `choices`, `books`, `styles`,
- * `friends`, `shares`, `drive` and `binders` (by book id) if given. A binder or drive of null is
+ * `wears`, `friends`, `shares`, `drive` and `binders` (by book id) if given. A binder or drive of null is
  * removed.
  */
 export const save = (changes) => update(() => changes)
@@ -77,13 +92,14 @@ export async function update(change) {
   const db = await open()
   const tx = db.transaction(['recipes', 'settings'], 'readwrite')
   // Without a reader, nothing has to be read first.
-  const { records = [], gone = [], choices, books, styles, friends, shares, binders = {}, drive } = change(change.length ? await read(tx) : undefined)
+  const { records = [], gone = [], choices, books, styles, wears, friends, shares, binders = {}, drive } = change(change.length ? await read(tx) : undefined)
   const recipes = tx.objectStore('recipes')
   const work = [...records.map((record) => recipes.put(record)), ...gone.map((key) => recipes.delete(key))]
   const settings = tx.objectStore('settings')
   if (choices) work.push(settings.put(choices, 'choices'))
   if (books) work.push(settings.put(books, 'books'))
   if (styles) work.push(settings.put(styles, 'styles'))
+  if (wears) work.push(settings.put(wears, 'wears'))
   if (friends) work.push(settings.put(friends, 'friends'))
   if (shares) work.push(settings.put(shares, 'shares'))
   if (drive !== undefined) work.push(drive ? settings.put(drive, 'drive') : settings.delete('drive'))

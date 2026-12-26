@@ -22,6 +22,10 @@
 //                         read() gave. Throws Overtaken if it can tell that the
 //                         file has changed since
 //   link(file)            where the user can open it
+//   fonts                 for services that keep font files too:
+//     list(pass)               the files: { hash, at }
+//     read(pass, hash)         the bytes, or null when it is gone
+//     write(pass, hash, bytes), remove(pass, hash)
 //   sharing               for services where a friend can read a file without an account:
 //     make(pass, name, text)   { file, url } of a new file that anyone with the link can read
 //     write(pass, file, text)  replaces the text. False when the file is gone

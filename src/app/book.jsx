@@ -7,6 +7,9 @@
 // - Every choice is remembered for each book. A new book starts with the choices
 //   made last in any book. A book keeps its look once it was printed, even if
 //   nothing was changed: its binder is in that look.
+// - Which style a book has is also kept with the recipes (`wears`) and synced. That
+//   one counts. Change it only when a style is chosen here, or the book has none yet:
+//   otherwise an old choice would undo one from another device.
 // - Units are not among them: until a book has its own, it follows the units
 //   chosen for every recipe (see units.jsx).
 // - Recipes left out are remembered, not those chosen, so that a new recipe is
@@ -14,9 +17,9 @@
 // - A style someone made has no such picture, so nothing shows until
 //   then. `look.style` holds its id, and the PDF gets the whole style.
 // - Each picture file holds eight pages, one for each set of notes.
-import { useRef, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { byName } from '../book/pages.js'
-import { choicesOf } from '../book/style.js'
+import { choicesOf, readyStyles, usualStyle } from '../book/style.js'
 import { isDrink } from '../engine/recipe.js'
 import { all, first, usualName } from './books.js'
 import { Filed } from './changes.jsx'
@@ -29,7 +32,7 @@ import { myUnits, UnitChoice } from './units.jsx'
 const pictures = import.meta.glob('./previews/*.webp', { query: '?url', import: 'default', eager: true })
 const kinds = ['story', 'tip', 'warning']
 
-const usual = { title: usualName, subtitle: '', style: 'kitchen-legible', paper: 'us-letter', binding: 'binder', sections: 'none', notes: kinds }
+const usual = { title: usualName, subtitle: '', style: usualStyle, paper: 'us-letter', binding: 'binder', sections: 'none', notes: kinds }
 const aboutSections = ({ sections, binding }) => {
   if (sections === 'none') return 'A page before each chapter, such as Appetizers.'
   if (sections === 'list' && binding === 'binder') return 'Adds no pages: the contents sheet of each chapter moves to the front of that chapter.'
@@ -37,13 +40,21 @@ const aboutSections = ({ sections, binding }) => {
 }
 const slot = (id) => (id === first ? 'book' : `book ${id}`)
 const saved = (id) => recall(slot(id)) ?? {}
-/** How this book looked last time. A new one starts with the choices made last. */
-export function remembered(id = first, binder) {
+const nameOf = (style) => style?.id ?? style
+/** `look` in the style that the book wears, with the units of that style when it was chosen on another device. */
+function dressed(look, wear, styles, printed) {
+  if (!wear || wear === nameOf(look.style)) return look
+  const mine = styles.find((s) => s.id === wear)
+  const style = mine ?? (printed?.id === wear ? printed : undefined)
+  return { ...look, style: mine || !style ? wear : style, ...(style && { units: style.units }) }
+}
+/** How this book looked last time, in the style it `wears`. A new one starts with the choices made last. */
+export function remembered(id = first, binder, { wears = {}, styles = [] } = {}) {
   const { style = usual.style, paper = usual.paper } = saved(first)
   const printed = binder?.now ?? binder?.made
-  return { ...usual, style, paper, ...recall('last look'), ...(printed && { ...printed.look, binding: 'binder' }), ...saved(id) }
+  const look = { ...usual, style, paper, ...recall('last look'), ...(printed && { ...printed.look, binding: 'binder' }), ...saved(id) }
+  return dressed(look, wears[id], styles, printed?.look.style)
 }
-export const readyStyles = { 'kitchen-legible': 'Kitchen legible', editorial: 'Editorial' }
 /** The style itself. One that is gone becomes the usual one. */
 export function styleOf(style, styles = []) {
   if (Object.hasOwn(readyStyles, style?.id ?? style)) return style
@@ -55,8 +66,8 @@ export function useStyle(id, { id: style, units }) {
   remember('last look', { ...recall('last look'), style })
 }
 /** What a new style starts from. */
-export function newStyle(id, binder, styles) {
-  const look = remembered(id, binder)
+export function newStyle(id, binder, { wears, styles }) {
+  const look = remembered(id, binder, { wears, styles })
   const style = styleOf(look.style, styles)
   const { font, ...choices } = choicesOf[style] ?? style
   return { ...choices, id: crypto.randomUUID(), name: 'My style', changed: new Date().toISOString(), units: look.units ?? myUnits() }
@@ -82,8 +93,8 @@ function reached(some, { recipes, ingredients }) {
 // to. `inBinder` are the ids of the recipes in the printed binder, and `keyOf` gives
 // the key of a recipe's record. The title of a
 // book is also its name, so changing one changes the other.
-export function Book({ id = first, styles: mine = [], onStyle, name, onName, book, linked = [], binder, keyOf = (recipe) => recipe, inBinder = [], onMade, onFiled, onHave }) {
-  const [look, setLook] = useState(() => ({ ...remembered(id, binder), ...(name && { title: name }) }))
+export function Book({ id = first, styles: mine = [], wears, onWear, onStyle, name, onName, book, linked = [], binder, keyOf = (recipe) => recipe, inBinder = [], onMade, onFiled, onHave }) {
+  const [look, setLook] = useState(() => ({ ...remembered(id, binder, { wears, styles: mine }), ...(name && { title: name }) }))
   const style = styleOf(look.style, mine)
   // The binder may be in a style that is not on this device, or deleted.
   const styles = style.id && !mine.some((s) => s.id === style.id) ? [...mine, style] : mine
@@ -106,13 +117,21 @@ export function Book({ id = first, styles: mine = [], onStyle, name, onName, boo
     const next = { ...look, ...part }
     setLook(next)
     again()
-    keepLook(next)
+    keepLook(next, 'style' in part)
   }
-  function keepLook(now) {
+  // Another device or tab chose a style for this book.
+  const wear = wears?.[id]
+  useEffect(() => {
+    if (!wear || wear === nameOf(look.style)) return
+    setLook((now) => dressed(now, wear, mine, binder?.now?.look.style))
+    again()
+  }, [wear])
+  function keepLook(now, chosen) {
     // A style that only the binder has is kept whole, or it would be lost.
     const whole = styleOf(now.style, styles)
     const next = { ...now, style: mine.includes(whole) ? whole.id : whole }
     remember(slot(id), next)
+    if (chosen || !wear) onWear?.(nameOf(next.style))
     const { title, subtitle, units, ...choices } = next
     remember('last look', choices)
   }

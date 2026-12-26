@@ -37,7 +37,7 @@ beforeEach(async () => {
   URL.createObjectURL = vi.fn(() => 'blob:page')
   URL.revokeObjectURL = vi.fn()
   await keepFonts([])
-  await save({ gone: (await load()).records.map((r) => r.key), records: [newRecord(makeRecipe({ title: 'Soup', ingredients: '1 cup milk' }))], styles: [], binders: { first: null } })
+  await save({ gone: (await load()).records.map((r) => r.key), records: [newRecord(makeRecipe({ title: 'Soup', ingredients: '1 cup milk' }))], styles: [], wears: {}, binders: { first: null } })
 })
 afterEach(() => act(cleanup))
 
@@ -82,6 +82,30 @@ test('a printed recipe uses the style of its book', async () => {
   open('#recipe/soup')
   await press('Print this recipe')
   await waitFor(() => expect(makePdf.mock.calls[0]?.[1].style.letters).toBe('sturdy'))
+})
+
+test('a style chosen on another device is used here, with its units, also while the page is open', async () => {
+  const style = (id, name) => ({ id, name, changed: '2026-01-02T00:00:00.000Z', letters: 'warm', size: 'medium', title: 'left', steps: 'circles', weights: 'bold', color: '#1f3a68', units: { food: 'grams', drink: 'both' } })
+  open()
+  await tick('Editorial')
+  await waitFor(async () => expect((await load()).wears).toEqual({ first: 'editorial' }))
+  cleanup()
+  await save({ styles: [style('a', 'Beach'), style('b', 'Hills')], wears: { first: 'a' } })
+  open()
+  expect((await screen.findByLabelText('Beach')).checked).toBe(true)
+  expect(screen.getByLabelText('Weights').checked).toBe(true)
+  await press('Make the PDF')
+  await screen.findByText('Your book is ready.')
+  const channel = new BroadcastChannel('cooktobook')
+  await save({ wears: { first: 'b' } })
+  channel.postMessage('saved')
+  await waitFor(() => expect(screen.getByLabelText('Hills').checked).toBe(true))
+  expect(screen.queryByText('Your book is ready.')).toBe(null)
+  // Another choice does not bring the old style back.
+  await tick('A4')
+  await waitFor(() => expect(JSON.parse(localStorage.book)).toMatchObject({ style: 'b', paper: 'a4' }))
+  expect((await load()).wears).toEqual({ first: 'b' })
+  channel.close()
 })
 
 test('two styles never have the same name', async () => {

@@ -17,6 +17,8 @@ export async function device(service) {
   const { moveOnce, syncOnce, tellOld } = await import('../../src/app/exchange.js')
   const services = await import('../../src/app/services.js')
   const { waiting } = await import('../../src/app/merge.js')
+  const { carryFonts } = await import('../../src/app/font-files.js')
+  const { addFont, readFont } = await import('../../src/book/own-fonts.js')
   const friends = await import('../../src/app/friends.js')
   const here = (work) => async (...args) => {
     vi.stubGlobal('indexedDB', database)
@@ -34,6 +36,9 @@ export async function device(service) {
     share: on(friends.startShare),
     unshare: on(friends.stopShare),
     publish: on(friends.publish),
+    carryFonts: on(carryFonts),
+    addFont: here(addFont),
+    readFont: here(readFont),
     load: here(store.load),
     save: here(store.save),
     sync: here(async (options) => {

@@ -24,10 +24,11 @@ import { dropLine, freeId, isDrink, makeRecipe, newId, reviseRecipe, rulesOf, se
 import { sortPhoto } from '../engine/photo-text.js'
 import { isOn, linesOf, regroup, sortText, titleOf as foundTitle, typedOf } from '../engine/sort-text.js'
 import { addFontText, fontsAsText, keepFonts } from '../book/own-fonts.js'
+import { freeName } from '../book/style.js'
 import { makeCopy, mergeCopy, readCopy, rename } from './backup.js'
 import { wholeBinder } from './binder.js'
 import { all, idOf, isIn, shelfOf, titleOf, withBook } from './books.js'
-import { Book, newStyle, readyStyles, remembered, useStyle } from './book.jsx'
+import { Book, newStyle, remembered, useStyle } from './book.jsx'
 import { BringBox, Found, Paste, Reading, SortLines } from './bring.jsx'
 import { Changes } from './changes.jsx'
 import { Checker } from './checker.jsx'
@@ -123,7 +124,7 @@ export function App() {
     } catch {}
   })
   const records = useMemo(() => findLinks(data?.records ?? []), [data])
-  const { choices = noChoices, books = [], styles = [], binders = {}, friends = {}, shares = {} } = data ?? {}
+  const { choices = noChoices, books = [], styles = [], wears = {}, binders = {}, friends = {}, shares = {} } = data ?? {}
   const shelf = shelfOf(books, records)
   const here = shelf.find((b) => b.id === open) ?? shelf[0]
   const mine = records.filter((r) => isIn(r, here.id))
@@ -576,13 +577,10 @@ export function App() {
     await inTurn(async () => {
       const latest = await load().catch(() => ({ styles, binders }))
       const others = latest.styles.filter((s) => s.id !== style.id)
-      const taken = (name) => [...Object.values(readyStyles), ...others.map((s) => s.name)].some((n) => slug(n) === slug(name))
-      const name = style.name.trim() || 'My style'
-      let free = name
-      for (let n = 2; taken(free); n++) free = `${name} ${n}`
+      const free = freeName(style.name.trim() || 'My style', others.map((s) => s.name))
       const made = { ...style, name: free, changed: new Date().toISOString() }
       const list = latest.styles.some((s) => s.id === made.id) ? latest.styles.map((s) => (s.id === made.id ? made : s)) : [...latest.styles, made]
-      if (!(await keep({ styles: list }, `Saved the style “${free}”.`))) return
+      if (!(await keep({ styles: list, wears: { ...latest.wears, [here.id]: made.id } }, `Saved the style “${free}”.`))) return
       useStyle(here.id, made)
       typing.write(styleSlot, null)
       go('book')
@@ -591,6 +589,7 @@ export function App() {
     }).catch(() => {})
     savingStyle.current = false
   }
+  const wear = (style) => inTurn(async () => keep({ wears: { ...(await load().catch(() => ({ wears }))).wears, [here.id]: style } }))
   const deleteStyle = (style) =>
     inTurn(async () => {
       const { styles: list } = await load().catch(() => ({ styles }))
@@ -693,14 +692,14 @@ export function App() {
         const flip = books.find((b) => isIn(record, b.id) !== ids.includes(b.id))
         return sortRecipes([[record.key, ids.includes(flip.id)]], flip.id)
       }
-      return <Recipe key={record.key} from={at.from} book={record.book} look={here.id} binder={binder} styles={styles} books={shelf.length > 1 && books.length > 0 ? Object.fromEntries(books.map((b) => [b.id, b.name])) : undefined} inBooks={books.filter((b) => isIn(record, b.id)).map((b) => b.id)} onBooks={setBooks} others={othersOf(record)} />
+      return <Recipe key={record.key} from={at.from} book={record.book} look={here.id} binder={binder} styles={styles} wears={wears} books={shelf.length > 1 && books.length > 0 ? Object.fromEntries(books.map((b) => [b.id, b.name])) : undefined} inBooks={books.filter((b) => isIn(record, b.id)).map((b) => b.id)} onBooks={setBooks} others={othersOf(record)} />
     }
-    if (at.screen === 'book' && mine.length) return <Book key={here.id} id={here.id} styles={styles} onStyle={(id) => go('style', id)} name={here.id === all.id ? undefined : here.name} onName={here.id === all.id ? undefined : nameBook} book={wholeBook([...mine, ...linked])} linked={linked.map(idOf)} binder={binder} keyOf={(id) => records.find((r) => idOf(r) === id)?.key} inBinder={[...mine.filter((r) => binder?.now?.sheets[r.key]), ...alongIn(binder?.now)].map(idOf)} onMade={(ids, look) => madePdf(wholeBinder(byId(ids), look))} onFiled={filed} onHave={(ids, look) => filed({ ...wholeBinder(byId(ids), look), contents: false })} />
+    if (at.screen === 'book' && mine.length) return <Book key={here.id} id={here.id} styles={styles} wears={wears} onWear={wear} onStyle={(id) => go('style', id)} name={here.id === all.id ? undefined : here.name} onName={here.id === all.id ? undefined : nameBook} book={wholeBook([...mine, ...linked])} linked={linked.map(idOf)} binder={binder} keyOf={(id) => records.find((r) => idOf(r) === id)?.key} inBinder={[...mine.filter((r) => binder?.now?.sheets[r.key]), ...alongIn(binder?.now)].map(idOf)} onMade={(ids, look) => madePdf(wholeBinder(byId(ids), look))} onFiled={filed} onHave={(ids, look) => filed({ ...wholeBinder(byId(ids), look), contents: false })} />
     if (at.screen === 'style' && mine.length && (!at.id || styles.some((s) => s.id === at.id) || typing.read(styleSlot))) {
       const was = styles.find((s) => s.id === at.id)
-      const { paper, binding, notes } = remembered(here.id, binder)
+      const { paper, binding, notes } = remembered(here.id, binder, { wears, styles })
       const kinds = ['food', 'drink'].filter((kind) => mine.some((r) => isDrink(r.book.recipes[0]) === (kind === 'drink')))
-      return <StyleMaker key={at.id} start={typing.read(styleSlot) ?? was ?? newStyle(here.id, binder, styles)} was={Boolean(was)} kinds={kinds} page={{ paper, binding, notes }} onType={(style) => typing.write(styleSlot, style)} onSave={saveStyle} onDelete={() => deleteStyle(was)} />
+      return <StyleMaker key={at.id} start={typing.read(styleSlot) ?? was ?? newStyle(here.id, binder, { wears, styles })} was={Boolean(was)} kinds={kinds} page={{ paper, binding, notes }} onType={(style) => typing.write(styleSlot, style)} onSave={saveStyle} onDelete={() => deleteStyle(was)} />
     }
     if (at.screen === 'changes' && binder?.now) return <Changes key={here.id} records={[...mine, ...alongIn(binder.now)]} binder={binder} onMade={madePdf} onFiled={filed} />
     if (at.screen === 'places' && services.length) return <Places drive={drive} onDone={() => go('recipes')} />

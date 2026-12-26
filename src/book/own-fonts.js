@@ -18,9 +18,10 @@ const open = () =>
     throw error
   }))
 
+export const hashOf = async (bytes) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((n) => n.toString(16).padStart(2, '0')).join('')
 /** Keeps a file and returns its hash. */
 export async function addFont(bytes) {
-  const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((n) => n.toString(16).padStart(2, '0')).join('')
+  const hash = await hashOf(bytes)
   await (await open()).put('fonts', bytes, hash)
   return hash
 }

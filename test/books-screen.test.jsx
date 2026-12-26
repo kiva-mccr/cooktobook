@@ -40,7 +40,7 @@ beforeEach(async () => {
   makePdf.mockReset().mockImplementation(async (book, options) => (bookPages(book, options), new Uint8Array([1])))
   URL.createObjectURL = vi.fn(() => 'blob:book')
   URL.revokeObjectURL = vi.fn()
-  await save({ gone: (await load()).records.map((r) => r.key), choices: noChoices, binders: { first: null, x: null, all: null } })
+  await save({ gone: (await load()).records.map((r) => r.key), choices: noChoices, wears: {}, binders: { first: null, x: null, all: null } })
   const db = await openDB('cooktobook')
   await db.delete('settings', 'books')
   db.close()

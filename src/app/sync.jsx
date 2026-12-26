@@ -11,9 +11,11 @@
 // - Before anything is connected, the same place in the top bar holds a link to
 //   the page where a service is chosen (in app.jsx), so it is found in a long list.
 // - The books that friends see are brought up to date after each sync.
+// - So are the font files of people's own styles.
 // - When another device moved the recipes, nothing syncs until the user chooses.
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { moveOnce, syncOnce, tellOld } from './exchange.js'
+import { carryFonts } from './font-files.js'
 import { publish, startShare, stopShare } from './friends.js'
 import { waiting } from './merge.js'
 import { backFrom, nameOf, serviceOf, services } from './services.js'
@@ -47,7 +49,7 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
   const pass = service?.pass()
   const signedIn = Boolean(pass)
   const moved = drive?.moved
-  // Friends may still see how a book was: { times } that telling them failed.
+  // Friends may still see how a book was, or a font is not there yet: how many times that failed.
   const [behind, setBehind] = useState(0)
   const left = (data && drive ? waiting(data, drive) : 0) + (behind ? 1 : 0)
 
@@ -112,11 +114,12 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
       const stopped = await alone(async () => {
         // Disconnected or moved in another tab.
         const latest = (await load()).drive
-        if (latest?.service !== one.id || latest.moved || !one.sharing) return []
+        if (latest?.service !== one.id || latest.moved || !(one.sharing || one.fonts)) return []
         setBehind((n) => n + 1)
         await after?.(one, one.pass())
         const again = after && (await syncOnce(one, one.pass(), { inTurn }))
-        const gone = await publish(one, one.pass(), { unsure: Object.keys((again?.sheet ?? result.sheet).badShares).length > 0 })
+        const gone = !one.sharing ? [] : await publish(one, one.pass(), { unsure: Object.keys((again?.sheet ?? result.sheet).badShares).length > 0 })
+        if (one.fonts) await carryFonts(one, one.pass(), again?.sheet ?? result.sheet)
         setBehind(0)
         return gone
       }).finally(() => after && refresh())

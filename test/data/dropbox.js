@@ -6,6 +6,7 @@
 // - `old` files were last written long ago.
 // - A shared file is plain text in `text`, and `links` are the links that work.
 //   Without an account, only a file with a link can be read.
+// - A font file is plain bytes in `bytes`.
 // - It is not Dropbox. Only a real account shows that sign-in fits.
 import { createHash } from 'node:crypto'
 import { pack, unpack, versionOf } from './xlsx.js'
@@ -27,7 +28,7 @@ export function makeDropbox(account = 'cook@example.com') {
     const cells = dropbox.tab(title)
     cells.slice(1).find((r) => find.every((text) => r.includes(text)))[cells[0].indexOf(heading)] = value
   }
-  const revOf = (file) => `rev${versionOf(file.tabs ?? file.text)}`
+  const revOf = (file) => `rev${versionOf(file.tabs ?? file.text ?? [...file.bytes])}`
   const facts = (file) => ({ id: file.id, name: file.path.split('/').at(-1), path_display: file.path, rev: revOf(file), server_modified: new Date(Date.now() - (file.old ? 7200000 : 0)).toISOString(), ...(file.text && { content_hash: sha(sha(file.text)).toString('hex') }) })
   const at = (path) => files.find((f) => !f.trashed && (f.id === path || f.path.toLowerCase() === path.toLowerCase()))
 
@@ -75,13 +76,19 @@ export function makeDropbox(account = 'cook@example.com') {
     if (pathname === '/2/files/download') {
       if (!file) return refuse('path/not_found')
       const { rev } = facts(file)
-      return reply(await pack(file.tabs), 200, { 'dropbox-api-result': JSON.stringify({ ...facts(file), rev }) })
+      return reply(file.bytes ?? (await pack(file.tabs)), 200, { 'dropbox-api-result': JSON.stringify({ ...facts(file), rev }) })
     }
     if (upload && typeof body === 'string') {
       if (file && sent.mode['.tag'] !== 'overwrite') return refuse('path/conflict/file')
       if (!file && sent.path.startsWith('id:')) return refuse('path/not_found')
       if (file) file.text = body
       else files.push({ id: `id:file${files.length + 1}`, path: sent.path, text: body })
+      return reply(facts(file ?? files.at(-1)))
+    }
+    if (upload && sent.path.startsWith('/Fonts/')) {
+      const bytes = new Uint8Array(await body.arrayBuffer())
+      if (file) file.bytes = bytes
+      else files.push({ id: `id:file${files.length + 1}`, path: sent.path, bytes })
       return reply(facts(file ?? files.at(-1)))
     }
     if (upload) {
