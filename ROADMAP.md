@@ -64,4 +64,4 @@ Later, maybe: nutrition, baker's percentages.
 - The book prints emoji, and Chinese, Japanese, Hebrew and Arabic letters, as empty boxes.
 - A line with a second packed amount, such as "8 ounces Gruyère, about 2 loosely packed cups", gets marks that overlap. A recipe with one is refused when a saved copy is opened.
 - About 1 in 5 guessed brands is a place or a variety. One tap corrects it.
-- Ingredient lines read wrongly: "1 000 g flour" (space inside the number), "0 cups flour" (prints 0.1 g), "8 fl. oz. milk" and "1 cup (warm) water" (no weight).
+- Ingredient lines read wrongly: "1 000 g flour" (space inside the number), "0 cups flour" (prints 0.1 g) and "1 cup (warm) water" (no weight).

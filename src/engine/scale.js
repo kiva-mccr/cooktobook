@@ -18,7 +18,7 @@
 //   country.
 import pluralize from 'pluralize'
 import { doubtsOf } from './check.js'
-import { allUnits } from './parse-line.js'
+import { allUnits, vague } from './parse-line.js'
 import { formatOz, toMl } from './pour.js'
 import { formatGrams } from './weigh.js'
 
@@ -29,7 +29,7 @@ const teaspoons = {
   metric: { cup: 50, tablespoon: 3, teaspoon: 1 },
   australian: { cup: 50, tablespoon: 4, teaspoon: 1 },
 }
-const cupsIn = { pint: 2, quart: 4, gallon: 16 }
+const cupsIn = { gill: 1 / 2, 'half pint': 1, pint: 2, quart: 4, 'half gallon': 8, gallon: 16 }
 const tolerance = 0.05
 const near = (a, b) => Math.abs(a - b) < 0.005
 const isWhole = (n) => near(n, Math.round(n))
@@ -75,8 +75,7 @@ export function measure(quantity, unit, measures = 'us') {
 
 // Doubts that say nothing against the amount.
 const sureAmount = ['a choice of ingredients', 'more than one ingredient']
-const vague = ['pinch', 'dash', 'drop', 'handful']
-const containers = ['bag', 'bottle', 'box', 'can', 'carton', 'container', 'envelope', 'jar', 'pack', 'package', 'packet', 'tin']
+const containers = ['bag', 'bottle', 'box', 'can', 'carton', 'container', 'envelope', 'jar', 'pack', 'package', 'packet', 'pouch', 'sachet', 'sleeve', 'tin', 'tub', 'tube']
 const unscaled = 'Not scaled. This amount is as first written.'
 const [tooSmall, notExact] = ['Too small for a measuring spoon.', 'Nearest spoon measure, not exact.']
 /** Finds the remarks that are only about spoons. */
@@ -115,7 +114,7 @@ function numbered(word, was, n) {
   return word.slice(0, -last.length) + (n > 1 ? pluralize.plural(last) : pluralize.singular(last))
 }
 // Abbreviations such as "oz" stay as they are.
-const numberedUnit = (word, unit, was, n) => (/^lbs?$/i.test(word) ? (n > 1 ? 'lbs' : 'lb') : [unit, allUnits[unit].plural].includes(word.toLowerCase()) ? numbered(word, was, n) : word)
+const numberedUnit = (word, unit, was, n) => (/^(?:lbs?|#)$/i.test(word) ? (n > 1 ? 'lbs' : 'lb') : [unit, allUnits[unit].plural].includes(word.toLowerCase().replace('-', ' ')) ? numbered(word, was, n) : word)
 // "1 cube bouillon" becomes "2 cubes bouillon".
 const portion = /^(?:racks?|cubes?|scoops?|pieces?|squares?|knobs?|balls?|blocks?|wedges?|links?|bulbs?|pods?|rings?|batch(?:es)?|leaf|leaves|mugs?|glass(?:es)?|parts?|recipes?|rolls?|shots?|slabs?|sleeves?|thumbs?|tubs?|tubes?)\b|^[^,(]+?(?=\s+of\b)/i
 function numberedFood(food, was, n) {

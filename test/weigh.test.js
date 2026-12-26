@@ -192,3 +192,14 @@ test('a pound cake is a cake, not a pound', () => {
   }
   for (const line of ['1 pound cake flour', '1 lb cake', '1 pound cake crumbs', '1 pound pound cake']) expect(grams(line), line).toBe('454 g')
 })
+
+test('less usual units', () => {
+  const lines = { '2# flour': '907 g', '8 fl. oz. milk': '244 g', '1 gill milk': '122 g', '1 half-pint milk': '244 g', '500 cc water': '501 g', '1 cl rum': '9.4 g', '1 dessertspoon sugar': '8.3 g', '1 square (1 ounce) bitter chocolate': '28 g' }
+  for (const [line, weight] of Object.entries(lines)) expect(grams(line), line).toBe(weight)
+  expect(grams('1 dessertspoon sugar', { measures: 'metric' })).toBe('8.4 g')
+  expect(weigh(parseLine('1 gill milk'), { measures: 'metric' }).status).toBe('flagged')
+  // Their size varies, so there is no weight.
+  for (const line of ['3 squares unsweetened chocolate', '1 knob butter', '1 teacup sugar', '2 pats butter', '1 #10 can tomatoes']) expect(weigh(parseLine(line)).grams, line).toBe(null)
+  // A drizzle for serving says nothing against the spoons.
+  expect(grams('2 tablespoons olive oil, plus a drizzle for serving')).toBe('27 g')
+})
