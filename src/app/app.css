@@ -131,6 +131,7 @@ body:has(.act, .editing) .toast { bottom: auto; top: 12px; }
 .two .heading { padding: 0; }
 .note { display: block; padding: 4px 0; margin-top: 2px; font-size: 16px; line-height: 1.45; white-space: pre-wrap; }
 .said-line { white-space: pre-wrap; }
+.worked { white-space: nowrap; }
 .note.story { font-style: italic; color: var(--soft); }
 .note.warning { border: 1.5px solid var(--ink); padding: 8px 10px; margin-top: 6px; border-radius: 2px; }
 .whole { margin-top: 18px; }

@@ -6,7 +6,8 @@
 //   the recipe, so the heading above the ingredients names it too.
 import { Fragment } from 'preact'
 import { useState } from 'preact/hooks'
-import { batchLine, batchName, batchNote, batchYield, withFractions } from '../book/pages.js'
+import { batchLine, batchName, batchNote, batchYield, withFractions, wordsOf } from '../book/pages.js'
+import { from as opens, to as closes } from '../engine/metric.js'
 import { parseLine } from '../engine/parse-line.js'
 import { inOrder, isDrink, withSwaps } from '../engine/recipe.js'
 import { linkTo } from './app.jsx'
@@ -23,16 +24,18 @@ function readSize(text) {
   return n >= 0.1 && n <= 20 ? n : null
 }
 const kinds = { story: 'Story', tip: 'Tip', warning: 'Warning' }
-const Amounts = ({ line }) => <>{line.before}{line.grams && <strong>{line.alone && /^$|\($/.test(line.before) ? '' : ' '}{line.grams}</strong>}{line.after}</>
-export const NoteText = ({ note: { kind, text } }) => <>{kind !== 'story' && <><strong>{kinds[kind]}</strong>{' '}</>}{withFractions(text)}</>
+// What was worked out, such as °C, is bold (see engine/metric.js).
+const Words = ({ text }) => text.split(new RegExp(`[${opens}${closes}]`)).map((part, i) => (i % 2 ? <strong key={i} class="worked">{part}</strong> : part))
+const Amounts = ({ line }) => <><Words text={line.before} />{line.grams && <strong>{line.alone && /^$|\($/.test(line.before) ? '' : ' '}{line.grams}</strong>}<Words text={line.after} /></>
+export const NoteText = ({ note: { kind, text } }) => <>{kind !== 'story' && <><strong>{kinds[kind]}</strong>{' '}</>}<Words text={withFractions(text)} /></>
 /** The title and the facts, for `batch` times the recipe. */
-export const Heading = ({ recipe, batch = 1 }) => (
+export const Heading = ({ recipe, batch = 1, measured = (text) => text }) => (
   <>
     {recipe.category && <p class="soft">{recipe.category}</p>}
     <h1>{recipe.title}</h1>
-    {recipe.intro && <p>{recipe.intro}</p>}
+    {recipe.intro && <p><Words text={measured(recipe.intro)} /></p>}
     <p class="facts soft">
-      {[['Makes', batchYield(recipe.yield, batch)], ['Prep', recipe.prepTime], ['Cook', recipe.cookTime], ['From', recipe.source]].map(([name, value]) => value && <span key={name}><strong>{name}</strong> {value}</span>)}
+      {[['Makes', batchYield(recipe.yield, batch)], ['Prep', recipe.prepTime], ['Cook', recipe.cookTime], ['From', recipe.source]].map(([name, value]) => value && <span key={name}><strong>{name}</strong> {name === 'From' ? value : <Words text={measured(value)} />}</span>)}
     </p>
   </>
 )
@@ -78,11 +81,12 @@ export function Recipe({ book, from = [], look, binder, styles, wears, books, in
   const own = readSize(typedSize)
   const batch = size === 'other' ? own ?? 1 : Number(size.slice(1))
   const [units, setUnits] = useState(myUnits)
-  const inBatch = (line) => ({ ...batchLine(line, batch, { units, measures: recipe.measures }), original: line.original })
+  const { measured, words, inLine } = wordsOf(recipe, [...book.ingredients, ...book.steps, ...notes], units)
+  const inBatch = (line) => ({ ...inLine(batchLine(line, batch, { units, measures: recipe.measures })), original: line.original })
   const lines = withSwaps(book.ingredients).map(({ line, swaps }) => ({ ...inBatch(line), swaps }))
   const waiting = book.ingredients.filter((i) => i.status === 'flagged').length
 
-  const notesOn = (on) => notes.filter((n) => n.on === on).map((n) => <p key={n.id} class={`note ${n.kind}`}><NoteText note={n} /></p>)
+  const notesOn = (on) => notes.filter((n) => n.on === on).map((n) => <p key={n.id} class={`note ${n.kind}`}><NoteText note={{ ...n, text: words(n.text) }} /></p>)
   const swapsOn = ({ swaps }) => swaps.map((swap) => {
     const [first] = swap
     if (first.swap === 'make') {
@@ -107,7 +111,7 @@ export function Recipe({ book, from = [], look, binder, styles, wears, books, in
   const steps = inOrder(book.steps)
   return (
     <>
-      <div class="title"><Heading recipe={recipe} batch={batch} /></div>
+      <div class="title"><Heading recipe={recipe} batch={batch} measured={measured} /></div>
       {children ?? <Print key={JSON.stringify([batch, book, look, units])} book={book} look={look} binder={binder} styles={styles} wears={wears} units={units} batch={batch} disabled={size === 'other' && own === null}>
         <a class="btn" href={linkTo('lines', recipe.id)}>Edit {waiting > 0 && <span class="flag" title={`${waiting} without a weight`}>{waiting}</span>}</a>
         <a class="btn" href={linkTo('share', recipe.id)}>Share</a>
@@ -135,7 +139,7 @@ export function Recipe({ book, from = [], look, binder, styles, wears, books, in
           <ol>
             {steps.map((step) => (
               <li key={step.id}>
-                <p>{withFractions(step.text)}</p>
+                <p><Words text={words(step.text)} /></p>
                 {notesOn(step.id)}
               </li>
             ))}

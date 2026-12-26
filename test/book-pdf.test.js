@@ -274,3 +274,12 @@ test.each([
   const says = { title: /^The Kitchen Binder/, contents: /^Contents/, chapter: /^Breads/, recipe: /Banana bread.*INGREDIENTS/i, index: /^Index by ingredient/ }
   for (const name of names) expect(pages[places[name] - 1].text.trim()).toMatch(says[name])
 })
+
+test('°C and centimeters are printed without the signs around them', async () => {
+  const book = sampleBook([{ title: 'Cake', ingredients: '1/2 cup butter, cut into 1/2-inch cubes', steps: 'Bake at 350 in a 9x13 pan.' }])
+  for (const style of ['kitchen-legible', 'editorial']) {
+    const text = (await print({ style, units: { food: 'both', drink: 'both', oven: 'both' } }, book)).map((page) => page.text).join(' ')
+    expect(text).toContain('Bake at 350°F / 175°C in a 9x13 / 23 × 33 cm pan.')
+    expect(text).not.toMatch(/[\ue000\ue001]/)
+  }
+})
