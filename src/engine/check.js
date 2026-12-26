@@ -169,11 +169,13 @@ export function suggest(line, { own }) {
   if (plain) return [plain, ...suggest({ ...withoutBrand(line), reason: '' }, { own }).filter((entry) => entry !== plain)]
   const main = words(line.ingredient).at(-1)
   const wanted = new Set(words(pickKey(line)))
-  return [...own, ...table]
+  // Salts are offered in the order of the table, after any kind the line names.
+  const salt = isSalt(line)
+  return (salt ? [...table, ...own] : [...own, ...table])
     .filter((entry) => words(entryName(entry)).includes(main))
     .map((entry) => {
       const have = words(entryName(entry))
-      return { entry, score: have.filter((word) => wanted.has(word)).length - have.length / 10 }
+      return { entry, score: have.filter((word) => wanted.has(word)).length - (salt ? 0 : have.length / 10) }
     })
     .sort((a, b) => b.score - a.score)
     .map(({ entry }) => entry)

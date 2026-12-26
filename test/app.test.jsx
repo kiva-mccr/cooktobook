@@ -51,7 +51,7 @@ test('typing a first recipe, checking it and saving it', async () => {
   await type(/^Method/, 'Mix.\nBake.')
   await press('Next: check the weights')
   await screen.findByText('1 line needs you.')
-  await press('Table Salt')
+  await press('Table')
   await screen.findByText('Nothing needs you.')
   await press('Save recipe')
   await screen.findByRole('heading', { name: 'Buns' })
@@ -61,11 +61,45 @@ test('typing a first recipe, checking it and saving it', async () => {
   expect(localStorage.getItem('typing')).toBe(null)
 })
 
+test('questions come first, and the other lines are folded until asked for', async () => {
+  await add('Bread', '1 cup flour\n2 eggs\n1 tsp salt')
+  open('#check/bread')
+  await screen.findByText('1 line needs you.')
+  const names = [...document.querySelectorAll('.need .result .btn')].map((el) => el.textContent)
+  expect(names).toEqual(['Table', 'Kosher, Diamond Crystal', 'Kosher, Morton', 'Sea, not flakes', 'Other salt', 'No weight'])
+  expect(screen.queryByText('120 g')).toBe(null)
+  await press('Sea, not flakes')
+  await screen.findByText('5.6 g')
+  await screen.findByText('Nothing needs you.')
+  await press('Show the 2 lines that look right')
+  const flour = await button('1 cup flour 120 g')
+  expect([...flour.querySelectorAll('u')].map((u) => [u.className, u.textContent])).toEqual([['quantity', '1'], ['unit', 'cup'], ['ingredient', 'flour']])
+  await user.click(flour)
+  await button('flour, ingredient. Change')
+  await press('Hide the 2 lines that look right')
+  expect(screen.queryByText('120 g')).toBe(null)
+})
+
+test('without a question, every line is there at once', async () => {
+  await add('Bread', '1 cup flour')
+  open('#check/bread')
+  await button('1 cup flour 120 g')
+  expect(screen.queryByRole('button', { name: /look right/ })).toBe(null)
+})
+
+test('a recipe from before there were drinks can be edited', async () => {
+  const record = newRecord(makeRecipe({ title: 'Soup', ingredients: '1 cup milk' }))
+  delete record.book.recipes[0].kind
+  await save({ records: [record] })
+  open('#edit/soup')
+  await button('Save recipe')
+})
+
 test('a pick also fills in lines waiting in other recipes', async () => {
   await add('Soup', '2 cups strong flour\n2 tsp salt')
   await add('Bread', '1 cup strong flour\n1 tsp salt')
   open('#check/bread')
-  await press('Table Salt')
+  await press('Table')
   await press('Use “bread flour”')
   expect((await load()).records.every((r) => r.book.ingredients[0].grams === null)).toBe(true)
   await press('Save recipe')
@@ -254,7 +288,7 @@ test('a change made in another tab is kept, or can be put back', async () => {
   await save({ records: [theirs], choices: { picks: { flour: 'bread flour' }, own: [] } })
   tab.postMessage('saved')
   await new Promise((done) => setTimeout(done, 50))
-  await press('Table Salt')
+  await press('Table')
   await press('Save recipe')
   await screen.findByText(/replaced a change made in the meantime/)
   const now = await load()
@@ -313,7 +347,7 @@ test('saving weights keeps an edit that was not saved yet, and stays on the reci
   open('#edit/bread')
   await type(/^Ingredients/, '1 tsp salt\n2 eggs')
   location.hash = '#check/bread'
-  await press('Table Salt')
+  await press('Table')
   await press('Save recipe')
   await follow('Edit')
   expect((await screen.findByLabelText(/^Ingredients/)).value).toBe('1 tsp salt\n2 eggs')
@@ -383,7 +417,7 @@ test('a half-written note survives a reload, and is not replaced by another', as
 test('the keyboard stays on the line after a choice', async () => {
   await add('Bread', '1 tsp salt')
   open('#check/bread')
-  await press('Table Salt')
+  await press('Table')
   await screen.findByText('Nothing needs you.')
   expect(document.activeElement.className).toContain('line')
 })

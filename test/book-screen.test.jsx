@@ -118,7 +118,7 @@ test('every print choice is remembered, and a new book starts with them', async 
   screen.getByText('Kitchen legible, A4, chapter pages, tips and warnings.')
   cleanup()
   render(<Book id="x" name="Drinks" book={sampleBook()} />)
-  expect(['A bound book', 'A4', 'Grams', 'Name only', 'Stories'].map(isOn)).toEqual([true, true, true, true, false])
+  expect(['A bound book', 'A4', 'Grams', 'Name only', 'Stories'].map(isOn)).toEqual([true, true, false, true, false])
   expect(screen.getByLabelText('All 4').checked).toBe(true)
 })
 

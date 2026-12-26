@@ -25,11 +25,11 @@ const kinds = { story: 'Story', tip: 'Tip', warning: 'Warning' }
 
 // Give it a `key` that holds everything the page depends on, so that an outdated
 // PDF is never offered. `children` are the other buttons of the recipe.
-function Print({ book, batch, disabled, look, units, children }) {
+function Print({ book, batch, disabled, look, binder, units, children }) {
   const maker = useMaker()
   const name = batch === 1 ? '' : batchName(batch).toLowerCase()
   const make = () => {
-    const { style, paper, notes } = remembered(look)
+    const { style, paper, notes } = remembered(look, binder)
     return maker.make(book, { style, paper, notes, units, binding: 'binder', batch })
   }
   return (
@@ -52,9 +52,9 @@ function Print({ book, batch, disabled, look, units, children }) {
   )
 }
 
-// `look` is the id of the book whose style to print in. `books` are all books by
+// `look` is the id of the book whose style to print in, and `binder` its binder. `books` are all books by
 // id, and `inBooks` the ids of those this recipe is in.
-export function Recipe({ book, look, books, inBooks, onBooks, start, onType, onNotes }) {
+export function Recipe({ book, look, binder, books, inBooks, onBooks, start, onType, onNotes }) {
   const { recipes: [recipe], notes } = book
   const [size, setSize] = useState('x1')
   const [typedSize, setTypedSize] = useState('')
@@ -120,7 +120,7 @@ export function Recipe({ book, look, books, inBooks, onBooks, start, onType, onN
           {[['Makes', batchYield(recipe.yield, batch)], ['Prep', recipe.prepTime], ['Cook', recipe.cookTime], ['From', recipe.source]].map(([name, value]) => value && <span key={name}><strong>{name}</strong> {value}</span>)}
         </p>
       </div>
-      <Print key={JSON.stringify([batch, book, look, units])} book={book} look={look} units={units} batch={batch} disabled={size === 'other' && own === null}>
+      <Print key={JSON.stringify([batch, book, look, units])} book={book} look={look} binder={binder} units={units} batch={batch} disabled={size === 'other' && own === null}>
         <a class="btn" href={linkTo('edit', recipe.id)}>Edit</a>
         {lines.length > 0 && <a class="btn" href={linkTo('check', recipe.id)}>Check weights {waiting > 0 && <span class="flag">{waiting}</span>}</a>}
         <button class={`btn ${adding ? 'go' : ''}`} onClick={() => setAdding(!adding)}>{adding ? 'Done adding notes' : 'Add a note'}</button>

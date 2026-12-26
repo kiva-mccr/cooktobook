@@ -170,7 +170,7 @@ export function Recipes({ drive, shelf, here, everything, onOpen, onDeleteBook, 
   return (
     <>
       <div class="row split">
-        <Switcher shelf={shelf} here={here} everything={everything} onOpen={(id) => (setWanted(''), setOn(null), onOpen(id))} onDeleteBook={onDeleteBook} />
+        <Switcher shelf={shelf} here={here} everything={everything} onOpen={(id) => (setWanted(''), setOn(null), onOpen(id))} onDeleteBook={() => (setWanted(''), setOn(null), onDeleteBook())} />
         {!selecting && <a class="btn go" href="#add">Add a recipe</a>}
       </div>
       {!selecting && <BinderLine binder={binder} records={records} onFiled={onFiled} onForget={onForget} />}

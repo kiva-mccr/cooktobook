@@ -7,7 +7,10 @@
 // - Every choice is remembered for each book. A new book starts with the choices
 //   made last in any book. A book keeps its look once it was printed, even if
 //   nothing was changed: its binder is in that look.
-// - Recipes left out are remembered, not those chosen, so that a new recipe is in.
+// - Units are not among them: until a book has its own, it follows the units
+//   chosen for every recipe (see units.jsx).
+// - Recipes left out are remembered, not those chosen, so that a new recipe is
+//   in. They are kept by key: a new recipe can get the id of a deleted one.
 // - Each picture file holds eight pages, one for each set of notes.
 import { useRef, useState } from 'preact/hooks'
 import { byName } from '../book/pages.js'
@@ -31,9 +34,9 @@ const aboutSections = ({ sections, binding }) => {
 const slot = (id) => (id === first ? 'book' : `book ${id}`)
 const saved = (id) => recall(slot(id)) ?? {}
 /** How this book looked last time. A new one starts with the choices made last. */
-export function remembered(id = first) {
+export function remembered(id = first, binder) {
   const { style = usual.style, paper = usual.paper } = saved(first)
-  return { ...usual, style, paper, ...recall('last look'), ...saved(id) }
+  return { ...usual, style, paper, ...recall('last look'), ...(binder?.now ?? binder?.made)?.look, ...saved(id) }
 }
 const styles = { 'kitchen-legible': 'Kitchen legible', editorial: 'Editorial' }
 const papers = { 'us-letter': 'Letter', a4: 'A4' }
@@ -44,11 +47,15 @@ function inWords({ style, paper, sections, notes }) {
   return `${styles[style]}, ${papers[paper]}, ${sections === 'none' ? 'no chapter pages' : 'chapter pages'}, ${kept}.`
 }
 
-// `inBinder` are the ids of the recipes in the printed binder. The title of a
+// `inBinder` are the ids of the recipes in the printed binder, and `keyOf` gives
+// the key of a recipe's record. The title of a
 // book is also its name, so changing one changes the other.
-export function Book({ id = first, name, onName, book, binder, inBinder = [], onMade, onFiled, onHave }) {
-  const [look, setLook] = useState(() => ({ ...remembered(id), ...(name && { title: name }) }))
-  const [without, setWithout] = useState(() => (recall(`without ${id}`) ?? []).filter((gone) => book.recipes.some((r) => r.id === gone)))
+export function Book({ id = first, name, onName, book, binder, keyOf = (recipe) => recipe, inBinder = [], onMade, onFiled, onHave }) {
+  const [look, setLook] = useState(() => ({ ...remembered(id, binder), ...(name && { title: name }) }))
+  const [without, setWithout] = useState(() => {
+    const gone = recall(`without ${id}`) ?? []
+    return book.recipes.map((r) => r.id).filter((r) => gone.includes(keyOf(r)))
+  })
   const [choosing, setChoosing] = useState(without.length > 0)
   const maker = useMaker()
   // Not at every key, and also when this screen closes meanwhile.
@@ -68,10 +75,10 @@ export function Book({ id = first, name, onName, book, binder, inBinder = [], on
   }
   function keepLook(next) {
     remember(slot(id), next)
-    const { title, subtitle, ...choices } = next
+    const { title, subtitle, units, ...choices } = next
     remember('last look', choices)
   }
-  const leaveOut = (ids) => (setWithout(ids), remember(`without ${id}`, ids.length ? ids : null), again())
+  const leaveOut = (ids) => (setWithout(ids), remember(`without ${id}`, ids.length ? ids.map(keyOf) : null), again())
   const field = (part) => ({ value: look[part], onInput: (e) => (change({ [part]: e.target.value }), part === 'title' && rename(e.target.value.trim())) })
   const units = look.units ?? myUnits()
   const title = look.title.trim() || name || usual.title
@@ -85,6 +92,7 @@ export function Book({ id = first, name, onName, book, binder, inBinder = [], on
   // gift booklet, so it never replaces what is known about the binder.
   const isBinder = look.binding === 'binder' && Boolean(onMade) && (!binder?.now || inBinder.every((id) => ids.has(id)))
   const made = useRef() // what this PDF holds
+  const left = choosing ? recipes.filter((r) => without.includes(r.id)).map((r) => r.title) : []
   async function make() {
     keepLook(look)
     const date = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
@@ -152,6 +160,12 @@ export function Book({ id = first, name, onName, book, binder, inBinder = [], on
         </figure>
       </div>
       <div class="bar field" role="status">
+        {left.length > 0 && chosen.length > 0 && (
+          <small>
+            {left.length > 3 ? `${left.length} recipes are` : `${left.join(', ')} ${left.length === 1 ? 'is' : 'are'}`} left out.
+            {look.binding === 'binder' && binder?.now && !isBinder && ' So this is not your whole binder, and is not noted as printed.'}
+          </small>
+        )}
         {maker.state.step === 'ready' ? (
           <>
             <p><strong>Your book is ready.</strong></p>

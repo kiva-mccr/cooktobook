@@ -41,7 +41,7 @@ export function Form({ bring, notes = [], onNotes, start, book, categories, chec
       <input type="text" placeholder={hint} {...field(name)} />
     </label>
   )
-  const same = Boolean(checked) && ['ingredients', 'measures', 'kind'].every((name) => text[name].trim() === checked[name].trim())
+  const same = Boolean(checked) && ['ingredients', 'measures', 'kind'].every((name) => text[name].trim() === (checked[name] ?? blank[name]).trim())
   const [saving, setSaving] = useState(false)
   async function submit(e) {
     e.preventDefault()
