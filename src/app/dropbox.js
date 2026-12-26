@@ -7,6 +7,8 @@
 //   better than a second window. What is being typed is kept (see app.jsx).
 // - Dropbox lets us in until the user ends it. So the pass is a lasting key to our
 //   own folder: it stays in this browser, and is never put with the recipes.
+// - "sharing.write" is for sharing a book with friends, which is not built yet.
+//   Asked for already, because a new permission means connecting again.
 // - Every write names the version it replaces. Dropbox refuses it when another
 //   device was first.
 // - Nothing is loaded for Dropbox until it is used.
@@ -15,7 +17,7 @@ import { busy, offline, Overtaken, SignedOut, Trouble } from './trouble.js'
 
 const clientId = import.meta.env.VITE_DROPBOX_APP_KEY ?? ''
 const path = '/CookToBook recipes.xlsx'
-const scopes = ['account_info.read', 'files.metadata.read', 'files.content.read', 'files.content.write']
+const scopes = ['account_info.read', 'files.metadata.read', 'files.content.read', 'files.content.write', 'sharing.write']
 const asking = 'dropbox asking'
 const kept = keeper('dropbox pass')
 // The address must be on the list in Dropbox's app console, letter for letter.
