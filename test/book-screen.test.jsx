@@ -7,12 +7,12 @@ import { readFile } from 'node:fs/promises'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Book } from '../src/app/book.jsx'
 import { bookPages } from '../src/book/pages.js'
-import { makePdf } from '../src/book/pdf.js'
+import { makePages, makePdf } from '../src/book/background.js'
 import { download, keeperReady } from '../src/book/typesetter.js'
 import { designHash } from '../tools/previews.js'
 import { sampleBook } from './data/sample-book.js'
 
-vi.mock('../src/book/pdf.js', () => ({ makePdf: vi.fn() }))
+vi.mock('../src/book/background.js', () => ({ makePdf: vi.fn(), makePages: vi.fn() }))
 
 const user = userEvent.setup()
 const press = async (name) => user.click(await screen.findByRole('button', { name }))
@@ -22,6 +22,7 @@ const picture = () => screen.getByRole('img').style
 beforeEach(() => {
   localStorage.clear()
   makePdf.mockReset().mockImplementation(async (book, options) => (bookPages(book, options), new Uint8Array([1])))
+  makePages.mockReset().mockImplementation(async () => ['title', 'contents', 'recipe', 'index'].map((name) => ({ name, picture: new Blob([name]) })))
   URL.createObjectURL = vi.fn(() => 'blob:book')
   URL.revokeObjectURL = vi.fn()
 })
@@ -159,4 +160,79 @@ test('on a first visit the download waits for the offline part', async () => {
 
 test('the sample pages match the design. If this fails, run: npm run previews', async () => {
   expect((await readFile('src/app/previews/design.txt', 'utf8')).trim()).toBe(await designHash())
+})
+
+const ownPage = () => screen.findByRole('img', { name: / page of your book$/ })
+const onDevice = () => vi.stubGlobal('caches', { match: async () => ({}) })
+
+test('a new device shows the sample page, and gets the typesetter after a tap', async () => {
+  let progress
+  let finish
+  makePages.mockImplementation((book, options, onProgress) => ((progress = onProgress), new Promise((done) => (finish = done))))
+  render(<Book book={sampleBook()} />)
+  await screen.findByText('Downloads 11 MB, once.')
+  expect(makePages).not.toHaveBeenCalled()
+  await press('See my own pages')
+  expect(document.activeElement.tagName).toBe('FIGURE') // and not lost with the button
+  await waitFor(() => expect(progress).toBeTruthy())
+  progress(0.427)
+  await screen.findByText('Getting the typesetter, 11 MB: 42%')
+  screen.getByLabelText('A sample page in this style')
+  finish([{ name: 'title', picture: new Blob() }, { name: 'recipe', picture: new Blob() }])
+  expect((await ownPage()).alt).toBe('Recipe page of your book')
+  expect(screen.queryByLabelText('A sample page in this style')).toBe(null)
+  await press('Title')
+  expect((await ownPage()).alt).toBe('Title page of your book')
+})
+
+test('making the PDF first also brings the own pages', async () => {
+  render(<Book book={sampleBook()} />)
+  await press('Make the PDF')
+  await ownPage()
+})
+
+test('own pages follow the choices, and the last ones stay in sight meanwhile', async () => {
+  onDevice()
+  render(<Book book={sampleBook()} />)
+  await ownPage()
+  await screen.findByText('Pages from your own book.')
+  expect(makePages.mock.calls[0][1]).toMatchObject({ title: 'Our recipes', binding: 'binder', paper: 'us-letter' })
+  let finish
+  makePages.mockImplementationOnce(() => new Promise((done) => (finish = done)))
+  await tick('A4')
+  await waitFor(() => expect(finish).toBeTruthy())
+  await ownPage()
+  screen.getByText('Setting your pages…')
+  // Changes while it is busy are made in one go, after it.
+  await tick('A bound book')
+  await tick('Editorial')
+  await new Promise((done) => setTimeout(done, 450))
+  expect(makePages).toHaveBeenCalledTimes(2)
+  finish([{ name: 'recipe', picture: new Blob() }])
+  await screen.findByText('Pages from your own book.')
+  await new Promise((done) => setTimeout(done, 450))
+  expect(makePages).toHaveBeenCalledTimes(3)
+  expect(makePages.mock.calls[2][1]).toMatchObject({ paper: 'a4', binding: 'bound', style: 'editorial' })
+  vi.unstubAllGlobals()
+})
+
+test('a page that is switched off gives way to the recipe', async () => {
+  onDevice()
+  render(<Book book={sampleBook()} />)
+  await press('Contents')
+  makePages.mockResolvedValue(['title', 'recipe'].map((name) => ({ name, picture: new Blob() })))
+  await tick('Name and recipes')
+  await waitFor(async () => expect((await ownPage()).alt).toBe('Recipe page of your book'))
+  expect(screen.queryByRole('button', { name: 'Contents' })).toBe(null)
+  vi.unstubAllGlobals()
+})
+
+test('own pages that fail can be tried again', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  makePages.mockRejectedValueOnce(new Error('offline'))
+  render(<Book book={sampleBook()} />)
+  await press('See my own pages')
+  await screen.findByText(/pages could not be made/)
+  await press('Try again')
+  await ownPage()
 })

@@ -9,7 +9,7 @@ import { load, newRecord, save } from '../src/app/store.js'
 import { makeRecipe } from '../src/engine/recipe.js'
 import { makeGoogle } from './data/google.js'
 
-vi.mock('../src/book/pdf.js', () => ({ makePdf: vi.fn() }))
+vi.mock('../src/book/background.js', () => ({ makePdf: vi.fn(), makePages: vi.fn() }))
 vi.stubEnv('VITE_GOOGLE_CLIENT_ID', 'an-id')
 const { App } = await import('../src/app/app.jsx')
 
