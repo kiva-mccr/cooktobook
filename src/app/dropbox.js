@@ -10,16 +10,14 @@
 // - Every write names the version it replaces. Dropbox refuses it when another
 //   device was first.
 // - Nothing is loaded for Dropbox until it is used.
-import { keeper, recall, remember } from './remember.js'
+import { askedFor, home, leaving } from './away.js'
+import { keeper } from './remember.js'
 import { busy, offline, Overtaken, SignedOut, Trouble } from './trouble.js'
 
 const clientId = import.meta.env.VITE_DROPBOX_APP_KEY ?? ''
 const path = '/CookToBook recipes.xlsx'
 const scopes = ['account_info.read', 'files.metadata.read', 'files.content.read', 'files.content.write']
-const asking = 'dropbox asking'
 const kept = keeper('dropbox pass')
-// The address must be on the list in Dropbox's app console, letter for letter.
-const home = () => location.origin + import.meta.env.BASE_URL
 const load = (part) => part().catch(() => {
   throw offline('Dropbox')
 })
@@ -63,22 +61,14 @@ export const dropbox = {
     const auth = new DropboxAuth({ clientId, fetch: send })
     const state = crypto.randomUUID()
     const url = await auth.getAuthenticationUrl(home(), state, 'code', 'offline', scopes, 'none', true)
-    if (!remember(asking, { state, verifier: auth.getCodeVerifier(), then })) throw new Trouble('Your browser keeps nothing for this site, so it cannot sign in to Dropbox. Allow it to store data and try again.')
+    leaving(dropbox, { state, verifier: auth.getCodeVerifier(), then })
     dropbox.go(url + (choose ? '&force_reauthentication=true' : ''))
     return 'leaving'
   },
-  async back() {
-    const query = new URLSearchParams(location.search)
-    if (!query.has('state') || !(query.has('code') || query.has('error'))) return null
-    history.replaceState(null, '', location.pathname + location.hash)
-    const asked = recall(asking)
-    remember(asking, null)
-    // Not ours, or used before: someone may have made that link.
-    if (asked?.state !== query.get('state')) return null
-    if (query.has('error')) {
-      if (query.get('error') === 'access_denied') return { pass: null, then: asked.then }
-      throw new Trouble(`Dropbox did not sign you in (${query.get('error')}). Try again.`)
-    }
+  async back(query) {
+    const asked = askedFor(dropbox, query)
+    if (!asked) return null
+    if (asked.refused) return { pass: null, then: asked.then }
     const { DropboxAuth } = await sdk()
     const auth = new DropboxAuth({ clientId, fetch: send })
     auth.setCodeVerifier(asked.verifier)

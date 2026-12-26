@@ -18,7 +18,7 @@ Each step should leave something usable on its own.
 - [x] **Simpler screens:** the recipe before its settings, a book's actions under its name, the usual print choices first, and a weight check that asks its questions first.
 - [x] **Brands and drinks:** a brand on any ingredient, drinks in ounces or millilitres, and everyone picks the units they see and print.
 - [x] **Your own book style:** lettering or your own font, size, layout, one color and units, by hand or with the help of any AI, by copy and paste.
-- [ ] **Sync through your own online storage,** optional, for your own devices. Google Drive and Dropbox, and moving between them, are built and tested against stand-ins. Each stays hidden until the site has its id and a real account has been tried. Next: OneDrive.
+- [ ] **Sync through your own online storage,** optional, for your own devices. Google Drive, Dropbox and OneDrive, and moving between them, are built and tested against stand-ins. Each stays hidden until the site has its id and a real account has been tried.
 - [x] **Importers, text:** paste recipes or open a Word file, one or many at once.
 - [ ] **Importers, photos** of printed pages.
 - [x] **Sharing a recipe by link.** The recipe is inside the link, so there is no server.

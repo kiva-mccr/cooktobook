@@ -5,12 +5,14 @@ import { first } from '../src/app/books.js'
 import { device, intro } from './data/device.js'
 import { makeDropbox } from './data/dropbox.js'
 import { makeGoogle } from './data/google.js'
+import { makeOneDrive } from './data/onedrive.js'
 
 let clouds
-const reset = () => (clouds = { google: makeGoogle(), dropbox: makeDropbox() })
+const reset = () => (clouds = { google: makeGoogle(), dropbox: makeDropbox(), onedrive: makeOneDrive() })
+const cloudAt = (url) => clouds[/dropboxapi/.test(url) ? 'dropbox' : /microsoft/.test(url) ? 'onedrive' : 'google']
 beforeEach(() => {
   reset()
-  vi.stubGlobal('fetch', (url, ...rest) => clouds[new URL(url).hostname.endsWith('dropboxapi.com') ? 'dropbox' : 'google'].fetch(url, ...rest))
+  vi.stubGlobal('fetch', (url, ...rest) => cloudAt(new URL(url).hostname).fetch(url, ...rest))
 })
 
 async function two(service, ...titles) {
@@ -23,7 +25,7 @@ async function two(service, ...titles) {
 const offline = () => {
   throw new TypeError('Failed to fetch')
 }
-const ways = [['google', 'dropbox'], ['dropbox', 'google']]
+const ways = [['google', 'dropbox'], ['dropbox', 'google'], ['dropbox', 'onedrive'], ['onedrive', 'google']]
 const all = async (devices, look) => {
   for (const d of devices) await look(d)
 }
@@ -328,14 +330,14 @@ test('a page closed between the move and the note: the old place is told later',
   expect((await phone.follow('dropbox')).count.both).toEqual(['Bread'])
 })
 
-test('whatever three devices do while the recipes move about, no edit is lost and all end up the same', async () => {
+test.each([['google', 'dropbox'], ['onedrive', 'google'], ['onedrive', 'dropbox']])('whatever three devices do while the recipes move between %s and %s, no edit is lost and all end up the same', async (one, two) => {
   // More of them: SEEDS=100-200 npx vitest run test/move.test.js
   const [low, high] = (process.env.SEEDS ?? '1-20').split('-').map(Number)
   for (let seed = low; seed <= high; seed++) {
     reset()
     let state = seed * 7919
     const roll = (n) => (state = (state * 48271) % 2147483647) % n
-    const devices = [await device('google'), await device('google'), await device('google')]
+    const devices = [await device(one), await device(one), await device(one)]
     const words = []
     const change = async (d) => {
       const word = `w${words.length}.`
@@ -360,15 +362,15 @@ test('whatever three devices do while the recipes move about, no edit is lost an
         }
       }
     }
-    const other = async (d) => ((await d.load()).drive?.service === 'dropbox' ? 'google' : 'dropbox')
+    const other = async (d) => ((await d.load()).drive?.service === two ? one : two)
     for (const d of devices) await sync(d)
     for (let step = 0; step < 25; step++) {
       const [a, b] = [devices[roll(3)], devices[roll(3)]]
       const what = roll(8)
-      const cloud = clouds[roll(2) ? 'google' : 'dropbox']
+      const cloud = clouds[roll(2) ? one : two]
       // Put in the bin, or no longer reachable when it should be told.
       if (!roll(25) && cloud.files.length) cloud.files.at(-1).trashed = true
-      if (!roll(12)) clouds.google.fail = (path, sent) => sent && !roll(2) && 'offline'
+      if (!roll(12)) clouds[one].fail = (path, sent) => sent && !roll(2) && 'offline'
       if (what < 3) await change(a)
       else if (what < 5) await sync(a, true).catch(() => {})
       else if (what === 5) await a.move(await other(a)).catch(() => {})
@@ -390,7 +392,7 @@ test('whatever three devices do while the recipes move about, no edit is lost an
         }
         await (roll(2) ? sync(a) : a.move(await other(a))).catch(() => {})
       }
-      cloud.before = cloud.after = clouds.google.fail = null
+      cloud.before = cloud.after = clouds[one].fail = null
     }
     const together = async () => {
       for (let round = 0; round < 4; round++) for (const d of devices) await sync(d)

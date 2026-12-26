@@ -4,10 +4,7 @@
 //
 // Rules and pitfalls:
 // - It is not Dropbox. Only a real account shows that sign-in fits.
-import readFile from 'read-excel-file/universal-single-thread'
-import writeFile from 'write-excel-file/universal-single-thread'
-
-const types = { number: Number, boolean: Boolean, string: String }
+import { pack, unpack, versionOf } from './xlsx.js'
 
 export function makeDropbox(account = 'cook@example.com') {
   const files = []
@@ -23,8 +20,7 @@ export function makeDropbox(account = 'cook@example.com') {
     const cells = dropbox.tab(title)
     cells.slice(1).find((r) => find.every((text) => r.includes(text)))[cells[0].indexOf(heading)] = value
   }
-  // Also different after an edit by hand.
-  const revOf = (file) => `rev${[...JSON.stringify(file.tabs)].reduce((sum, c) => (sum * 31 + c.codePointAt(0)) | 0, 7)}`
+  const revOf = (file) => `rev${versionOf(file.tabs)}`
   const facts = (file) => ({ id: file.id, name: file.path.slice(1), path_display: file.path, rev: revOf(file) })
   const at = (path) => files.find((f) => !f.trashed && (f.id === path || f.path.toLowerCase() === path.toLowerCase()))
 
@@ -53,11 +49,10 @@ export function makeDropbox(account = 'cook@example.com') {
     if (pathname === '/2/files/download') {
       if (!file) return refuse('path/not_found')
       const { rev } = facts(file)
-      const sheets = file.tabs.map(({ title, cells }) => ({ sheet: title, data: cells.map((row) => Array.from(row, (value) => (value === undefined || value === null || value === '' ? null : { value, type: types[typeof value] ?? Date, ...(value instanceof Date && { format: 'yyyy-mm-dd' }) }))) }))
-      return reply(new Uint8Array(await (await writeFile(sheets)).toArrayBuffer()), 200, { 'dropbox-api-result': JSON.stringify({ ...facts(file), rev }) })
+      return reply(await pack(file.tabs), 200, { 'dropbox-api-result': JSON.stringify({ ...facts(file), rev }) })
     }
     if (upload) {
-      const tabs = (await readFile(await body.arrayBuffer(), { trim: false })).map(({ sheet, data }) => ({ title: sheet, cells: data.map((row) => row.map((cell) => cell ?? '')) }))
+      const tabs = await unpack(body)
       const { mode } = sent
       if (mode['.tag'] === 'add' ? file : !file || mode.update !== revOf(file)) return refuse('path/conflict/file')
       if (file) file.tabs = tabs

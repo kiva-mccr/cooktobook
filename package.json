@@ -35,6 +35,7 @@
     "dropbox": "^10.66.0",
     "idb": "^8.0.4",
     "mammoth": "^1.13.1",
+    "oauth4webapi": "^3.8.9",
     "parse-ingredient": "^3.2.1",
     "pluralize": "^8.0.0",
     "preact": "^11.3.0",
