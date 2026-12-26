@@ -48,6 +48,13 @@ export function linkedFrom(some, everything) {
   return found
 }
 
+/** Those of `others` that one of `some` links to itself, each with the title of the first that does. */
+export function linkedStraight(some, others) {
+  const from = new Map()
+  for (const record of some) for (const key of linksOf(record)) if (!from.has(key)) from.set(key, titleOf(record))
+  return others.filter((r) => from.has(r.key)).map((record) => ({ record, from: from.get(record.key) }))
+}
+
 /** Links by recipe id, for a book in which these records are together. */
 export function linksInside(records) {
   const ids = new Map(records.map((r) => [r.key, idOf(r)]))

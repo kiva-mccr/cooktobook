@@ -719,7 +719,7 @@ export function App() {
       const kinds = ['food', 'drink'].filter((kind) => mine.some((r) => isDrink(r.book.recipes[0]) === (kind === 'drink')))
       return <StyleMaker key={at.id} start={typing.read(styleSlot) ?? was ?? newStyle(here.id, binder, { wears, styles })} was={Boolean(was)} kinds={kinds} page={{ paper, binding, notes }} onType={(style) => typing.write(styleSlot, style)} onSave={saveStyle} onDelete={() => deleteStyle(was)} />
     }
-    if (at.screen === 'changes' && binder?.now) return <Changes key={here.id} records={[...mine, ...alongIn(binder.now)]} binder={binder} onMade={madePdf} onFiled={filed} />
+    if (at.screen === 'changes' && binder?.now) return <Changes key={here.id} own={[...mine, ...alongIn(binder.now)]} linked={linked.filter((r) => !binder.now.sheets[r.key])} binder={binder} onMade={madePdf} onFiled={filed} />
     if (at.screen === 'places' && services.length) return <Places drive={drive} onDone={() => go('recipes')} />
     if (at.screen === 'share-book' && here.id !== all.id && services.length) return <ShareBook key={here.id} book={here} share={shares[here.id]} stories={mine.some((r) => r.book.notes.some((n) => n.kind === 'story'))} usual={Object.values(shares)[0]?.by ?? ''} drive={drive} onChange={changeShare} />
     if (at.screen === 'friends' && !at.id) return <Friends friends={Object.keys(friends)} mine={services.length && records.length ? books.map(({ id, name }) => ({ id, name, shared: Boolean(shares[id]) })) : []} onShare={(id) => (openBook(id), go('share-book'))} />

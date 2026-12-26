@@ -5,9 +5,14 @@
 // - What counts as changed is worked out in binder.js.
 // - The binder only changes with a tap on "They're in my binder". That button
 //   belongs to the last PDF made, and is still there after a reload.
+// - A recipe of another book is offered when one here links to it, and only
+//   printed when ticked. Once in the binder, it counts as one of its recipes.
+//   What it links to itself is offered after it is ticked.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { linkTo } from './app.jsx'
 import { binderChanges } from './binder.js'
+import { titleOf } from './books.js'
+import { linkedFrom, linkedStraight } from './links.js'
 import { FirstTime, MakeButton, useMaker, Waiting } from './maker.jsx'
 import { wholeBook } from './store.js'
 
@@ -76,8 +81,12 @@ function where({ was, chapter, title, follows }) {
   return `Changed. Take “${was.title}” out of ${chapterName(was.chapter)}. ${place}`
 }
 
-export function Changes({ records, binder, onMade, onFiled }) {
+/** `own` are the recipes that belong in the binder, and `linked` those of other books that they lead to. */
+export function Changes({ own, linked = [], binder, onMade, onFiled }) {
   const { now } = binder
+  const [along, setAlong] = useState([]) // the keys of the linked recipes to print too
+  // Without one that was only reached by way of a recipe no longer ticked.
+  const records = useMemo(() => [...own, ...linkedFrom(own, [...own, ...linked.filter((r) => along.includes(r.key))])], [own, linked, along])
   const [off, setOff] = useState([])
   const changes = binderChanges(now, records)
   const nothingElse = !changes.print.length && !changes.out.length && !changes.contents.length && !changes.sections.length && !changes.measuring
@@ -102,6 +111,9 @@ export function Changes({ records, binder, onMade, onFiled }) {
     made.current = next
     onMade(next)
   }
+  const offers = linkedStraight(records, linked)
+  const isOffer = (key) => offers.some(({ record }) => record.key === key)
+  const bring = (key) => (setAlong(along.includes(key) ? along.filter((k) => k !== key) : [...along, key]), maker.again())
   const flip = (key) => (setOff(off.includes(key) ? off.filter((k) => k !== key) : [...off, key]), maker.again())
 
   return (
@@ -110,10 +122,16 @@ export function Changes({ records, binder, onMade, onFiled }) {
         <h1>Print the changes</h1>
         <p class="soft narrow">Only the sheets your binder needs, in the style and paper it was printed in. Print on one side.</p>
       </div>
-      {print.length > 0 && (
+      {(print.length > 0 || offers.length > 0) && (
         <section class="todo">
           <h2>Recipes to print</h2>
-          <ul>{print.map((item) => <Tick key={item.key} name={item.title} checked={item.on} onChange={() => flip(item.key)}>{where(item)}</Tick>)}</ul>
+          <ul>
+            {print.filter((item) => !isOffer(item.key)).map((item) => <Tick key={item.key} name={item.title} checked={item.on} onChange={() => flip(item.key)}>{where(item)}</Tick>)}
+            {offers.map(({ record, from }) => {
+              const item = print.find((p) => p.key === record.key)
+              return <Tick key={record.key} name={titleOf(record)} checked={Boolean(item)} onChange={() => bring(record.key)}>{item ? where(item) : `Not in this book, but ${from} links to it.`}</Tick>
+            })}
+          </ul>
         </section>
       )}
       {out.length > 0 && (

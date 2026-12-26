@@ -38,7 +38,6 @@ Later, maybe: nutrition, baker's percentages.
 ## Ideas, not approved yet
 
 - A place to paste a friend's link. On an iPhone a link opens in Safari, not in the app on the home screen, so without sync the friend is only added in Safari.
-- “Print the changes” does not offer a linked recipe that is in another book; “Print this book” does.
 - Google Drive and OneDrive carry your own styles, but not their fonts yet. Dropbox carries both.
 - Oven temperatures in °C and pan sizes in centimeters, for people who read in those units.
 
