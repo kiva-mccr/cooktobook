@@ -12,7 +12,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "score": "node test/score.js",
-    "previews": "node tools/previews.js"
+    "previews": "node tools/previews.js",
+    "letters": "node tools/letters.js"
   },
   "devDependencies": {
     "@napi-rs/canvas": "^1.2.1",

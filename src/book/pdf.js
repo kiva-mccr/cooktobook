@@ -81,7 +81,9 @@ function inTurn(work) {
 async function typeset(book, options, onProgress, make) {
   const pages = bookPages(book, options)
   const style = settingsOf(pages.settings.style)
-  const text = JSON.stringify(pages)
+  const { style: _, ...settings } = pages.settings // its name is not printed
+  // Korean can also be stored in loose parts, which the fonts do not have.
+  const text = JSON.stringify({ ...pages, settings }).normalize('NFC')
   const { names, pieces } = await lettersFor(text)
   const files = [...style.files, ...names]
   const key = [...files, ...pieces].join()
@@ -91,7 +93,7 @@ async function typeset(book, options, onProgress, make) {
   const compiler = await compilers[key]
   onProgress?.(1) // Someone else may have been told about the download.
   return inTurn(() => {
-    compiler.mapShadow('/book.json', new TextEncoder().encode(JSON.stringify({ ...pages, style, emoji: hasEmoji(text), rightToLeft: hasRightToLeft(text) })))
+    compiler.mapShadow('/book.json', new TextEncoder().encode(JSON.stringify({ ...JSON.parse(text), style, emoji: hasEmoji(text), rightToLeft: hasRightToLeft(text) })))
     return make(compiler, pages)
   })
 }
