@@ -3,6 +3,8 @@
 // Rules and pitfalls:
 // - The form remembers which version of the recipe its text came from, because
 //   another tab may save the recipe while this form is open.
+// - `checked` is the text whose weights need no new check. While the ingredients
+//   are the same as in it, the form saves by itself, with `onSave`.
 // - `bring` draws the box for pasting and opening a file. It is told whether the
 //   form is empty, because what is brought in must not replace what is typed.
 // - `notes` came with a pasted recipe. They are not typed here, only shown.
@@ -14,7 +16,7 @@ const blank = { title: '', intro: '', category: '', yield: '', prepTime: '', coo
 /** Whether anything was typed. The choices that are always set do not count. */
 export const isTyped = (text) => Object.entries(text ?? {}).some(([name, value]) => !['measures', 'kind'].includes(name) && value.trim())
 
-export function Form({ bring, notes = [], onNotes, start, book, categories, onType, onNext, onCancel, onDelete }) {
+export function Form({ bring, notes = [], onNotes, start, book, categories, checked, onType, onNext, onSave, onCancel, onDelete }) {
   const [text, setText] = useState({ ...blank, ...start })
   const [from] = useState(book)
   const [missing, setMissing] = useState(false)
@@ -39,13 +41,19 @@ export function Form({ bring, notes = [], onNotes, start, book, categories, onTy
       <input type="text" placeholder={hint} {...field(name)} />
     </label>
   )
-  function submit(e) {
+  const same = Boolean(checked) && ['ingredients', 'measures', 'kind'].every((name) => text[name].trim() === (checked[name] ?? blank[name]).trim())
+  const [saving, setSaving] = useState(false)
+  async function submit(e) {
     e.preventDefault()
     if (!text.title.trim()) {
       setMissing(true)
       return e.target.elements.title.focus()
     }
-    onNext(Object.fromEntries(Object.entries(text).map(([name, value]) => [name, value.trim()])), from)
+    const typed = Object.fromEntries(Object.entries(text).map(([name, value]) => [name, value.trim()]))
+    if (!same) return onNext(typed, from)
+    setSaving(true)
+    await onSave(typed, from)
+    setSaving(false)
   }
   return (
     <>
@@ -99,7 +107,7 @@ export function Form({ bring, notes = [], onNotes, start, book, categories, onTy
         )}
         <datalist id="chapters">{categories.map((name) => <option key={name} value={name} />)}</datalist>
         <div class="bar row">
-          <button class="btn go">Next: check the weights</button>
+          <button class="btn go" disabled={saving}>{same ? 'Save recipe' : 'Next: check the weights'}</button>
           <button type="button" class="btn plain" onClick={onCancel}>Cancel</button>
           {onDelete && <button type="button" class="btn plain" onClick={onDelete}>Delete recipe</button>}
         </div>

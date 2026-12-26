@@ -30,7 +30,7 @@ import { Checker } from './checker.jsx'
 import { clientId } from './drive.js'
 import { Form, isTyped } from './form.jsx'
 import { Recipe } from './recipe.jsx'
-import { ChooseRecipes, NewBook, Recipes } from './recipes.jsx'
+import { ChooseRecipes, NameBook, Recipes } from './recipes.jsx'
 import { otherVersion } from './merge.js'
 import { recall, remember } from './remember.js'
 import { counted } from './select.jsx'
@@ -179,15 +179,15 @@ export function App() {
   // that was open when typing began.
   const placeOf = (slot) => typing.read(slot)?.books ?? (at.screen === 'edit' ? record.books : here.id === all.id ? [] : [here.id])
 
-  function next(typed, start) {
+  function draftFrom(typed, start) {
     const key = at.screen === 'edit' ? record.key : null
     // Back from the checker: what was corrected there still counts.
     const base = draft && draft.key === key ? draft : key ? editOf(record, start) : { key, choices, from: { choices } }
     const book = base.book ? reviseRecipe(base.book, typed, base) : makeRecipe(typed, { taken: records.map(idOf), choices })
     if (!key) book.notes = (typing.read('new')?.notes ?? []).map((text) => ({ id: newId(), recipeId: book.recipes[0].id, on: null, kind: 'story', text }))
-    setDraft({ ...base, books: placeOf(slotOf(key)), book, typed: true })
-    go('check')
+    return { ...base, books: placeOf(slotOf(key)), book, typed: true }
   }
+  const next = (typed, start) => (setDraft(draftFrom(typed, start)), go('check'))
   async function saveChecked({ key, books: into, book, choices: chosen, from, typed, branded = [] }) {
     const picked = branded.length ? learnBrands(chosen, book.ingredients.filter((line) => branded.includes(line.id))) : chosen
     const old = records.find((r) => r.key === key)
@@ -358,7 +358,7 @@ export function App() {
     openBook(book.id)
     go('recipes')
   }
-  const nameBook = (name) => keepBooks((list) => list.map((b) => (b.id === here.id ? { ...b, name, changed: new Date().toISOString() } : b)))
+  const nameBook = (name, said) => keepBooks((list) => list.map((b) => (b.id === here.id ? { ...b, name, changed: new Date().toISOString() } : b)), said)
   async function deleteBook() {
     const at = books.findIndex((b) => b.id === here.id)
     const back = async () => {
@@ -398,7 +398,7 @@ export function App() {
       const before = records.filter((r) => changes.records.some((c) => c.key === r.key))
       const added = changes.records.filter((c) => !records.some((r) => r.key === c.key)).map((c) => c.key)
       const said = [count.added && `${count.added} added`, count.updated && `${count.updated} updated`, count.kept && `${count.kept} left alone because yours is newer`, lines > 0 && `${plural(lines, 'more line', 'more lines')} got a weight`, changes.books && 'your list of books', changes.binders && 'what is in your printed binders', count.unread && `${count.unread} could not be read`].filter(Boolean)
-      await keep(changes, said.length ? `Copy opened: ${said.join(', ')}.` : 'Copy opened. You already had everything in it.', said.length ? async () => keep({ records: before, gone: added, choices, ...(changes.books && { books: [...books, ...(await load()).books.filter((b) => ![...books, ...changes.books].some((known) => known.id === b.id))] }), binders: Object.fromEntries(Object.keys(changes.binders ?? {}).map((id) => [id, binders[id]])) }, 'Undone.') : undefined)
+      await keep(changes, said.length ? `Backup opened: ${said.join(', ')}.` : 'Backup opened. You already had everything in it.', said.length ? async () => keep({ records: before, gone: added, choices, ...(changes.books && { books: [...books, ...(await load()).books.filter((b) => ![...books, ...changes.books].some((known) => known.id === b.id))] }), binders: Object.fromEntries(Object.keys(changes.binders ?? {}).map((id) => [id, binders[id]])) }, 'Undone.') : undefined)
     } catch (error) {
       setTrouble(error.message)
     }
@@ -425,8 +425,10 @@ export function App() {
           book={typing.read(slotOf(key))?.start ?? (key ? record.book : undefined)}
           start={typing.read(slotOf(key))?.text ?? (draft?.key === key ? typedText(draft.book) : key ? typedText(record.book) : undefined)}
           categories={[...new Set(mine.map((r) => r.book.recipes[0].category).filter(Boolean))]}
+          checked={key && draft?.key !== key ? typedText(typing.read(slotOf(key))?.start ?? record.book) : undefined}
           onType={(text, start) => (typing.write(slotOf(key), { ...typing.read(slotOf(key)), text, start, books: placeOf(slotOf(key)) }), typing.write('last', slotOf(key)))}
           onNext={next}
+          onSave={(typed, start) => saveChecked(draftFrom(typed, start))}
           onCancel={() => (typing.write(slotOf(key), null), setDraft(null), go(key ? 'recipe' : 'recipes', at.id))}
           onDelete={key ? () => remove([key]) : undefined}
         />
@@ -456,12 +458,13 @@ export function App() {
         const flip = books.find((b) => isIn(record, b.id) !== ids.includes(b.id))
         return sortRecipes([[record.key, ids.includes(flip.id)]], flip.id)
       }
-      return <Recipe key={record.key} book={record.book} look={here.id} books={shelf.length > 1 && books.length > 0 ? Object.fromEntries(books.map((b) => [b.id, b.name])) : undefined} inBooks={books.filter((b) => isIn(record, b.id)).map((b) => b.id)} onBooks={setBooks} start={typing.read(slot)} onType={(note) => typing.write(slot, note)} onNotes={(notes, said) => keep({ records: [changedRecord(record, { ...record.book, notes })] }, said, said && (() => keep({ records: [record] })))} />
+      return <Recipe key={record.key} book={record.book} look={here.id} binder={binder} books={shelf.length > 1 && books.length > 0 ? Object.fromEntries(books.map((b) => [b.id, b.name])) : undefined} inBooks={books.filter((b) => isIn(record, b.id)).map((b) => b.id)} onBooks={setBooks} start={typing.read(slot)} onType={(note) => typing.write(slot, note)} onNotes={(notes, said) => keep({ records: [changedRecord(record, { ...record.book, notes })] }, said, said && (() => keep({ records: [record] })))} />
     }
-    if (at.screen === 'book' && mine.length) return <Book key={here.id} id={here.id} name={here.id === all.id ? undefined : here.name} onName={here.id === all.id ? undefined : nameBook} book={wholeBook(mine)} binder={binder} inBinder={mine.filter((r) => binder?.now?.sheets[r.key]).map(idOf)} onMade={(ids, look) => madePdf(wholeBinder(byId(ids), look))} onFiled={filed} onHave={(ids, look) => filed({ ...wholeBinder(byId(ids), look), contents: false })} />
+    if (at.screen === 'book' && mine.length) return <Book key={here.id} id={here.id} name={here.id === all.id ? undefined : here.name} onName={here.id === all.id ? undefined : nameBook} book={wholeBook(mine)} binder={binder} keyOf={(id) => mine.find((r) => idOf(r) === id)?.key} inBinder={mine.filter((r) => binder?.now?.sheets[r.key]).map(idOf)} onMade={(ids, look) => madePdf(wholeBinder(byId(ids), look))} onFiled={filed} onHave={(ids, look) => filed({ ...wholeBinder(byId(ids), look), contents: false })} />
     if (at.screen === 'changes' && binder?.now) return <Changes key={here.id} records={mine} binder={binder} onMade={madePdf} onFiled={filed} />
     if (at.screen === 'connect' && clientId && !drive.on) return <Connect drive={drive} onDone={() => go('recipes')} />
-    if (at.screen === 'new') return <NewBook onStart={startBook} />
+    if (at.screen === 'new') return <NameBook key="new" onName={startBook} />
+    if (at.screen === 'rename' && here.id !== all.id) return <NameBook key={here.id} was={here.name} onName={async (name) => (await nameBook(name, `This book is now called “${name}”.`)) && go('recipes')} />
     if (at.screen === 'choose' && here.id !== all.id && records.length) return <ChooseRecipes key={here.id} here={here} everything={records} onSave={chooseRecipes} />
     return <Recipes drive={clientId ? drive : undefined} shelf={shelf} here={here} everything={records} onOpen={openBook} onDeleteBook={deleteBook} records={mine} binder={binder} onFiled={() => filed(binder.made)} onForget={() => setBinder({ made: null })} onSaveCopy={saveCopy} onOpenCopy={openCopy} onTakeOut={takeOut} onDelete={remove} />
   }
@@ -472,7 +475,7 @@ export function App() {
     if (at.screen === 'paste') return ['Add a recipe', '#add']
     if (at.screen === 'found') return found.length > 1 && at.id ? ['Recipes found', '#found'] : ['Add a recipe', '#add']
     if (at.screen === 'edit' || at.screen === 'check') return [titleOf(record), linkTo('recipe', at.id)]
-    return [shelf.length > 1 ? here.name : 'Recipes', '#recipes']
+    return [here.name, '#recipes']
   }
   // Corrections made from the recipe's own page are dropped. Typed text is kept.
   const leave = () => at.screen === 'check' && at.id && setDraft(null)
@@ -492,7 +495,7 @@ export function App() {
         ) : <a class="brand" href="#recipes">CookToBook</a>}
         <div class="row">
           {synced && <SyncButton drive={drive} />}
-          {mine.length > 0 && at.screen !== 'book' && <a class="btn" href="#book" aria-label="Print this book">Print<span class={synced && 'word'}> this book</span></a>}
+          {mine.length > 0 && !up && <a class="btn" href="#book" aria-label="Print this book">Print<span class={synced && 'word'}> this book</span></a>}
         </div>
       </header>
       <main ref={main} tabIndex={-1}>

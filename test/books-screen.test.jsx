@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event'
 import { openDB } from 'idb'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../src/app/app.jsx'
+import { wholeBinder } from '../src/app/binder.js'
 import { load, newRecord, save } from '../src/app/store.js'
 import { bookPages } from '../src/book/pages.js'
 import { makePdf } from '../src/book/pdf.js'
@@ -46,12 +47,12 @@ beforeEach(async () => {
 })
 afterEach(() => act(cleanup))
 
-test('one book looks as it always did; a second one starts empty', async () => {
+test('one book can get a second one, which starts empty', async () => {
   localStorage.setItem('book', JSON.stringify({ title: 'Family' }))
   const { books, ...old } = make('Soup')
   await save({ records: [old] })
   open()
-  await screen.findByRole('heading', { name: 'Recipes' })
+  await press('Family')
   await follow('Start another book')
   await type(/^Name/, 'Cocktails')
   await press('Start this book')
@@ -79,7 +80,6 @@ test('a recipe can be in two books, and a change shows in both', async () => {
   await waitFor(async () => expect((await load()).records.find((r) => r.book.recipes[0].id === 'soup').books).toEqual(['first', 'x']))
   await follow('Edit')
   await type(/^Title/, 'Broth')
-  await press('Next: check the weights')
   await press('Save recipe')
   await screen.findByText('Batch size') // The saved recipe opens by itself.
   await follow('Back to Family')
@@ -103,12 +103,31 @@ test('deleting a book keeps its recipes, and it can be put back', async () => {
   await two()
   open()
   await switchTo('Family', /^Cocktails/)
+  await press('Cocktails')
   await press('Delete this book')
   await screen.findByRole('button', { name: 'All recipes' })
   await shows('Cider', 'Negroni', 'Soup')
   await press('Undo')
   await screen.findByRole('button', { name: 'Cocktails' })
   await shows('Cider', 'Negroni')
+})
+
+test('the only book can be renamed under its name', async () => {
+  await save({ records: [make('Soup')] })
+  open()
+  await press('Our recipes')
+  await follow('Rename this book')
+  await type(/^Name/, 'Family')
+  await press('Save')
+  await screen.findByText('This book is now called “Family”.')
+  await press('Family')
+  await follow('Choose recipes for this book')
+  await screen.findByRole('heading', { name: 'Recipes in Family' })
+  await follow('Back to Family')
+  await screen.findByRole('link', { name: 'Print this book' })
+  await follow('Soup')
+  await screen.findByText('Batch size')
+  expect(screen.queryByRole('link', { name: 'Print this book' })).toBe(null)
 })
 
 test('each book has its own name, look and binder', async () => {
@@ -186,10 +205,7 @@ test('the list of books closes with Escape and when the focus leaves it', async 
   expect(screen.queryByRole('link', { name: 'Start another book' })).toBe(null)
   expect(document.activeElement.textContent).toBe('Family')
   await press('Family')
-  await user.tab()
-  await user.tab()
-  await user.tab()
-  await user.tab()
+  for (let i = 0; i < 7; i++) await user.tab()
   expect(screen.queryByRole('link', { name: 'Start another book' })).toBeTruthy()
   await user.tab()
   await waitFor(() => expect(screen.queryByRole('link', { name: 'Start another book' })).toBe(null))
@@ -200,4 +216,77 @@ test('without a Google id, nothing is said about Google Drive', async () => {
   open()
   await screen.findByText(/on this device only/)
   expect(document.body.textContent).not.toMatch(/Google/)
+})
+
+test('a new recipe with the name of a deleted one is printed', async () => {
+  const a = make('Bread'), b = make('Soup')
+  await save({ records: [a, b] })
+  open('#book')
+  await tick('Choose')
+  await tick('Bread')
+  await act(() => save({ gone: [a.key] }))
+  open('#recipes')
+  await shows('Soup')
+  await act(() => save({ records: [make('Bread')] }))
+  open('#book')
+  await press('Make the PDF')
+  await screen.findByText('Your book is ready.')
+  expect(makePdf.mock.calls.at(-1)[0].recipes.map((r) => r.title)).toEqual(['Bread', 'Soup'])
+})
+
+test('a binder keeps its look when another book is changed', async () => {
+  const s = make('Soup', ['first']), n = make('Negroni', ['x'])
+  const now = wholeBinder([s], { style: 'kitchen-legible', paper: 'us-letter', notes: ['story', 'tip', 'warning'] })
+  await save({ records: [s, n], books: [family, drinks], binders: { first: { now, made: null, changed: family.changed } } })
+  localStorage.setItem('open book', 'x')
+  open('#book')
+  await tick('Editorial')
+  await tick('A4')
+  await tick('A bound book')
+  localStorage.setItem('open book', 'first')
+  open('#recipe/soup')
+  await press('Print this recipe')
+  await screen.findByText('Your page is ready to print.')
+  expect(makePdf.mock.calls.at(-1)[1]).toMatchObject({ style: 'kitchen-legible', paper: 'us-letter' })
+  open('#book')
+  await screen.findByLabelText('A4')
+  expect(screen.getByLabelText('Letter').checked).toBe(true)
+  expect(screen.getByLabelText('A binder').checked).toBe(true)
+})
+
+test('deleting a book ends selecting', async () => {
+  await two(); localStorage.setItem('open book', 'x'); open()
+  await press('Select')
+  await tick(/^Negroni/)
+  await press('Cocktails')
+  await press('Delete this book')
+  await screen.findByText(/Deleted the book/)
+  expect(screen.queryByText('1 selected')).toBe(null)
+})
+
+test('units chosen for every recipe count in a book without its own', async () => {
+  await two(); localStorage.setItem('open book', 'first')
+  open('#book')
+  await tick('Grams')
+  open('#recipe/soup')
+  await tick('Cups and spoons')
+  localStorage.setItem('open book', 'x')
+  open('#book')
+  await press('Make the PDF')
+  await screen.findByText('Your book is ready.')
+  expect(makePdf.mock.calls.at(-1)[1].units.food).toBe('cups')
+})
+
+test('a recipe left out of a binder is named, and that binder is not noted', async () => {
+  const [soup, bread] = [make('Soup'), make('Bread')]
+  const now = wholeBinder([soup, bread], { style: 'kitchen-legible', paper: 'us-letter', notes: ['tip'] })
+  await save({ records: [soup, bread], binders: { first: { now, made: null, changed: family.changed } } })
+  open('#book')
+  await tick('Choose')
+  await tick('Bread')
+  open('#book')
+  await screen.findByText('Bread is left out. So this is not your whole binder, and is not noted as printed.')
+  await tick('All 2')
+  await press('Make the PDF')
+  await screen.findByRole('button', { name: /in my binder/ })
 })

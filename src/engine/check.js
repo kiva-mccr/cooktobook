@@ -17,7 +17,7 @@
 //   marked and never equal one in the table. They count as liquids, so "8 oz" of
 //   them is asked about and never taken for a weight.
 import { cutOut, parseLine, saidAs } from './parse-line.js'
-import { afterIngredient, entryName, plainEntry, weigh, withoutBrand } from './weigh.js'
+import { afterIngredient, entryName, plainEntry, saysFlakes, seaSalt, weigh, withoutBrand } from './weigh.js'
 import table from './weights.json' with { type: 'json' }
 
 export const partNames = ['quantity', 'unit', 'brand', 'ingredient', 'preparation']
@@ -169,11 +169,13 @@ export function suggest(line, { own }) {
   if (plain) return [plain, ...suggest({ ...withoutBrand(line), reason: '' }, { own }).filter((entry) => entry !== plain)]
   const main = words(line.ingredient).at(-1)
   const wanted = new Set(words(pickKey(line)))
-  return [...own, ...table]
-    .filter((entry) => words(entryName(entry)).includes(main))
+  // Salts are offered in the order of the table, after any kind the line names.
+  const salt = isSalt(line)
+  return (salt ? [...table, ...own] : [...own, ...table])
+    .filter((entry) => words(entryName(entry)).includes(main) && !(entryName(entry) === seaSalt && saysFlakes(line)))
     .map((entry) => {
       const have = words(entryName(entry))
-      return { entry, score: have.filter((word) => wanted.has(word)).length - have.length / 10 }
+      return { entry, score: have.filter((word) => wanted.has(word)).length - (salt ? 0 : have.length / 10) }
     })
     .sort((a, b) => b.score - a.score)
     .map(({ entry }) => entry)

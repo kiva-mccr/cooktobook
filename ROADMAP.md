@@ -12,9 +12,10 @@ Each step should leave something usable on its own.
 - [x] **App, book:** choose the settings, see a sample page and make the PDF.
 - [x] **Scaled printing:** half, double or any size from the recipe screen, as a one-recipe PDF.
 - [x] **Printing only what changed** in a binder.
-- [x] **Section pages:** a page before each chapter, with its name or also its recipes.
+- [x] **Chapter pages:** a page before each chapter, with its name or also its recipes.
 - [x] **Several books** from one set of recipes, such as cocktails beside family recipes.
 - [x] **Removing several recipes** from the list, out of one book or out of all.
+- [x] **Simpler screens:** the recipe before its settings, a book's actions under its name, the usual print choices first, and a weight check that asks its questions first.
 - [x] **Brands and drinks:** a brand on any ingredient, drinks in ounces or millilitres, and everyone picks the units they see and print.
 - [ ] **Google Drive sync,** optional, for your own devices. Built and tested against a stand-in for Google; it stays hidden until the site has a Google id and a real account has been tried.
 - [x] **Importers, text:** paste recipes or open a Word file, one or many at once.

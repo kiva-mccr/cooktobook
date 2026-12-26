@@ -6,7 +6,7 @@ Try it on the [site](https://kiva-mccr.github.io/cooktobook/). Type your recipes
 
 One set of recipes can hold several books, such as family recipes and cocktails. A book is a collection: a recipe can be in more than one, and a change shows in all of them.
 
-Recipes are kept in your browser, on your device. Use "Save a copy" for a backup, or to move them to another device.
+Recipes are kept in your browser, on your device. Use "Save a backup" to keep them safe, or to move them to another device.
 
 Optional: Google Drive sync keeps them in a spreadsheet in your own Drive too, and the same on all your devices. The app can only open files it made itself. If the same recipe is changed in two places, both versions are kept.
 

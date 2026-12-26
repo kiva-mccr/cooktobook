@@ -108,6 +108,32 @@ test('settings are remembered, and the sample page follows them', async () => {
   expect(parseFloat(picture().backgroundPosition.split(' ')[1])).toBeCloseTo((5 / 7) * 100)
 })
 
+test('every print choice is remembered, and a new book starts with them', async () => {
+  render(<Book book={sampleBook()} />)
+  for (const name of ['A bound book', 'A4', 'Grams', 'Name only', 'Stories', 'Choose', 'Banana bread']) await tick(name)
+  cleanup()
+  const isOn = (name) => screen.getByLabelText(name).checked
+  render(<Book book={sampleBook()} />)
+  expect(['A bound book', 'A4', 'Grams', 'Name only', 'Stories', 'Choose', 'Banana bread', 'Buttermilk pancakes'].map(isOn)).toEqual([true, true, true, true, false, true, false, true])
+  screen.getByText('Kitchen legible, A4, chapter pages, tips and warnings.')
+  cleanup()
+  render(<Book id="x" name="Drinks" book={sampleBook()} />)
+  expect(['A bound book', 'A4', 'Grams', 'Name only', 'Stories'].map(isOn)).toEqual([true, true, false, true, false])
+  expect(screen.getByLabelText('All 4').checked).toBe(true)
+})
+
+test('a printed book keeps its look when another book is changed', async () => {
+  render(<Book id="x" name="Drinks" book={sampleBook()} />)
+  await press('Make the PDF')
+  await screen.findByText('Your book is ready.')
+  cleanup()
+  render(<Book id="y" name="Cakes" book={sampleBook()} />)
+  await tick('A4')
+  cleanup()
+  render(<Book id="x" name="Drinks" book={sampleBook()} />)
+  expect(screen.getByLabelText('Letter').checked).toBe(true)
+})
+
 test('a download reports its bytes and comes back whole', async () => {
   vi.stubGlobal('fetch', async () => new Response(new Uint8Array([1, 2, 3])))
   const seen = []

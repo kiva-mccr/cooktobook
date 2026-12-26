@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Purpose: pastes recipes in the way a person does.
 import 'fake-indexeddb/auto'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../src/app/app.jsx'
@@ -116,6 +116,7 @@ test('a half-typed recipe is never replaced, and what was found waits', async ()
   fireEvent.input(await screen.findByLabelText('From'), { target: { value: 'Jo' } })
   expect(screen.queryByRole('link', { name: 'Paste text' })).toBe(null)
   await follow('Go on with it')
+  await waitFor(() => expect(screen.queryByLabelText('From')).toBe(null)) // The form has a button of the same name.
   await press('Next: check the weights')
   await screen.findByText(/half-typed recipe/)
   expect(JSON.parse(localStorage.getItem('typing new')).text.source).toBe('Jo')

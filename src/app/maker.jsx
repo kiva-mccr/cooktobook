@@ -43,8 +43,12 @@ export function useMaker() {
   return { state, have, again, make }
 }
 
+/** Said before the first PDF on a device. */
+export const FirstTime = ({ maker }) => !maker.have && <small>The first PDF on this device downloads 11 MB, once. After that it works offline.</small>
+
 /** The button, or how far it is. `children` are shown under the button. */
-export function MakeButton({ maker: { state, have }, label = 'Make the PDF', disabled, onClick, children }) {
+export function MakeButton({ maker, label = 'Make the PDF', disabled, onClick, children }) {
+  const { state, have } = maker
   if (state.step === 'getting' || state.step === 'setting') {
     const waiting = state.step === 'setting' || have
     return (
@@ -58,7 +62,6 @@ export function MakeButton({ maker: { state, have }, label = 'Make the PDF', dis
     <>
       {state.step === 'failed' && <p class="wrong">The PDF could not be made. Check the connection, reload the page and try again.</p>}
       <button class="btn go" disabled={disabled} onClick={onClick}>{label}</button>
-      {!have && <small>The first PDF on this device downloads 11 MB, once. After that it works offline.</small>}
       {children}
     </>
   )

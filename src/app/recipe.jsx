@@ -2,7 +2,8 @@
 //
 // Rules and pitfalls:
 // - Lines show what the PDF prints, through the book's own batchLine().
-// - The batch size is never saved: the recipe opens as written.
+// - The batch size is never saved: the recipe opens as written. It is chosen under
+//   the recipe, so the heading above the ingredients names it too.
 import { useState } from 'preact/hooks'
 import { batchLine, batchName, batchNote, batchYield, withFractions } from '../book/pages.js'
 import { parseLine } from '../engine/parse-line.js'
@@ -10,7 +11,7 @@ import { inOrder, isDrink, newId, settleNotes } from '../engine/recipe.js'
 import { linkTo } from './app.jsx'
 import { remembered } from './book.jsx'
 import { Choice } from './choice.jsx'
-import { fileName, MakeButton, useMaker } from './maker.jsx'
+import { fileName, FirstTime, MakeButton, useMaker } from './maker.jsx'
 import { keepUnits, myUnits, UnitChoice } from './units.jsx'
 
 // The x keeps them in this order: an object puts plain numbers first.
@@ -23,31 +24,37 @@ function readSize(text) {
 const kinds = { story: 'Story', tip: 'Tip', warning: 'Warning' }
 
 // Give it a `key` that holds everything the page depends on, so that an outdated
-// PDF is never offered.
-function Print({ book, batch, disabled, look, units }) {
+// PDF is never offered. `children` are the other buttons of the recipe.
+function Print({ book, batch, disabled, look, binder, units, children }) {
   const maker = useMaker()
   const name = batch === 1 ? '' : batchName(batch).toLowerCase()
   const make = () => {
-    const { style, paper, notes } = remembered(look)
+    const { style, paper, notes } = remembered(look, binder)
     return maker.make(book, { style, paper, notes, units, binding: 'binder', batch })
   }
   return (
-    <div class="field" role="status">
-      {maker.state.step === 'ready' ? (
-        <>
-          <p><strong>Your page is ready to print.</strong></p>
-          <a class="btn go" href={maker.state.url} download={fileName(`${book.recipes[0].title} ${name}`)}>Download PDF</a>
-        </>
-      ) : (
-        <MakeButton maker={maker} label={name ? `Print: ${name}` : 'Print this recipe'} disabled={disabled} onClick={make} />
-      )}
+    <div class="field">
+      <div class="row">
+        <div class="field" role="status">
+          {maker.state.step === 'ready' ? (
+            <>
+              <p><strong>Your page is ready to print.</strong></p>
+              <a class="btn go" href={maker.state.url} download={fileName(`${book.recipes[0].title} ${name}`)}>Download PDF</a>
+            </>
+          ) : (
+            <MakeButton maker={maker} label={name ? `Print: ${name}` : 'Print this recipe'} disabled={disabled} onClick={make} />
+          )}
+        </div>
+        {children}
+      </div>
+      <FirstTime maker={maker} />
     </div>
   )
 }
 
-// `look` is the id of the book whose style to print in. `books` are all books by
+// `look` is the id of the book whose style to print in, and `binder` its binder. `books` are all books by
 // id, and `inBooks` the ids of those this recipe is in.
-export function Recipe({ book, look, books, inBooks, onBooks, start, onType, onNotes }) {
+export function Recipe({ book, look, binder, books, inBooks, onBooks, start, onType, onNotes }) {
   const { recipes: [recipe], notes } = book
   const [size, setSize] = useState('x1')
   const [typedSize, setTypedSize] = useState('')
@@ -113,38 +120,15 @@ export function Recipe({ book, look, books, inBooks, onBooks, start, onType, onN
           {[['Makes', batchYield(recipe.yield, batch)], ['Prep', recipe.prepTime], ['Cook', recipe.cookTime], ['From', recipe.source]].map(([name, value]) => value && <span key={name}><strong>{name}</strong> {value}</span>)}
         </p>
       </div>
-      <div class="row">
+      <Print key={JSON.stringify([batch, book, look, units])} book={book} look={look} binder={binder} units={units} batch={batch} disabled={size === 'other' && own === null}>
         <a class="btn" href={linkTo('edit', recipe.id)}>Edit</a>
         {lines.length > 0 && <a class="btn" href={linkTo('check', recipe.id)}>Check weights {waiting > 0 && <span class="flag">{waiting}</span>}</a>}
         <button class={`btn ${adding ? 'go' : ''}`} onClick={() => setAdding(!adding)}>{adding ? 'Done adding notes' : 'Add a note'}</button>
-      </div>
-      <section class="batch">
-        <div class="field">
-          Batch size
-          <div class="row">
-            <Choice label="Batch size" options={sizes} value={size} onChange={setSize} />
-            {size === 'other' && <input type="text" class="times" inputMode="decimal" aria-label="How many times the recipe" placeholder="1.25" value={typedSize} onInput={(e) => setTypedSize(e.target.value)} />}
-          </div>
-        </div>
-        {size === 'other' && own === null && <p class={typedSize.trim() ? 'wrong' : 'soft'}>Type a number from 0.1 to 20, such as 1.25 or 1 1/4.</p>}
-        {batch !== 1 && <p class="soft">{batchNote} Your saved recipe stays the same.</p>}
-        <Print key={JSON.stringify([batch, book, look, units])} book={book} look={look} units={units} batch={batch} disabled={size === 'other' && own === null} />
-      </section>
-      {lines.length > 0 && (
-        <UnitChoice kinds={[isDrink(recipe) ? 'drink' : 'food']} units={units} onChange={(next) => (setUnits(next), keepUnits(next))}>
-          <small>For every recipe on this device. The recipe stays as you typed it.</small>
-        </UnitChoice>
-      )}
-      {books && (
-        <div class="field">
-          In these books
-          <Choice many label="In these books" options={books} value={inBooks} onChange={onBooks} />
-        </div>
-      )}
+      </Print>
       {adding && <p class="soft">Tap + beside the line the note belongs to.</p>}
       <div class={`two ${adding ? 'adding' : ''}`}>
         <section>
-          <h2>Ingredients</h2>
+          <h2>Ingredients{batch !== 1 && `: ${batchName(batch).toLowerCase()}`}</h2>
           <ul>
             {lines.map((line, i) => (
               <>
@@ -185,6 +169,28 @@ export function Recipe({ book, look, books, inBooks, onBooks, start, onType, onN
           )}
         </section>
       </div>
+      <section class="batch">
+        <div class="field">
+          Batch size
+          <div class="row">
+            <Choice label="Batch size" options={sizes} value={size} onChange={setSize} />
+            {size === 'other' && <input type="text" class="times" inputMode="decimal" aria-label="How many times the recipe" placeholder="1.25" value={typedSize} onInput={(e) => setTypedSize(e.target.value)} />}
+          </div>
+        </div>
+        {size === 'other' && own === null && <p class={typedSize.trim() ? 'wrong' : 'soft'}>Type a number from 0.1 to 20, such as 1.25 or 1 1/4.</p>}
+        {batch !== 1 && <p class="soft">The ingredients above are now for this batch, and so is the print. {batchNote} Your saved recipe stays the same.</p>}
+      </section>
+      {lines.length > 0 && (
+        <UnitChoice kinds={[isDrink(recipe) ? 'drink' : 'food']} units={units} onChange={(next) => (setUnits(next), keepUnits(next))}>
+          <small>For every recipe on this device. The recipe stays as you typed it.</small>
+        </UnitChoice>
+      )}
+      {books && (
+        <div class="field">
+          In these books
+          <Choice many label="In these books" options={books} value={inBooks} onChange={onBooks} />
+        </div>
+      )}
     </>
   )
 }

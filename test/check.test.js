@@ -71,6 +71,17 @@ test('picking does not weigh a line with a doubt', () => {
   expect(read('1 heaping tsp salt', choices).status).toBe('flagged')
 })
 
+test('salts are offered as table, kosher, sea, and a named kind comes first', () => {
+  const names = (typed) => suggest(read(typed), noChoices).slice(0, 4).map((e) => e.names[0])
+  expect(names('1 tsp salt')).toEqual(['table salt', 'diamond crystal kosher salt', 'morton kosher salt', 'granulated sea salt'])
+  expect(names('1 tsp kosher salt').slice(0, 2)).toEqual(['diamond crystal kosher salt', 'morton kosher salt'])
+  expect(names('1 tsp sea salt')[0]).toBe('granulated sea salt')
+  expect(read('1 tsp fine sea salt').grams).toBeCloseTo(5.6)
+  for (const typed of ['1 tsp sea salt', '1 tsp coarse sea salt, preferably flaky', '1 tsp coarse sea salt (such as Maldon)', '1 tsp fine sea salt, like Jacobsen']) expect(read(typed).reason, typed).toBe('which salt?')
+  expect(read('1 tsp coarse sea salt, plus more flaky salt').grams).toBeCloseTo(5.6)
+  expect(names('1 tsp flaky sea salt')).not.toContain('granulated sea salt')
+})
+
 test('a salt counts in its own recipe only', () => {
   const [line] = [read('1 tsp salt')]
   const choices = pick(noChoices, line, 'morton kosher salt')

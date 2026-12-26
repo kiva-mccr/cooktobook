@@ -170,7 +170,7 @@ test('every table entry is complete, sensible and found by its own name', () => 
   expect(new Set(names).size).toBe(names.length)
   expect(table.length).toBeGreaterThanOrEqual(150)
   for (const entry of table) {
-    expect(['King Arthur', 'USDA'], entryName(entry)).toContain(entry.source)
+    expect(['King Arthur', 'USDA', 'Morton'], entryName(entry)).toContain(entry.source)
     if (entry.source === 'USDA') expect(entry.fdcId, entryName(entry)).toBeGreaterThan(0)
     // Between the lightest leaves and the heaviest syrup.
     const perCup = weigh(parseLine('1 cup x'), { pick: entryName(entry) }).grams
