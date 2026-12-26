@@ -216,11 +216,16 @@ export function App() {
       for (const [key, text] of typed) if (text && !typing.read(key)) typing.write(key, text)
     })
   /** Deletes recipes from every book. Undo brings back what was saved by then. */
-  const remove = (keys) =>
-    inTurn(async () => {
+  // The second half of a double tap does nothing: another tab may have saved the
+  // recipe again by then.
+  const removing = useRef(false)
+  async function remove(keys) {
+    if (removing.current) return false
+    removing.current = true
+    const done = await inTurn(async () => {
       const latest = await load().catch(() => ({ records }))
       const gone = latest.records.filter((r) => keys.includes(r.key))
-      if (!gone.length) return true // A quick second tap must not replace Undo.
+      if (!gone.length) return true
       const what = gone.length === 1 ? `“${gone[0].book.recipes[0].title}”` : counted(gone.length)
       const typed = keys.map((key) => [key, typing.read(key)])
       if (!(await keep({ gone: keys }, `Deleted ${what}.`, () => putBack(gone, typed)))) return false
@@ -230,6 +235,9 @@ export function App() {
       main.current?.focus({ preventScroll: true }) // The button is gone.
       return true
     })
+    removing.current = false
+    return done
+  }
   async function takeOut(keys) {
     const what = keys.length === 1 ? `“${records.find((r) => r.key === keys[0]).book.recipes[0].title}”` : counted(keys.length)
     if (!(await sortRecipes(keys.map((key) => [key, false]), here.id, `Took ${what} out of ${here.name}. Still under All recipes.`))) return false
