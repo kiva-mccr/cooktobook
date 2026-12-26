@@ -18,7 +18,7 @@
 import { fields, freeId, inOrder, isWhole, newId } from '../engine/recipe.js'
 import { rename } from './backup.js'
 import { all, booksOf, first, idOf, titleOf, usualName } from './books.js'
-import { Trouble } from './sheet.js'
+import { Trouble } from './trouble.js'
 
 const empty = (value) => value === undefined || value === null || value === '' || (Array.isArray(value) && !value.length)
 const round = (_, value) => (typeof value === 'number' ? Number(value.toPrecision(12)) : value)
@@ -55,12 +55,6 @@ export const piecesOf = ({ records, choices, books, binders }) => ({
 export const nothingSeen = { text: {}, places: {}, books: {}, picks: {}, brands: {}, own: {}, binders: {} }
 
 const keysOf = (...maps) => [...new Set(maps.flatMap((map) => Object.keys(map)))]
-
-/** `seen` without what is not in the spreadsheet: there it was never deleted. */
-export function onlyIn(sheet, seen) {
-  const there = piecesOf(sheet)
-  return Object.fromEntries(Object.entries(seen).map(([part, pieces]) => [part, Object.fromEntries(Object.entries(pieces).filter(([key]) => key in there[part]))]))
-}
 
 /**
  * What to remember as agreed: `state` is in the spreadsheet, and `heres` is what

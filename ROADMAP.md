@@ -18,7 +18,7 @@ Each step should leave something usable on its own.
 - [x] **Simpler screens:** the recipe before its settings, a book's actions under its name, the usual print choices first, and a weight check that asks its questions first.
 - [x] **Brands and drinks:** a brand on any ingredient, drinks in ounces or millilitres, and everyone picks the units they see and print.
 - [x] **Your own book style:** lettering or your own font, size, layout, one color and units, by hand or with the help of any AI, by copy and paste.
-- [ ] **Google Drive sync,** optional, for your own devices. Built and tested against a stand-in for Google; it stays hidden until the site has a Google id and a real account has been tried.
+- [ ] **Sync through your own online storage,** optional, for your own devices. Google Drive and Dropbox, and moving between them, are built and tested against stand-ins. Each stays hidden until the site has its id and a real account has been tried. Next: OneDrive.
 - [x] **Importers, text:** paste recipes or open a Word file, one or many at once.
 - [ ] **Importers, photos** of printed pages.
 - [x] **Sharing a recipe by link.** The recipe is inside the link, so there is no server.
@@ -30,7 +30,7 @@ Later, maybe: nutrition, baker's percentages.
 
 ## Ideas, not approved yet
 
-- Google Drive sync does not carry your own styles and fonts yet; a backup does.
+- Sync does not carry your own styles and fonts yet; a backup does.
 - Fill the commonest gaps in the weight table (rice vinegar, fish sauce, arborio rice, chopped dill, chives, plain "cornmeal"). In 20,000 random New York Times lines, 24% of cup and spoon lines had a name the table cannot match; the 50 commonest names make up about a fifth of those.
 - Make the PDF in a background worker, so the page does not freeze while a big book is made (about 2 seconds for 123 recipes on a computer, longer on a phone).
 

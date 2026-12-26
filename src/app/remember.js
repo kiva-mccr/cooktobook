@@ -25,3 +25,14 @@ export function remember(name, value, where = 'localStorage') {
     return false
   }
 }
+
+/** Keeps one pass to a service. If the browser keeps nothing, it lasts until the page is closed. */
+export function keeper(name, where) {
+  let held = null
+  return {
+    pass: () => held ?? recall(name, where),
+    keep(pass) {
+      held = remember(name, pass, where) ? null : pass
+    },
+  }
+}

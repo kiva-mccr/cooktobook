@@ -211,11 +211,11 @@ test('the list of books closes with Escape and when the focus leaves it', async 
   await waitFor(() => expect(screen.queryByRole('link', { name: 'Start another book' })).toBe(null))
 })
 
-test('without a Google id, nothing is said about Google Drive', async () => {
+test('without the id of any service, nothing is said about online storage', async () => {
   await two()
   open()
   await screen.findByText(/on this device only/)
-  expect(document.body.textContent).not.toMatch(/Google/)
+  expect(document.body.textContent).not.toMatch(/Google|Dropbox|more places/)
 })
 
 test('a new recipe with the name of a deleted one is printed', async () => {

@@ -1,64 +1,35 @@
-// Purpose: syncs two devices through a stand-in for Google, and looks for ways
-// to lose a recipe.
-import 'fake-indexeddb/auto'
-import { IDBFactory } from 'fake-indexeddb'
-import { beforeEach, expect, test, vi } from 'vitest'
+// Purpose: syncs two devices through a stand-in for each service, and looks
+// for ways to lose a recipe.
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { all, first, usualName } from '../src/app/books.js'
 import { textOf } from '../src/app/merge.js'
 import { readSheet, writeSheet } from '../src/app/sheet.js'
 import { noChoices } from '../src/engine/check.js'
-import { checkBook, makeRecipe, reviseRecipe, typedText } from '../src/engine/recipe.js'
+import { checkBook, makeRecipe } from '../src/engine/recipe.js'
+import { device, intro } from './data/device.js'
+import { makeDropbox } from './data/dropbox.js'
 import { makeGoogle } from './data/google.js'
 
-let google
+const make = { google: makeGoogle, dropbox: makeDropbox }
+
+describe.each(['google', 'dropbox'])('%s', (service) => {
+let cloud
 beforeEach(() => {
-  google = makeGoogle()
-  vi.stubGlobal('fetch', google.fetch)
+  cloud = make[service]()
+  vi.stubGlobal('fetch', (...args) => cloud.fetch(...args))
 })
 
-// A device: its own database, and its own copy of the app.
-async function device() {
-  const database = new IDBFactory()
-  vi.resetModules()
-  const store = await import('../src/app/store.js')
-  const drive = await import('../src/app/drive.js')
-  const { waiting } = await import('../src/app/merge.js')
-  const here = (work) => async (...args) => {
-    vi.stubGlobal('indexedDB', database)
-    return work(...args)
-  }
-  await here(store.load)()
-  const self = {
-    load: here(store.load),
-    save: here(store.save),
-    sync: here((options) => drive.syncOnce('pass', options)),
-    add: (title, more) => self.save({ records: [store.newRecord(makeRecipe({ title, ingredients: '1 cup flour\n2 eggs', steps: 'Mix.', ...more }))] }),
-    get: async (title) => (await self.load()).records.find((r) => r.book.recipes[0].title === title),
-    edit: async (title, change) => {
-      const record = await self.get(title)
-      await self.save({ records: [store.changedRecord(record, reviseRecipe(record.book, { ...typedText(record.book), ...change }))] })
-    },
-    remove: async (title) => self.save({ gone: [(await self.get(title)).key] }),
-    titles: async () => (await self.load()).records.map((r) => r.book.recipes[0].title).sort(),
-    waiting: async () => {
-      const data = await self.load()
-      return waiting(data, data.drive)
-    },
-  }
-  return self
-}
 async function two(...titles) {
-  const [laptop, phone] = [await device(), await device()]
+  const [laptop, phone] = [await device(service), await device(service)]
   for (const title of titles) await laptop.add(title)
   await laptop.sync()
   await phone.sync()
   return [laptop, phone]
 }
-const intro = async (d, title) => (await d.get(title)).book.recipes[0].intro
 const lines = async (d, title) => (await d.get(title)).book.ingredients.map((l) => l.original)
 
 test('a second device gets everything, exactly as it was', async () => {
-  const [laptop, phone] = [await device(), await device()]
+  const [laptop, phone] = [await device(service), await device(service)]
   await laptop.add('Pound cake', { ingredients: 'For the cake:\n1/3 cup butter, melted\n2–3 eggs\n1 (14 oz) can milk\n= salt to taste\nFor the top:\n½ cup sugar', yield: '12', intro: '1/2' })
   const cake = await laptop.get('Pound cake')
   cake.book.notes.push({ id: 'n1', recipeId: cake.book.recipes[0].id, on: cake.book.ingredients[1].id, kind: 'tip', text: 'Use\ngood butter 🧈' }, { id: 'n2', recipeId: cake.book.recipes[0].id, on: 'top', kind: 'story', text: 'From Grandpa' })
@@ -71,16 +42,16 @@ test('a second device gets everything, exactly as it was', async () => {
   expect(b.records).toEqual(a.records)
   expect([b.choices, b.books]).toEqual([choices, books])
   expect([await laptop.waiting(), await phone.waiting()]).toEqual([0, 0])
-  expect(google.files).toHaveLength(1)
+  expect(cloud.files).toHaveLength(1)
 })
 
 test('nothing is written when nothing changed', async () => {
   const [laptop, phone] = await two('Bread', 'Soup')
-  google.calls.length = 0
+  cloud.calls.length = 0
   await laptop.sync()
   await phone.sync()
   await laptop.sync()
-  expect(google.calls.filter((call) => call.startsWith('POST'))).toEqual([])
+  expect(cloud.calls.filter((call) => call.startsWith('POST'))).toEqual([])
 })
 
 test('changes, new recipes and deletions go both ways', async () => {
@@ -152,9 +123,9 @@ test('two recipes with the same name stay two', async () => {
     expect(new Set(breads.map((r) => r.book.recipes[0].id)).size).toBe(2)
     expect(breads.every((r) => r.book.ingredients.length === 2 && !checkBook(r.book).length)).toBe(true)
   }
-  google.calls.length = 0
+  cloud.calls.length = 0
   for (const d of [laptop, phone]) await d.sync()
-  expect(google.calls.filter((call) => call.startsWith('POST'))).toEqual([])
+  expect(cloud.calls.filter((call) => call.startsWith('POST'))).toEqual([])
 })
 
 test('a write that another device wrote over is sent again', async () => {
@@ -163,13 +134,13 @@ test('a write that another device wrote over is sent again', async () => {
   await laptop.edit('Bread', { intro: 'Laptop' })
   await laptop.add('Tea')
   // The laptop syncs whole after the phone has read, and before it writes.
-  google.before = async (path, sent) => {
+  cloud.before = async (path, sent) => {
     if (!sent) return
-    google.before = null
+    cloud.before = null
     await laptop.sync()
   }
   await phone.sync()
-  expect(google.tab('Recipes').flat()).not.toContain('Tea')
+  if (service === 'google') expect(cloud.tab('Recipes').flat()).not.toContain('Tea') // Dropbox refuses it, so we look again.
   for (const d of [laptop, phone]) expect((await d.sync()).count.both).toEqual([])
   for (const d of [laptop, phone]) {
     expect(await d.titles()).toEqual(['Bread', 'Soup', 'Tea'])
@@ -182,8 +153,8 @@ test('what is typed while a sync is busy is not lost', async () => {
   await phone.edit('Soup', { intro: 'Phone' })
   await phone.sync()
   await laptop.edit('Bread', { intro: 'One' })
-  google.after = async () => {
-    google.after = null
+  cloud.after = async () => {
+    cloud.after = null
     await laptop.edit('Bread', { intro: 'Two' })
     await laptop.edit('Soup', { intro: 'Laptop' })
     await laptop.add('Tea')
@@ -202,15 +173,15 @@ test('a sync that breaks off anywhere can simply be done again', async () => {
   await laptop.sync()
   await phone.edit('Bread', { intro: 'Phone' })
   await phone.edit('Soup', { intro: 'Phone' })
-  for (const [part, how] of [['about', 'offline'], ['/files', 503], ['batchGet', 429], [':batchUpdate', 'offline']]) {
-    google.fail = (path) => path.includes(part) && how
+  for (const [part, how] of { google: [['about', 'offline'], ['/files', 503], ['batchGet', 429], [':batchUpdate', 'offline']], dropbox: [['account', 'offline'], ['download', 503], ['download', 429], ['upload', 'offline'], ['upload', 503]] }[service]) {
+    cloud.fail = (path) => path.includes(part) && how
     await expect(phone.sync()).rejects.toThrow('Your changes are safe')
     expect(await phone.titles()).toEqual(['Bread', 'Soup'])
   }
-  google.fail = null
+  cloud.fail = null
   // Written, but the answer never came.
-  google.after = () => {
-    google.after = null
+  cloud.after = () => {
+    cloud.after = null
     throw new TypeError('Failed to fetch')
   }
   await expect(phone.sync()).rejects.toThrow('Your changes are safe')
@@ -220,13 +191,13 @@ test('a sync that breaks off anywhere can simply be done again', async () => {
 
 test('edits made in the spreadsheet by hand arrive, and lines are read again', async () => {
   const [laptop, phone] = await two('Bread', 'Soup')
-  google.edit('Recipes', ['Bread'], 'intro', 'By hand')
-  google.edit('Ingredients', ['1 cup flour', 'bread'], 'original', '2 cups flour')
-  const cells = google.tab('Steps')
+  cloud.edit('Recipes', ['Bread'], 'intro', 'By hand')
+  cloud.edit('Ingredients', ['1 cup flour', 'bread'], 'original', '2 cups flour')
+  const cells = cloud.tab('Steps')
   cells.push([])
   cells.at(-1)[cells[0].indexOf('recipeId')] = 'bread'
   cells.at(-1)[cells[0].indexOf('text')] = 'Bake.'
-  const recipes = google.tab('Recipes')
+  const recipes = cloud.tab('Recipes')
   recipes.push([])
   recipes.at(-1)[recipes[0].indexOf('title')] = 'Tea'
   await laptop.sync()
@@ -237,13 +208,13 @@ test('edits made in the spreadsheet by hand arrive, and lines are read again', a
     expect([book.recipes[0].intro, book.steps.map((s) => s.text)]).toEqual(['By hand', ['Mix.', 'Bake.']])
     expect(book.ingredients[0]).toMatchObject({ original: '2 cups flour', quantity: 2, grams: 240 })
   }
-  google.edit('Recipes', ['Bread'], 'measures', 'metric')
+  cloud.edit('Recipes', ['Bread'], 'measures', 'metric')
   await laptop.sync()
   expect((await laptop.get('Bread')).book.ingredients[0].grams).toBeCloseTo((240 / 236.588) * 250, 0)
 })
 
 test('brands and drinks go to the other device, and food can be made a drink by hand', async () => {
-  const [laptop, phone] = [await device(), await device()]
+  const [laptop, phone] = [await device(service), await device(service)]
   const brands = { Tanqueray: true, Kadota: false }
   await laptop.add('Negroni', { kind: 'drink', ingredients: '1 oz Tanqueray gin\n4 oz blackberries' })
   await laptop.add('Spritz', { ingredients: '3 oz prosecco' })
@@ -262,10 +233,10 @@ test('brands and drinks go to the other device, and food can be made a drink by 
   for (const d of [phone, laptop, phone]) await d.sync()
   for (const d of [laptop, phone]) expect((await d.load()).choices.brands).toEqual({ Tanqueray: true, Kadota: true, Maldon: true })
 
-  google.edit('Recipes', ['Spritz'], 'kind', 'drink')
+  cloud.edit('Recipes', ['Spritz'], 'kind', 'drink')
   await laptop.sync()
   expect((await laptop.get('Spritz')).book.ingredients[0]).toMatchObject({ status: 'poured', grams: null })
-  google.edit('Recipes', ['Spritz'], 'kind', '')
+  cloud.edit('Recipes', ['Spritz'], 'kind', '')
   await laptop.sync()
   expect((await laptop.get('Spritz')).book.ingredients[0].status).not.toBe('poured')
 })
@@ -279,7 +250,7 @@ test('a recipe from before there were drinks and brands is the same as one with 
 
 test('columns people add stay beside their row', async () => {
   const [laptop, phone] = await two('Bread', 'Soup', 'Pie')
-  const cells = google.tab('Recipes')
+  const cells = cloud.tab('Recipes')
   const at = cells[0].length
   cells[0][at] = 'My stars'
   cells.find((row) => row.includes('Pie'))[at] = 5
@@ -287,7 +258,7 @@ test('columns people add stay beside their row', async () => {
   await phone.remove('Bread')
   await phone.sync()
   await laptop.sync()
-  const now = google.tab('Recipes')
+  const now = cloud.tab('Recipes')
   expect(now.find((row) => row.includes('Pie'))[at]).toBe(5)
   expect(now.find((row) => row.includes('Soup'))[at + 1]).toBe('no heading here')
   expect(now.filter((row) => row.some((cell) => cell !== ''))).toHaveLength(3)
@@ -295,10 +266,10 @@ test('columns people add stay beside their row', async () => {
 
 test('damage in the spreadsheet stops the sync in plain words, or this device’s recipe is kept', async () => {
   const [laptop, phone] = await two('Bread', 'Soup')
-  const good = structuredClone(google.files[0].tabs)
+  const good = structuredClone(cloud.files[0].tabs)
   const breaks = async (change, words) => {
-    google.files[0].tabs = structuredClone(good)
-    change(Object.fromEntries(google.files[0].tabs.map((t) => [t.title, t.cells])), google.files[0])
+    cloud.files[0].tabs = structuredClone(good)
+    change(Object.fromEntries(cloud.files[0].tabs.map((t) => [t.title, t.cells])), cloud.files[0])
     await expect(laptop.sync()).rejects.toThrow(words)
     expect(await laptop.titles()).toEqual(['Bread', 'Soup'])
   }
@@ -310,20 +281,20 @@ test('damage in the spreadsheet stops the sync in plain words, or this device’
   await breaks((tabs) => (tabs.Steps[1][tabs.Steps[0].indexOf('recipeId')] = 'bred'), 'lines for “bred”')
   await breaks((tabs) => (tabs.Steps[1][tabs.Steps[0].indexOf('recipeId')] = ''), 'does not say which recipe')
 
-  google.files[0].tabs = structuredClone(good)
+  cloud.files[0].tabs = structuredClone(good)
   // One bad cell: the recipe is left alone on both sides until it is mended.
-  google.edit('Ingredients', ['1 cup flour', 'bread'], 'grams', 'lots')
-  google.edit('Recipes', ['Bread'], 'intro', 'By hand')
+  cloud.edit('Ingredients', ['1 cup flour', 'bread'], 'grams', 'lots')
+  cloud.edit('Recipes', ['Bread'], 'intro', 'By hand')
   await phone.remove('Bread')
-  const third = await device()
+  const third = await device(service)
   for (const d of [laptop, phone, third]) expect((await d.sync()).count.unread).toEqual(['Bread'])
   expect((await laptop.get('Bread')).book.ingredients[0].grams).toBe(120)
   expect(await third.titles()).toEqual(['Soup'])
   expect([await laptop.waiting(), await phone.waiting()]).toEqual([0, 0])
-  google.calls.length = 0
+  cloud.calls.length = 0
   await laptop.sync()
-  expect(google.calls.filter((call) => call.startsWith('POST'))).toEqual([])
-  google.edit('Ingredients', ['1 cup flour', 'bread'], 'grams', 125)
+  expect(cloud.calls.filter((call) => call.startsWith('POST'))).toEqual([])
+  cloud.edit('Ingredients', ['1 cup flour', 'bread'], 'grams', 125)
   for (const d of [laptop, phone, third]) {
     await d.sync()
     expect(await d.get('Bread')).toMatchObject({ book: { recipes: [{ intro: 'By hand' }] } })
@@ -334,7 +305,7 @@ test('damage in the spreadsheet stops the sync in plain words, or this device’
 test('asks before many recipes go, and an emptied spreadsheet is filled again', async () => {
   const names = ['A', 'B', 'C', 'D', 'E', 'F']
   const [laptop, phone] = await two(...names)
-  const wipe = (tab) => google.tab(tab).splice(1)
+  const wipe = (tab) => cloud.tab(tab).splice(1)
   for (const tab of ['Recipes', 'Ingredients', 'Steps']) wipe(tab)
   expect(await laptop.sync()).toEqual({ many: 6 })
   expect(await laptop.titles()).toEqual(names)
@@ -348,7 +319,7 @@ test('asks before many recipes go, and an emptied spreadsheet is filled again', 
   await laptop.sync({ missing: 'keep' })
   expect(await lines(laptop, 'A')).toEqual(['1 cup flour', '2 eggs'])
 
-  for (const { cells } of google.files[0].tabs) cells.splice(0)
+  for (const { cells } of cloud.files[0].tabs) cells.splice(0)
   await laptop.sync()
   await phone.sync()
   for (const d of [laptop, phone]) expect(await d.titles()).toEqual(names)
@@ -360,24 +331,24 @@ test('asks before many recipes go, and an emptied spreadsheet is filled again', 
 
 test('a spreadsheet put in the bin is made anew, and nothing is lost', async () => {
   const [laptop, phone] = await two('Bread', 'Soup')
-  google.files[0].trashed = true
+  cloud.files[0].trashed = true
   await laptop.sync()
   await phone.sync()
-  expect(google.files).toHaveLength(2)
+  expect(cloud.files).toHaveLength(2)
   for (const d of [laptop, phone]) expect(await d.titles()).toEqual(['Bread', 'Soup'])
 })
 
-test('a new file that Google does not list yet is not made twice', async () => {
-  const laptop = await device()
+test.runIf(service === 'google')('a new file that Google does not list yet is not made twice', async () => {
+  const laptop = await device(service)
   await laptop.add('Bread')
   await laptop.sync()
-  google.files[0].unlisted = true
+  cloud.files[0].unlisted = true
   await laptop.sync()
-  expect(google.files).toHaveLength(1)
+  expect(cloud.files).toHaveLength(1)
 })
 
 test('at a first meeting, what is the same stays one and what differs is kept twice', async () => {
-  const [laptop, phone] = [await device(), await device()]
+  const [laptop, phone] = [await device(service), await device(service)]
   for (const title of ['Bread', 'Soup']) await laptop.add(title)
   await phone.save({ records: (await laptop.load()).records })
   await phone.add('Tea')
@@ -391,30 +362,30 @@ test('at a first meeting, what is the same stays one and what differs is kept tw
 test('edits by hand between disconnecting and connecting again are kept', async () => {
   const [laptop] = await two('Bread')
   await laptop.save({ drive: null })
-  google.edit('Recipes', ['Bread'], 'intro', 'By hand')
+  cloud.edit('Recipes', ['Bread'], 'intro', 'By hand')
   await laptop.sync()
   expect([await intro(laptop, 'Bread'), await intro(laptop, 'Bread (other version)')]).toEqual(['', 'By hand'])
 })
 
-test('another Google account is refused', async () => {
+test('another account is refused', async () => {
   const [laptop] = await two('Bread')
-  google.account = 'other@example.com'
+  cloud.account = 'other@example.com'
   await expect(laptop.sync()).rejects.toThrow('connected to cook@example.com')
-  expect(google.files).toHaveLength(1)
+  expect(cloud.files).toHaveLength(1)
 })
 
 test('a large book and its printed binder fit in the cells', async () => {
   const { wholeBinder } = await import('../src/app/binder.js')
-  const laptop = await device()
+  const laptop = await device(service)
   for (let i = 0; i < 80; i++) await laptop.add(`Recipe ${i}`, { ingredients: '1 cup flour\n'.repeat(20), steps: 'Stir it well, and then some more. 🍞\n'.repeat(12) })
   const look = { style: 'editorial', paper: 'a4', notes: [] }
   const binder = { now: wholeBinder((await laptop.load()).records, look), made: null, changed: '2026-03-01T00:00:00.000Z' }
   await laptop.save({ binders: { [first]: binder, [all.id]: binder } })
   await laptop.sync()
-  const phone = await device()
+  const phone = await device(service)
   await phone.sync()
   expect((await phone.load()).binders).toEqual({ [first]: binder, [all.id]: binder })
-  expect(google.files[0].tabs.find((t) => t.title === 'Ingredients').rowCount).toBeGreaterThan(1600)
+  expect(cloud.tab('Ingredients').length).toBeGreaterThan(1600)
 }, 30000)
 
 test('a newer app’s extra column survives a sync by this one', () => {
@@ -430,9 +401,9 @@ test('a newer app’s extra column survives a sync by this one', () => {
 
 // Runs `work` after `d` has read the spreadsheet, and before it writes.
 async function late(d, work) {
-  google.before = async (path, sent) => {
+  cloud.before = async (path, sent) => {
     if (!sent) return
-    google.before = null
+    cloud.before = null
     await work()
   }
   await d.sync()
@@ -460,8 +431,8 @@ test('typing on after an answer that never came is no clash', async () => {
   await phone.edit('Soup', { intro: 'Phone' })
   await phone.sync()
   await laptop.edit('Bread', { intro: 'One' })
-  google.after = () => {
-    google.after = null
+  cloud.after = () => {
+    cloud.after = null
     throw new TypeError('Failed to fetch')
   }
   await expect(laptop.sync()).rejects.toThrow()
@@ -472,13 +443,13 @@ test('typing on after an answer that never came is no clash', async () => {
 
 test('a new id typed in the Recipes tab does not empty the recipe', async () => {
   const [laptop] = await two('Bread')
-  google.edit('Recipes', ['Bread'], 'id', 'sourdough')
+  cloud.edit('Recipes', ['Bread'], 'id', 'sourdough')
   await expect(laptop.sync()).rejects.toThrow('lines for “bread”')
   expect(await lines(laptop, 'Bread')).toHaveLength(2)
 })
 
 test('weights changed by hand: another salt, a typed weight, an emptied one, a blank', async () => {
-  const [laptop, phone] = [await device(), await device()]
+  const [laptop, phone] = [await device(service), await device(service)]
   const { pick, reweigh, withSalts } = await import('../src/engine/check.js')
   await laptop.add('Brine', { ingredients: '1 cup kosher salt\n1 cup zork\n1 cup flour\n1 cup sugar' })
   const brine = await laptop.get('Brine')
@@ -486,10 +457,10 @@ test('weights changed by hand: another salt, a typed weight, an emptied one, a b
   brine.book.ingredients[0] = reweigh(salt, { measures: 'us', choices: pick(withSalts(noChoices, []), salt, 'diamond crystal kosher salt') })
   await laptop.save({ records: [brine] })
   await laptop.sync()
-  google.edit('Ingredients', ['1 cup zork'], 'grams', 99)
-  google.edit('Ingredients', ['1 cup flour'], 'grams', '')
-  google.edit('Ingredients', ['1 cup sugar'], 'grams', ' ')
-  google.edit('Ingredients', ['1 cup kosher salt'], 'original', '1 cup table salt')
+  cloud.edit('Ingredients', ['1 cup zork'], 'grams', 99)
+  cloud.edit('Ingredients', ['1 cup flour'], 'grams', '')
+  cloud.edit('Ingredients', ['1 cup sugar'], 'grams', ' ')
+  cloud.edit('Ingredients', ['1 cup kosher salt'], 'original', '1 cup table salt')
   await phone.sync()
   const got = (await phone.get('Brine')).book.ingredients.map((l) => [l.grams && Math.round(l.grams), l.match])
   expect(got).toEqual([[288, 'table salt'], [99, null], [null, null], [null, null]])
@@ -497,7 +468,7 @@ test('weights changed by hand: another salt, a typed weight, an emptied one, a b
 
 test('a note typed in by hand needs only its recipe and text', async () => {
   const [laptop] = await two('Bread')
-  const cells = google.tab('Notes')
+  const cells = cloud.tab('Notes')
   cells.push([])
   cells.at(-1)[cells[0].indexOf('recipeId')] = 'bread'
   cells.at(-1)[cells[0].indexOf('text')] = 'Let it rest'
@@ -521,17 +492,17 @@ test('printed binders come and go with their book, and an unknown kind is left a
 
   await laptop.save({ binders: { [first]: binder } })
   for (const d of [laptop, phone]) await d.sync()
-  const settings = google.tab('Settings')
+  const settings = cloud.tab('Settings')
   const row = settings.find((r) => r[0] === `binder ${first}`)
   row.splice(1, row.length, '{"newer":true}')
   await phone.edit('Bread', { intro: 'x' })
   await phone.sync()
-  expect(google.tab('Settings').find((r) => r[0] === `binder ${first}`)[1]).toBe('{"newer":true}')
+  expect(cloud.tab('Settings').find((r) => r[0] === `binder ${first}`)[1]).toBe('{"newer":true}')
   expect((await phone.load()).binders).toEqual({ [first]: binder })
 })
 
 test('a name you gave wins over the usual one', async () => {
-  const [laptop, phone] = [await device(), await device()]
+  const [laptop, phone] = [await device(service), await device(service)]
   const named = [{ id: first, name: 'Grandma', changed: '1970-01-01T00:00:00.000Z' }]
   await laptop.add('Bread')
   await laptop.save({ books: named })
@@ -540,19 +511,19 @@ test('a name you gave wins over the usual one', async () => {
   for (const d of [laptop, phone]) expect((await d.load()).books).toEqual(named)
 })
 
-test('added columns are not written when their rows stay, and a full Drive is said so', async () => {
+test.runIf(service === 'google')('added columns are not written when their rows stay, and a full Drive is said so', async () => {
   const [laptop] = await two('Bread', 'Soup')
-  const cells = google.tab('Recipes')
+  const cells = cloud.tab('Recipes')
   const at = cells[0].length
   cells[0][at] = 'Stars'
   cells[1][at] = 5
   await laptop.edit('Bread', { intro: 'x' })
   let sent
-  google.before = (path, body) => void (sent = body ?? sent)
+  cloud.before = (path, body) => void (sent = body ?? sent)
   await laptop.sync()
   const writes = sent.requests.map((r) => r.updateCells).filter(Boolean)
   expect(writes.every(({ range, rows }) => range.startColumnIndex === 0 && rows.every((r) => r.values.length <= (range.endColumnIndex ?? Infinity)))).toBe(true)
-  expect(google.tab('Recipes')[1][at]).toBe(5)
+  expect(cloud.tab('Recipes')[1][at]).toBe(5)
 
   vi.stubGlobal('fetch', async () => ({ ok: false, status: 403, json: async () => ({ error: { errors: [{ reason: 'storageQuotaExceeded' }] } }) }))
   await expect(laptop.sync()).rejects.toThrow('Drive is full')
@@ -560,11 +531,11 @@ test('added columns are not written when their rows stay, and a full Drive is sa
 
 test('whatever three devices do in whatever order, no edit is lost and all end up the same', async () => {
   for (let seed = 1; seed <= 12; seed++) {
-    google = makeGoogle()
-    vi.stubGlobal('fetch', (...args) => google.fetch(...args))
+    cloud = make[service]()
+    vi.stubGlobal('fetch', (...args) => cloud.fetch(...args))
     let state = seed
     const roll = (n) => (state = (state * 48271) % 2147483647) % n
-    const devices = [await device(), await device(), await device()]
+    const devices = [await device(service), await device(service), await device(service)]
     const words = []
     const change = async (d) => {
       const word = `w${words.length}.`
@@ -584,14 +555,14 @@ test('whatever three devices do in whatever order, no edit is lost and all end u
       else if (what === 3) await a.sync()
       else if (what === 4 && a !== b) await late(a, async () => (await change(b), await b.sync()))
       else {
-        google.after = async () => {
-          google.after = null
+        cloud.after = async () => {
+          cloud.after = null
           if (roll(2)) throw new TypeError('Failed to fetch')
           await change(a)
         }
         await a.sync().catch(() => {})
       }
-      google.before = google.after = null
+      cloud.before = cloud.after = null
     }
     for (let round = 0; round < 3; round++) for (const d of devices) await d.sync()
     const all_ = await Promise.all(devices.map(async (d) => (await d.load()).records.map((r) => `${r.key} ${r.book.recipes[0].id} ${r.book.recipes[0].intro}`).sort()))
@@ -600,3 +571,4 @@ test('whatever three devices do in whatever order, no edit is lost and all end u
     expect(words.filter((word) => !all_[0].some((text) => text.includes(word))), `seed ${seed}`).toEqual([])
   }
 }, 30000)
+})

@@ -24,6 +24,6 @@ Every code file starts with its purpose, then its rules and pitfalls. Read those
 
 Edit [weights.json](src/engine/weights.json): one ingredient per line, with its source. King Arthur's chart is copyrighted, so add single figures with credit and never copy it as a whole.
 
-## Google Drive sync
+## Online storage
 
-It only shows up when the site is built with `VITE_GOOGLE_CLIENT_ID`, a Google OAuth client id. That id is public, so it can be in a `.env` file. Never add a client secret.
+Each service only shows up when the site is built with its id: `VITE_DROPBOX_APP_KEY` (a Dropbox app key) or `VITE_GOOGLE_CLIENT_ID` (a Google OAuth client id). These are public, so they can be in a `.env` file. Never add a secret. To add a service, start with `src/app/services.js`.

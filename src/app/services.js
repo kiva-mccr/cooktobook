@@ -1,0 +1,39 @@
+// Purpose: the online storage services that recipes can be kept in.
+//
+// Rules and pitfalls:
+// - A service shows up when the site is built with its id, so without any id
+//   nothing is said about online storage. The ids are public. Never add a secret.
+// - Each service is an object with the same functions, so that exchange.js and
+//   sync.jsx need not know which one it is:
+//   pass()                what lets us in without asking, or null
+//   keep(pass)            remembers it, or forgets it with null
+//   prepare()             loads what signIn() needs
+//   signIn({ account, choose, then })  asks the user, straight from a tap. Gives a
+//                         pass, null when they said no, or `leaving` when the
+//                         page goes to the service. Then back() gives
+//                         { pass, then } when the page opens again
+//   leave(pass)           ends the permission, if the service can
+//   account(pass)         the address of the account
+//   read(pass, known)     { file, values }, or null without a file. `known` is the
+//                         file of last time, `values` the rows of each tab
+//   make(pass)            makes an empty file
+//   write(pass, found, values)  writes all tabs or nothing, where `found` is what
+//                         read() gave. Throws Overtaken if it can tell that the
+//                         file has changed since
+//   link(file)            where the user can open it
+import { dropbox } from './dropbox.js'
+import { google } from './google.js'
+
+const known = [dropbox, google]
+export const services = known.filter(({ ready }) => ready)
+export const serviceOf = (id) => services.find((service) => service.id === id)
+/** Also for a service that this site does not have. */
+export const nameOf = (id) => known.find((service) => service.id === id)?.name ?? 'another service'
+
+/** What a sign-in that left the page came back with: { service, pass, then }, or null. */
+export async function backFrom() {
+  // All at once, so that the address is clean before anything can be tapped.
+  const answers = await Promise.all(services.map(async (service) => ({ service, answer: await service.back?.() })))
+  const found = answers.find(({ answer }) => answer)
+  return found ? { service: found.service, ...found.answer } : null
+}

@@ -5,7 +5,7 @@ import { all, idOf, isIn, titleOf } from './books.js'
 import { BinderLine } from './changes.jsx'
 import { Choice } from './choice.jsx'
 import { counted, SelectBar } from './select.jsx'
-import { lastSync, SheetLink } from './sync.jsx'
+import { Moved, stateOf } from './sync.jsx'
 
 const { compare: byName } = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
 
@@ -104,7 +104,7 @@ export function ChooseRecipes({ here, everything, onSave }) {
 
 // `records` are the recipes of the book that is open (`here`), and `everything`
 // those of all books. With one book only, nothing is said about other books.
-// `drive` is Google Drive (see sync.jsx), if the site has it.
+// `drive` is the online storage (see sync.jsx), if the site has any.
 export function Recipes({ drive, shelf, here, everything, onOpen, onDeleteBook, records, binder, onFiled, onForget, onSaveCopy, onOpenCopy, onTakeOut, onDelete }) {
   const [wanted, setWanted] = useState('')
   // The keys of the selected recipes, or null when not selecting.
@@ -129,7 +129,7 @@ export function Recipes({ drive, shelf, here, everything, onOpen, onDeleteBook, 
         <div class="row">
           <a class="btn go" href="#add">Add your first recipe</a>
           {open}
-          {drive && !drive.on && <a class="btn plain" href="#connect">Connect Google Drive</a>}
+          {drive && !drive.on && <a class="btn plain" href="#places">Connect your online storage</a>}
         </div>
         <p class="soft">Free, no account. Your recipes stay on this device.</p>
       </>
@@ -173,6 +173,7 @@ export function Recipes({ drive, shelf, here, everything, onOpen, onDeleteBook, 
         <Switcher shelf={shelf} here={here} everything={everything} onOpen={(id) => (setWanted(''), setOn(null), onOpen(id))} onDeleteBook={() => (setWanted(''), setOn(null), onDeleteBook())} />
         {!selecting && <a class="btn go" href="#add">Add a recipe</a>}
       </div>
+      {drive?.on && drive.moved && <Moved drive={drive} />}
       {!selecting && <BinderLine binder={binder} records={records} onFiled={onFiled} onForget={onForget} />}
       {records.length > 0 && (
         <div class={`find ${selecting ? 'selecting' : ''}`} ref={find}>
@@ -203,11 +204,9 @@ export function Recipes({ drive, shelf, here, everything, onOpen, onDeleteBook, 
         <SelectBar picked={picked} hidden={picked.filter((r) => !inSight.includes(r.key)).length} others={others} many={many} from={isBook && here.name} onTakeOut={removeWith(onTakeOut)} onDelete={removeWith(onDelete)} />
       ) : (
         <div class="keep row split">
-          <p>{many ? 'All your books are' : 'Your recipes are'} kept on this device {drive?.on ? `and in your Google Drive (${drive.drive.account}). ${lastSync(drive)}` : 'only.'}</p>
+          <p>{many ? 'All your books are' : 'Your recipes are'} kept on this device {drive?.on ? `and in your ${drive.service.name}. ${stateOf(drive)}` : 'only.'}</p>
           <div class="row">
-            {drive && !drive.on && <a class="btn" href="#connect">Connect Google Drive</a>}
-            {drive?.on && <SheetLink drive={drive} />}
-            {drive?.on && <button class="btn plain" onClick={drive.disconnect}>Disconnect</button>}
+            {drive && <a class="btn" href="#places">{drive.on ? 'Change' : 'Keep them in more places'}</a>}
             <button class="btn" onClick={onSaveCopy}>Save a backup</button>
             {open}
           </div>

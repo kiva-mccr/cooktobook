@@ -32,11 +32,14 @@
     "@myriaddreamin/typst-ts-renderer": "^0.7.0",
     "@myriaddreamin/typst-ts-web-compiler": "^0.7.0",
     "@myriaddreamin/typst.ts": "^0.7.0",
+    "dropbox": "^10.66.0",
     "idb": "^8.0.4",
     "mammoth": "^1.13.1",
     "parse-ingredient": "^3.2.1",
     "pluralize": "^8.0.0",
     "preact": "^11.3.0",
-    "valibot": "^1.6.0"
+    "read-excel-file": "^9.3.32",
+    "valibot": "^1.6.0",
+    "write-excel-file": "^4.1.23"
   }
 }
