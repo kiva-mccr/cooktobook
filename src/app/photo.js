@@ -157,8 +157,18 @@ function stripOf(photo, lines) {
   return out.toDataURL('image/jpeg', 0.75)
 }
 
+let last = Promise.resolve() // the reading before this one
+
 /** The lines in a photo, for sortPhoto(). `signal` stops it. `stripOf` gives the picture of some, by number. */
-export async function readPhoto(file, signal) {
+export function readPhoto(file, signal) {
+  // One at a time: a reader that is stopped while it loads goes away a little
+  // later, and two would need twice the memory.
+  const mine = last.then(() => (signal?.throwIfAborted(), readOne(file, signal)))
+  last = mine.catch(() => {})
+  return mine
+}
+
+async function readOne(file, signal) {
   const image = await createImageBitmap(file).catch(() => {
     throw new Unreadable('This picture could not be opened. Save it as a JPEG or PNG, or take a screenshot of it, and try that one.')
   })
