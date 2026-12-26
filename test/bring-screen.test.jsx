@@ -150,3 +150,54 @@ test('a file that cannot be read says so', async () => {
   await user.upload(input, new File(['{\\rtf1 x}'], 'old.docx'), { applyAccept: false })
   await screen.findByText(/older kind of file/)
 })
+
+const one = 'Buns\n1 cup flour\nMix and bake until brown.'
+
+test('a waiting recipe can be deleted where it is checked, and Undo brings it back with corrections', async () => {
+  open()
+  await paste(one)
+  await change('What is “1 cup flour”?', 'skip')
+  await press('Delete it')
+  await screen.findByText(/Deleted “Buns”/)
+  await screen.findByText('Have it written down already?')
+  expect(localStorage.getItem('typing found')).toBe(null)
+  await press('Undo')
+  await screen.findByText('1 recipe waiting to be added.')
+  await follow('Go on with it')
+  expect((await screen.findByLabelText('What is “1 cup flour”?')).value).toBe('skip')
+})
+
+test('waiting recipes can be deleted from the Add page, and stay deleted', async () => {
+  const { unmount } = open()
+  await paste(three)
+  await follow('Back to Add a recipe')
+  await screen.findByText('3 recipes waiting to be added.')
+  await press('Delete them')
+  await screen.findByText(/Deleted 3 recipes/)
+  await act(unmount)
+  open()
+  await screen.findByText('Have it written down already?')
+  expect(await titles()).toEqual([])
+})
+
+test('Undo keeps what was brought in after deleting', async () => {
+  open()
+  await paste(three)
+  await press('Delete them')
+  await paste(one)
+  await press('Undo')
+  await screen.findByRole('heading', { name: '4 recipes found' })
+  screen.getByText('Buns')
+  screen.getByText('EGG BREAD')
+})
+
+test('a double tap on Delete leaves a half-typed recipe alone', async () => {
+  open()
+  await paste(one)
+  await follow('Back to Add a recipe')
+  fireEvent.input(await screen.findByLabelText(/^Title/), { target: { value: 'Half' } })
+  await follow('Go on with it')
+  await press('Delete it')
+  fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+  expect((await screen.findByLabelText(/^Title/)).value).toBe('Half')
+})

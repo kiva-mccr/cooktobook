@@ -388,23 +388,32 @@ export function App() {
     if (typing.read('found by') === 'paste') typing.write('pasted', null)
     setFound(null)
   }
-  /** Deletes what was brought in. Undo brings it back, beside what came in meanwhile. */
+  /** Deletes what was brought in. Undo brings it back, after what came in meanwhile. */
+  const foundGone = useRef(0) // when
   function deleteFound() {
     const gone = typing.read('found')
     if (!gone) return // The second half of a double tap.
     const [pasted, by] = [typing.read('pasted'), typing.read('found by')]
+    let undone = false
     const undo = () => {
+      if (undone) return
+      undone = true
       const now = typing.read('found')
-      if (!now) {
-        typing.write('found by', by)
-        if (by === 'paste' && !typing.read('pasted')) typing.write('pasted', pasted)
-      }
-      setFound([...gone, ...(now ?? [])])
       setToast({ text: 'Put back.' })
+      if (now) {
+        // Without a title it would join the recipe above it.
+        const [first, ...rest] = gone
+        return setFound([...now, foundTitle(first) ? first : { ...first, lines: [{ kind: 'title', text: 'Recipe without a title' }, ...first.lines] }, ...rest])
+      }
+      typing.write('found by', by)
+      if (by === 'paste' && !typing.read('pasted')) typing.write('pasted', pasted)
+      setFound(gone)
     }
+    const recipes = regroup(gone)
     forgetFound()
     setTrouble('')
-    setToast({ text: `Deleted ${gone.length === 1 ? `“${foundTitle(gone[0]) || gone[0].lines[0].text}”` : counted(gone.length)}.`, undo })
+    setToast({ text: `Deleted ${recipes.length === 1 ? `“${foundTitle(recipes[0]) || recipes[0].lines[0].text}”` : counted(recipes.length)}.`, undo })
+    foundGone.current = Date.now()
     go('add')
     main.current?.focus({ preventScroll: true }) // The button is gone.
   }
@@ -700,7 +709,13 @@ export function App() {
           onType={(text, start) => (typing.write(slotOf(key), { ...typing.read(slotOf(key)), text, start, books: placeOf(slotOf(key)) }), typing.write('last', slotOf(key)))}
           onNext={next}
           onSave={(typed, start) => saveChecked(draftFrom(typed, start))}
-          onCancel={() => (typing.write(slotOf(key), null), setDraft(null), go(key ? 'recipe' : 'recipes', at.id))}
+          onCancel={() => {
+            // It appears where “Delete it” was: a double tap must not drop what is typed here.
+            if (Date.now() - foundGone.current < 500) return
+            typing.write(slotOf(key), null)
+            setDraft(null)
+            go(key ? 'recipe' : 'recipes', at.id)
+          }}
           onDelete={key ? () => remove([key]) : undefined}
         />
       )
