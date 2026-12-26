@@ -117,7 +117,9 @@ test('while syncing, a backup is restored: deleted recipes come back everywhere,
   await screen.findByRole('button', { name: 'Synced' })
   await user.upload(await screen.findByLabelText('Restore a backup'), backup)
   await screen.findByText('Backup restored: 1 added, 1 left alone because yours is newer.')
-  await waitFor(() => expect(dropbox.tab('Recipes').flat()).toContain('Tea'), { timeout: 10000 })
+  // By itself it would wait until ten seconds after the last sync.
+  await press('Sync now, 1 waiting')
+  await waitFor(() => expect(dropbox.tab('Recipes').flat()).toContain('Tea'))
   await screen.findByRole('button', { name: 'Synced' })
   expect((await load()).records.map((r) => r.book.recipes[0].title).sort()).toEqual(['Better soup', 'Tea'])
 }, 40000)
