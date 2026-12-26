@@ -212,6 +212,12 @@ async function readOne(file, signal) {
   try {
     signal?.throwIfAborted()
     let said = await read(sized(photo, 2e6))
+    // Slanted wood under a card can look like a bent page. Then flat is worse.
+    if (photo !== upright && sureness(said) < 0.92) {
+      const plain = await read(sized(upright, 2e6))
+      const worth = (items) => items.reduce((all, { text, score }) => all + text.length * score, 0)
+      if (worth(plain) > worth(said)) [photo, said] = [upright, plain]
+    }
     // A blurred photo reads as nonsense too, so the surest reading counts.
     const first = turnOf(said)
     let best = first % 180 ? 0 : sureness(said)

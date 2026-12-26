@@ -43,9 +43,9 @@ const verbs = 'pre-?heat|mix|mash|combine|place|put|add|stir|heat|bake|cook|whis
 const verb = new RegExp(`^(?:${verbs})\\b`, 'i')
 /** How a step begins. */
 export const cooking = new RegExp(`^(?:${verbs}|in an?|to (?:make|serve)|using|when|while|meanwhile|once|if|after|with an?|on an?|then)\\b`, 'i')
-// "1 pound chicken" is an amount, "1 Pound the chicken" the first step.
-const alsoNouns = 'pound|cube|cut|slice|roll|cream|brown|roast|toast|top|dice|layer|coat|drop|shape|form|stuff|crack|season|toss|spoon|steam|wrap|scoop|process|spread|line|brush|store|chill'
-const numbered = new RegExp(`^(?:step\\s*\\d{1,2}\\s*[.):]?\\s+|\\d{1,2}\\s*[.)]\\s+(?![a-z]{1,4}\\.)|\\d{1,2}\\s+(?=(?:${verbs})\\s)(?!(?:${alsoNouns})\\s+(?!(?:the|each|every|it|them|all|in|into|up|with|together|until|over|on|and)\\b)))`, 'i')
+// "1 pound chicken" is an amount, "1 Pound the chicken" and "1 Slice onions." are steps.
+const alsoNouns = '(?:pound|cube|slice|roll|roast|drop)\\s+(?!(?:the|a|an|each|every|it|them|all|in|into|out|up|with|together|until|over|on|and)\\b)(?!.*[.!]$)|cream cheese|brown (?:onion|egg|sugar)'
+const numbered = new RegExp(`^(?:step\\s*\\d{1,2}\\s*[.):]?\\s+|\\d{1,2}\\s*[.)]\\s+(?![a-z]{1,4}\\.)|\\d{1,2}\\s+(?=(?:${verbs})\\s)(?!${alsoNouns}))`, 'i')
 const bullet = /^\s*(?:[•·▢☐◦●▪*]\s*|[-–—]\s+)/u
 const makes = /^(?:makes|serves|yields?|servings?|serving size)\b\s*:?\s*/i
 const someAmount = /\d|\b(?:one|two|three|four|five|six|eight|ten|twelve|dozen|an? (?:loaf|pan|batch|pie|cake|pitcher|crowd))\b/i
