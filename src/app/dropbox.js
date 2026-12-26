@@ -70,7 +70,7 @@ export const dropbox = {
   async back() {
     const query = new URLSearchParams(location.search)
     if (!query.has('state') || !(query.has('code') || query.has('error'))) return null
-    history.replaceState(null, '', location.pathname)
+    history.replaceState(null, '', location.pathname + location.hash)
     const asked = recall(asking)
     remember(asking, null)
     // Not ours, or used before: someone may have made that link.
