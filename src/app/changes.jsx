@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { linkTo } from './app.jsx'
 import { binderChanges } from './binder.js'
-import { MakeButton, useMaker, Waiting } from './maker.jsx'
+import { FirstTime, MakeButton, useMaker, Waiting } from './maker.jsx'
 import { wholeBook } from './store.js'
 
 const chapterName = (name) => name || 'your binder'
@@ -133,11 +133,11 @@ export function Changes({ records, binder, onMade, onFiled }) {
           )}
           {contentsOut.map((name) => <Item key={name} take name={name ? `Contents: ${name}` : 'Contents'}>This list is no longer needed. Take it out.</Item>)}
           {sections.length > 0 && (
-            <Item name={sections.length === 1 ? 'Section page' : `${sections.length} section pages`}>
+            <Item name={sections.length === 1 ? 'Chapter page' : `${sections.length} chapter pages`}>
               {listed(sections)}. {now.look.sections === 'list' ? 'Goes in front of its chapter, in place of the old sheet if there is one.' : 'New. Goes in front of its chapter.'}
             </Item>
           )}
-          {sectionsOut.map((name) => <Item key={`page ${name}`} take name={`Section page: ${name}`}>This chapter is no longer in the binder. Take it out.</Item>)}
+          {sectionsOut.map((name) => <Item key={`page ${name}`} take name={`Chapter page: ${name}`}>This chapter is no longer in the binder. Take it out.</Item>)}
           {measuring && <Item name="How to measure">Swap for the old sheet.</Item>}
           {Object.keys(next.sheets).length > 0 && <Tick name="Both indexes" checked={indexes} onChange={() => (setIndexes(!indexes), maker.again())}>
             {now.indexes && nothingElse ? 'They are up to date.' : 'They go out of date with most changes. Print them now and then.'}
@@ -155,7 +155,10 @@ export function Changes({ records, binder, onMade, onFiled }) {
             <small>Tap the second button once the sheets are printed and in place. Until then, this list stays as it is.</small>
           </>
         ) : something ? (
-          <MakeButton maker={maker} onClick={make}><Waiting lines={waiting} /></MakeButton>
+          <MakeButton maker={maker} onClick={make}>
+            <FirstTime maker={maker} />
+            <Waiting lines={waiting} />
+          </MakeButton>
         ) : out.length > 0 ? (
           <div class="row"><button class="btn go" onClick={() => onFiled(next)}>I’ve taken {out.length === 1 ? 'it' : 'them'} out</button></div>
         ) : (

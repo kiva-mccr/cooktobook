@@ -3,12 +3,14 @@
 // Rules and pitfalls:
 // - The form remembers which version of the recipe its text came from, because
 //   another tab may save the recipe while this form is open.
+// - `checked` is the text whose weights need no new check. While the ingredients
+//   are the same as in it, the form saves by itself, with `onSave`.
 import { useState } from 'preact/hooks'
 import { Choice } from './choice.jsx'
 
 const blank = { title: '', intro: '', category: '', yield: '', prepTime: '', cookTime: '', source: '', measures: 'us', kind: 'food', ingredients: '', steps: '' }
 
-export function Form({ start, book, categories, onType, onNext, onCancel, onDelete }) {
+export function Form({ start, book, categories, checked, onType, onNext, onSave, onCancel, onDelete }) {
   const [text, setText] = useState({ ...blank, ...start })
   const [from] = useState(book)
   const [missing, setMissing] = useState(false)
@@ -27,13 +29,19 @@ export function Form({ start, book, categories, onType, onNext, onCancel, onDele
       <input type="text" placeholder={hint} {...field(name)} />
     </label>
   )
-  function submit(e) {
+  const same = Boolean(checked) && ['ingredients', 'measures', 'kind'].every((name) => text[name].trim() === checked[name].trim())
+  const [saving, setSaving] = useState(false)
+  async function submit(e) {
     e.preventDefault()
     if (!text.title.trim()) {
       setMissing(true)
       return e.target.elements.title.focus()
     }
-    onNext(Object.fromEntries(Object.entries(text).map(([name, value]) => [name, value.trim()])), from)
+    const typed = Object.fromEntries(Object.entries(text).map(([name, value]) => [name, value.trim()]))
+    if (!same) return onNext(typed, from)
+    setSaving(true)
+    await onSave(typed, from)
+    setSaving(false)
   }
   return (
     <>
@@ -80,7 +88,7 @@ export function Form({ start, book, categories, onType, onNext, onCancel, onDele
         {short('intro', 'A line about it')}
         <datalist id="chapters">{categories.map((name) => <option key={name} value={name} />)}</datalist>
         <div class="bar row">
-          <button class="btn go">Next: check the weights</button>
+          <button class="btn go" disabled={saving}>{same ? 'Save recipe' : 'Next: check the weights'}</button>
           <button type="button" class="btn plain" onClick={onCancel}>Cancel</button>
           {onDelete && <button type="button" class="btn plain" onClick={onDelete}>Delete recipe</button>}
         </div>

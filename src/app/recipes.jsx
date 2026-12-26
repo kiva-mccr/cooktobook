@@ -9,8 +9,8 @@ import { lastSync, SheetLink } from './sync.jsx'
 
 const { compare: byName } = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
 
-/** The name of the open book. Tapping it lists the others. */
-function Switcher({ shelf, here, everything, onOpen }) {
+/** The name of the open book. Tapping it lists the others, and what can be done with this one. */
+function Switcher({ shelf, here, everything, onOpen, onDeleteBook }) {
   const [open, setOpen] = useState(false)
   const box = useRef()
   const button = useRef()
@@ -42,28 +42,35 @@ function Switcher({ shelf, here, everything, onOpen }) {
             </li>
           ))}
           <li><a href="#new">Start another book</a></li>
+          {here.id !== all.id && (
+            <>
+              {everything.length > 0 && <li class="apart"><a href="#choose">Choose recipes for this book</a></li>}
+              <li class={everything.length ? '' : 'apart'}><a href="#rename">Rename this book</a></li>
+              <li><button onClick={() => (setOpen(false), onDeleteBook())}>Delete this book</button></li>
+            </>
+          )}
         </ul>
       )}
     </div>
   )
 }
 
-/** Naming a new book. */
-export function NewBook({ onStart }) {
-  const [name, setName] = useState('')
+/** Naming a book: a new one, or the open one if `was` is its name now. */
+export function NameBook({ was = '', onName }) {
+  const [name, setName] = useState(was)
   const field = useRef()
-  const submit = (e) => (e.preventDefault(), name.trim() ? onStart(name.trim()) : field.current.focus())
+  const submit = (e) => (e.preventDefault(), name.trim() ? onName(name.trim()) : field.current.focus())
   return (
     <>
-      <h1>Start another book</h1>
+      <h1>{was ? 'Rename this book' : 'Start another book'}</h1>
       <form class="form" onSubmit={submit}>
         <label class="field">
           Name
           <input type="text" ref={field} placeholder="Cocktails" value={name} onInput={(e) => setName(e.target.value)} />
-          <small>This is also the title it prints with. You can change it later.</small>
+          <small>This is also the title it prints with.{!was && ' You can change it later.'}</small>
         </label>
         <div class="row">
-          <button class="btn go">Start this book</button>
+          <button class="btn go">{was ? 'Save' : 'Start this book'}</button>
           <a class="btn plain" href="#recipes">Cancel</a>
         </div>
       </form>
@@ -96,7 +103,7 @@ export function ChooseRecipes({ here, everything, onSave }) {
 }
 
 // `records` are the recipes of the book that is open (`here`), and `everything`
-// those of all books. With one book only, nothing about books is shown.
+// those of all books. With one book only, nothing is said about other books.
 // `drive` is Google Drive (see sync.jsx), if the site has it.
 export function Recipes({ drive, shelf, here, everything, onOpen, onDeleteBook, records, binder, onFiled, onForget, onSaveCopy, onOpenCopy, onTakeOut, onDelete }) {
   const [wanted, setWanted] = useState('')
@@ -110,7 +117,7 @@ export function Recipes({ drive, shelf, here, everything, onOpen, onDeleteBook, 
   const isBook = many && here.id !== all.id
   const open = (
     <label class="btn plain">
-      Open a copy
+      Open a backup
       <input type="file" accept=".json,application/json" onChange={(e) => (e.target.files[0] && onOpenCopy(e.target.files[0]), (e.target.value = ''))} />
     </label>
   )
@@ -163,7 +170,7 @@ export function Recipes({ drive, shelf, here, everything, onOpen, onDeleteBook, 
   return (
     <>
       <div class="row split">
-        {many ? <Switcher shelf={shelf} here={here} everything={everything} onOpen={(id) => (setWanted(''), setOn(null), onOpen(id))} /> : <h1>Recipes</h1>}
+        <Switcher shelf={shelf} here={here} everything={everything} onOpen={(id) => (setWanted(''), setOn(null), onOpen(id))} onDeleteBook={onDeleteBook} />
         {!selecting && <a class="btn go" href="#add">Add a recipe</a>}
       </div>
       {!selecting && <BinderLine binder={binder} records={records} onFiled={onFiled} onForget={onForget} />}
@@ -189,7 +196,7 @@ export function Recipes({ drive, shelf, here, everything, onOpen, onDeleteBook, 
             </ul>
           </section>
         ))}
-        {!records.length && <p class="narrow">Nothing in this book yet.{everything.length > 0 && ' Add a new recipe, or choose some you already have.'}</p>}
+        {!records.length && <p class="narrow">Nothing in this book yet.{everything.length > 0 && <> Add a new recipe, or <a href="#choose">choose some you already have</a>.</>}</p>}
         {records.length > 0 && !found.length && <p>No recipe has “{wanted}” in it.</p>}
       </div>
       {selecting ? (
@@ -201,10 +208,7 @@ export function Recipes({ drive, shelf, here, everything, onOpen, onDeleteBook, 
             {drive && !drive.on && <a class="btn" href="#connect">Connect Google Drive</a>}
             {drive?.on && <SheetLink drive={drive} />}
             {drive?.on && <button class="btn plain" onClick={drive.disconnect}>Disconnect</button>}
-            {!many && <a class="btn plain" href="#new">Start another book</a>}
-            {isBook && <button class="btn plain" onClick={onDeleteBook}>Delete this book</button>}
-            {isBook && everything.length > 0 && <a class="btn" href="#choose">Choose recipes</a>}
-            <button class="btn" onClick={onSaveCopy}>Save a copy</button>
+            <button class="btn" onClick={onSaveCopy}>Save a backup</button>
             {open}
           </div>
         </div>

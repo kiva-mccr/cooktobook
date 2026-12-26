@@ -1,4 +1,4 @@
-// Purpose: the "Save a copy" file, and putting such a file back.
+// Purpose: the "Save a backup" file, and putting such a file back.
 //
 // Rules and pitfalls:
 // - Opening a copy never loses anything newer: of the same recipe the latest
@@ -41,15 +41,15 @@ export function readCopy(text) {
   try {
     data = JSON.parse(text)
   } catch {
-    throw new Error('This file is not a CookToBook copy.')
+    throw new Error('This file is not a CookToBook backup.')
   }
-  if (data?.app !== 'CookToBook') throw new Error('This file is not a CookToBook copy.')
-  if (data.version > version) throw new Error('This copy was saved by a newer CookToBook. Reload the page and try again.')
+  if (data?.app !== 'CookToBook') throw new Error('This file is not a CookToBook backup.')
+  if (data.version > version) throw new Error('This backup was saved by a newer CookToBook. Reload the page and try again.')
   const { success, output } = v.safeParse(Copy, data)
   // One recipe that cannot be read never holds back the others.
   const seen = new Set()
   const good = success ? output.records.filter(({ key, book }) => !seen.has(key) && seen.add(key) && !checkBook(book).length && book.recipes.length === 1) : []
-  if (!success || (output.records.length && !good.length)) throw new Error('This copy is damaged, so nothing was changed.')
+  if (!success || (output.records.length && !good.length)) throw new Error('This backup is damaged, so nothing was changed.')
   const { binder, ...rest } = output
   return { ...rest, books: output.books.filter(Boolean), binders: { ...(binder && { [first]: binder }), ...output.binders }, records: good, unread: output.records.length - good.length }
 }

@@ -87,14 +87,32 @@ test('leaving the checker without saving changes nothing', async () => {
 test('back names the page one level up, and the list has none', async () => {
   await add('Bread', '1 cup flour')
   open('#edit/bread')
+  await type(/^Ingredients/, '2 cups flour')
   await press('Next: check the weights')
   await follow('Back to Edit recipe')
   await follow('Back to Bread')
+  await follow('Back to Our recipes')
   await follow('Print this book')
-  await follow('Back to Recipes')
-  await screen.findByRole('heading', { name: 'Recipes' })
+  await follow('Back to Our recipes')
+  await screen.findByRole('heading', { name: 'Our recipes' })
   expect(screen.queryByRole('link', { name: /^Back/ })).toBe(null)
   await screen.findByRole('link', { name: 'CookToBook' })
+})
+
+test('an edit that leaves the ingredients alone saves without the weight check', async () => {
+  await add('Bread', '1 cup flour\n1 tsp salt', { steps: 'Mix.' })
+  const before = (await load()).records[0].book.ingredients
+  open('#edit/bread')
+  await type(/^Method/, 'Mix.\nBake.')
+  await type(/^Ingredients/, '2 cups flour')
+  await button('Next: check the weights')
+  await type(/^Ingredients/, '1 cup flour\n1 tsp salt')
+  await press('Save recipe')
+  await screen.findByText('Batch size')
+  const [{ book }] = (await load()).records
+  expect(book.steps.map((s) => s.text)).toEqual(['Mix.', 'Bake.'])
+  expect(book.ingredients).toEqual(before)
+  expect(localStorage.getItem('typing ' + (await load()).records[0].key)).toBe(null)
 })
 
 test('going back while typing keeps the text', async () => {
@@ -203,12 +221,12 @@ test('the list is by chapter, and can be searched by ingredient', async () => {
 test('opening a copy adds its recipes, and can be undone', async () => {
   open()
   const text = makeCopy({ records: [newRecord(makeRecipe({ title: 'Bread' }))], choices: noChoices })
-  await user.upload(await screen.findByLabelText('Open a copy'), new File([text], 'copy.json', { type: 'application/json' }))
-  await screen.findByText(/Copy opened: 1 added/)
+  await user.upload(await screen.findByLabelText('Open a backup'), new File([text], 'copy.json', { type: 'application/json' }))
+  await screen.findByText(/Backup opened: 1 added/)
   await press('Undo')
   await screen.findByText('Add your first recipe')
-  await user.upload(await screen.findByLabelText('Open a copy'), new File(['no'], 'copy.json', { type: 'application/json' }))
-  await screen.findByText('This file is not a CookToBook copy.')
+  await user.upload(await screen.findByLabelText('Open a backup'), new File(['no'], 'copy.json', { type: 'application/json' }))
+  await screen.findByText('This file is not a CookToBook backup.')
 })
 
 test('a save that fails says so and loses nothing', async () => {
@@ -276,7 +294,6 @@ test('typing goes on when the recipe is deleted in another tab', async () => {
   await type(/^Makes/, '1 loaf')
   const [{ key }] = (await load()).records
   await elsewhere(() => (localStorage.clear(), save({ gone: [key] })))
-  await press('Next: check the weights')
   await press('Save recipe')
   await screen.findByText('1 loaf')
   expect((await load()).records).toHaveLength(1)
