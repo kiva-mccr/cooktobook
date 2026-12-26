@@ -2,7 +2,7 @@
 
 Turns typed recipes into a typeset recipe book, with cups converted to grams. Free, and it runs entirely in your browser.
 
-Try it on the [site](https://kiva-mccr.github.io/cooktobook/). Type your recipes, check the weights, and make the book as a PDF. See the [roadmap](ROADMAP.md) for what comes next.
+Try it on the [site](https://kiva-mccr.github.io/cooktobook/). Type your recipes, or bring them in from text or a Word file, check the weights, and make the book as a PDF. See the [roadmap](ROADMAP.md) for what comes next.
 
 One set of recipes can hold several books, such as family recipes and cocktails. A book is a collection: a recipe can be in more than one, and a change shows in all of them.
 
@@ -22,7 +22,7 @@ npm run score  # how well real ingredient lines are read
 npm run previews  # make the sample pages again after changing the book's design
 ```
 
-The recipe engine is in `src/engine`: `parse-line.js` reads an ingredient line, `weigh.js` turns it into grams, `recipe.js` is the recipe format, `check.js` corrects a line that was read wrongly, `scale.js` works out a bigger or smaller batch, `brands.js` finds the brand in a line, `pour.js` does ounces and millilitres for drinks. The PDF book is in `src/book`: `pages.js` decides what is printed, `book.typ` is the layout, `styles` holds one small file per type style, and `pdf.js` makes the PDF with [Typst](https://typst.app). The screens are in `src/app`, made with [Preact](https://preactjs.com): one file per screen, with `store.js` for what is kept on the device, `books.js` for which recipes are in which book, `units.jsx` for which units someone reads in, `binder.js` for what changed since the binder was printed, and four for Google Drive: `sheet.js` (the spreadsheet's rows), `merge.js` (what changed where), `drive.js` (talking to Google) and `sync.jsx` (the screen). To add or correct a weight, edit [weights.json](src/engine/weights.json): one ingredient per line, with its source.
+The recipe engine is in `src/engine`: `parse-line.js` reads an ingredient line, `weigh.js` turns it into grams, `recipe.js` is the recipe format, `check.js` corrects a line that was read wrongly, `scale.js` works out a bigger or smaller batch, `brands.js` finds the brand in a line, `pour.js` does ounces and millilitres for drinks, `sort-text.js` sorts pasted text into recipes. The PDF book is in `src/book`: `pages.js` decides what is printed, `book.typ` is the layout, `styles` holds one small file per type style, and `pdf.js` makes the PDF with [Typst](https://typst.app). The screens are in `src/app`, made with [Preact](https://preactjs.com): one file per screen, with `store.js` for what is kept on the device, `books.js` for which recipes are in which book, `units.jsx` for which units someone reads in, `binder.js` for what changed since the binder was printed, `bring.jsx` and `word.js` for pasted text and Word files, and four for Google Drive: `sheet.js` (the spreadsheet's rows), `merge.js` (what changed where), `drive.js` (talking to Google) and `sync.jsx` (the screen). To add or correct a weight, edit [weights.json](src/engine/weights.json): one ingredient per line, with its source.
 
 Google Drive only shows up when the site is built with `VITE_GOOGLE_CLIENT_ID`, a Google OAuth client id. It is public, so it can be in a `.env` file. Never add a client secret.
 
@@ -32,7 +32,7 @@ Changes go through a pull request. Merging one updates the site.
 
 Weights of dry ingredients come from the [King Arthur ingredient weight chart](https://www.kingarthurbaking.com/learn/ingredient-weight-chart), and of liquids from [USDA FoodData Central](https://fdc.nal.usda.gov/). Real ingredient lines for testing come from the [New York Times ingredient phrase tagger](https://github.com/NYTimes/ingredient-phrase-tagger) (Apache 2.0).
 
-The PDF is made with [typst.ts](https://github.com/Myriad-Dreamin/typst.ts) (Apache 2.0). The book fonts are Atkinson Hyperlegible, Newsreader and IBM Plex Sans, under the SIL Open Font License; the licences are in `src/book/fonts`.
+Word files are read with [mammoth](https://github.com/mwilliamson/mammoth.js) (BSD 2-Clause). The PDF is made with [typst.ts](https://github.com/Myriad-Dreamin/typst.ts) (Apache 2.0). The book fonts are Atkinson Hyperlegible, Newsreader and IBM Plex Sans, under the SIL Open Font License; the licences are in `src/book/fonts`.
 
 ## Licence
 

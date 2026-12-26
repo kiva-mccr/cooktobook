@@ -3,15 +3,27 @@
 // Rules and pitfalls:
 // - The form remembers which version of the recipe its text came from, because
 //   another tab may save the recipe while this form is open.
+// - `bring` draws the box for pasting and opening a file. It is told whether the
+//   form is empty, because what is brought in must not replace what is typed.
+// - `notes` came with a pasted recipe. They are not typed here, only shown.
 import { useState } from 'preact/hooks'
 import { Choice } from './choice.jsx'
 
 const blank = { title: '', intro: '', category: '', yield: '', prepTime: '', cookTime: '', source: '', measures: 'us', kind: 'food', ingredients: '', steps: '' }
 
-export function Form({ start, book, categories, onType, onNext, onCancel, onDelete }) {
+/** Whether anything was typed. The choices that are always set do not count. */
+export const isTyped = (text) => Object.entries(text ?? {}).some(([name, value]) => !['measures', 'kind'].includes(name) && value.trim())
+
+export function Form({ bring, notes = [], onNotes, start, book, categories, onType, onNext, onCancel, onDelete }) {
   const [text, setText] = useState({ ...blank, ...start })
   const [from] = useState(book)
   const [missing, setMissing] = useState(false)
+  const [kept, setKept] = useState(notes)
+  const drop = (i) => {
+    const left = kept.toSpliced(i, 1)
+    setKept(left)
+    onNotes(left)
+  }
   const field = (name) => ({
     name,
     value: text[name],
@@ -38,6 +50,7 @@ export function Form({ start, book, categories, onType, onNext, onCancel, onDele
   return (
     <>
       <h1>{onDelete ? 'Edit recipe' : 'Add a recipe'}</h1>
+      {bring && bring(!isTyped(text))}
       <form class="form" onSubmit={submit} noValidate>
         <label class="field">
           Title
@@ -78,6 +91,12 @@ export function Form({ start, book, categories, onType, onNext, onCancel, onDele
           </label>
         </div>
         {short('intro', 'A line about it')}
+        {kept.length > 0 && (
+          <div class="field">
+            {kept.length === 1 ? 'Its note' : 'Its notes'}
+            {kept.map((note, i) => <p key={i} class="row"><small>{note}</small> <button type="button" class="btn plain" aria-label={`Leave out the note “${note}”`} onClick={() => drop(i)}>Leave out</button></p>)}
+          </div>
+        )}
         <datalist id="chapters">{categories.map((name) => <option key={name} value={name} />)}</datalist>
         <div class="bar row">
           <button class="btn go">Next: check the weights</button>
