@@ -6,7 +6,8 @@ import { makeRecipe, reviseRecipe, typedText } from '../../src/engine/recipe.js'
 
 vi.stubEnv('VITE_GOOGLE_CLIENT_ID', 'an-id')
 vi.stubEnv('VITE_DROPBOX_APP_KEY', 'a-key')
-const passes = { google: { token: 'pass' }, dropbox: { refresh: 'pass' } }
+vi.stubEnv('VITE_ONEDRIVE_CLIENT_ID', 'an-id')
+const passes = { google: { token: 'pass' }, dropbox: { refresh: 'pass' }, onedrive: { refresh: 'pass', until: Infinity, account: 'cook@example.com' } }
 
 // A device: its own database, and its own copy of the app.
 export async function device(service) {
@@ -21,7 +22,8 @@ export async function device(service) {
     return work(...args)
   }
   await here(store.load)()
-  const at = (id) => ({ service: services.serviceOf(id), pass: passes[id] })
+  // `self.account`: they signed in with another one.
+  const at = (id) => ({ service: services.serviceOf(id), pass: { ...passes[id], ...(self.account && { account: self.account }) } })
   const now = async () => (await self.load()).drive?.service ?? service
   const self = {
     load: here(store.load),

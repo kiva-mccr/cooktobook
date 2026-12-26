@@ -9,13 +9,20 @@ import { checkBook, makeRecipe } from '../src/engine/recipe.js'
 import { device, intro } from './data/device.js'
 import { makeDropbox } from './data/dropbox.js'
 import { makeGoogle } from './data/google.js'
+import { makeOneDrive } from './data/onedrive.js'
 
-const make = { google: makeGoogle, dropbox: makeDropbox }
+const kinds = [
+  ['google', makeGoogle, false],
+  ['dropbox', makeDropbox, true],
+  ['onedrive', makeOneDrive, true],
+  ['onedrive', () => makeOneDrive({ locks: false }), false],
+]
 
-describe.each(['google', 'dropbox'])('%s', (service) => {
+// `locks`: whether the service refuses a write when the file has changed.
+describe.each(kinds)('%s (%#)', (service, make, locks) => {
 let cloud
 beforeEach(() => {
-  cloud = make[service]()
+  cloud = make()
   vi.stubGlobal('fetch', (...args) => cloud.fetch(...args))
 })
 
@@ -140,7 +147,7 @@ test('a write that another device wrote over is sent again', async () => {
     await laptop.sync()
   }
   await phone.sync()
-  if (service === 'google') expect(cloud.tab('Recipes').flat()).not.toContain('Tea') // Dropbox refuses it, so we look again.
+  if (!locks) expect(cloud.tab('Recipes').flat()).not.toContain('Tea') // The others refuse it, so we look again.
   for (const d of [laptop, phone]) expect((await d.sync()).count.both).toEqual([])
   for (const d of [laptop, phone]) {
     expect(await d.titles()).toEqual(['Bread', 'Soup', 'Tea'])
@@ -173,7 +180,7 @@ test('a sync that breaks off anywhere can simply be done again', async () => {
   await laptop.sync()
   await phone.edit('Bread', { intro: 'Phone' })
   await phone.edit('Soup', { intro: 'Phone' })
-  for (const [part, how] of { google: [['about', 'offline'], ['/files', 503], ['batchGet', 429], [':batchUpdate', 'offline']], dropbox: [['account', 'offline'], ['download', 503], ['download', 429], ['upload', 'offline'], ['upload', 503]] }[service]) {
+  for (const [part, how] of { google: [['about', 'offline'], ['/files', 503], ['batchGet', 429], [':batchUpdate', 'offline']], dropbox: [['account', 'offline'], ['download', 503], ['download', 429], ['upload', 'offline'], ['upload', 503]], onedrive: [['children', 'offline'], ['children', 429], ['download', 'offline'], ['download', 503], ['content', 'offline'], ['content', 423], ['content', 503]] }[service]) {
     cloud.fail = (path) => path.includes(part) && how
     await expect(phone.sync()).rejects.toThrow('Your changes are safe')
     expect(await phone.titles()).toEqual(['Bread', 'Soup'])
@@ -369,7 +376,7 @@ test('edits by hand between disconnecting and connecting again are kept', async 
 
 test('another account is refused', async () => {
   const [laptop] = await two('Bread')
-  cloud.account = 'other@example.com'
+  cloud.account = laptop.account = 'other@example.com'
   await expect(laptop.sync()).rejects.toThrow('connected to cook@example.com')
   expect(cloud.files).toHaveLength(1)
 })
@@ -531,7 +538,7 @@ test.runIf(service === 'google')('added columns are not written when their rows 
 
 test('whatever three devices do in whatever order, no edit is lost and all end up the same', async () => {
   for (let seed = 1; seed <= 12; seed++) {
-    cloud = make[service]()
+    cloud = make()
     vi.stubGlobal('fetch', (...args) => cloud.fetch(...args))
     let state = seed
     const roll = (n) => (state = (state * 48271) % 2147483647) % n

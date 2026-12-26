@@ -4,8 +4,8 @@
 // Rules and pitfalls:
 // - A sign-in window may only open on a tap, so nothing here opens it by itself.
 //   While signed in, changes go along shortly after they are saved.
-// - Signing in to Dropbox leaves the page. What was going to be done comes back
-//   with it, as `then`.
+// - Signing in to Dropbox or OneDrive leaves the page. What was going to be done
+//   comes back with it, as `then`.
 // - What lets us in is kept in the browser only, and never with the recipes.
 // - One sync at a time, also with a second tab open.
 // - When another device moved the recipes, nothing syncs until the user chooses.
@@ -72,6 +72,8 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
         // While we waited, another tab may have moved or disconnected.
         const latest = (await load()).drive
         if (latest?.device !== drive?.device || latest?.file !== drive?.file) return null
+        // A tab that slept may wake after the time is up.
+        for (const each of what === 'move' ? [service, one] : [one]) if (!each.pass()) throw new SignedOut(each.id)
         if (what === 'move') return moveOnce({ service, pass: service.pass() }, { service: one, pass: one.pass() }, { missing, old: plan.old, inTurn })
         const options = { missing, inTurn, follow: what === 'follow', stay: what === 'stay' }
         const first = await syncOnce(one, one.pass(), options)
