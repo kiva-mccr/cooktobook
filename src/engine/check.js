@@ -4,7 +4,7 @@
 // Rules and pitfalls:
 // - A pick is remembered for the ingredient plus every word that changes what a
 //   cup of it weighs: "chopped walnuts", "walnuts" and "rice, cooked" are three
-//   different things.
+//   different things. So are "rice" and "rice, cold", which was cooked.
 // - Correcting a part must not hide a doubt it did not settle: "1 heaping cup"
 //   stays doubtful whatever is corrected.
 // - Salt is the exception: the same word can mean another grain size in the next
@@ -17,7 +17,7 @@
 //   marked and never equal one in the table. They count as liquids, so "8 oz" of
 //   them is asked about and never taken for a weight.
 import { cutOut, parseLine, saidAs } from './parse-line.js'
-import { afterIngredient, entryName, plainEntry, saysFlakes, seaSalt, weigh, withoutBrand } from './weigh.js'
+import { afterIngredient, entryName, isCookedGrain, isRawGrain, plainEntry, saysFlakes, seaSalt, weigh, withoutBrand } from './weigh.js'
 import table from './weights.json' with { type: 'json' }
 
 export const partNames = ['quantity', 'unit', 'brand', 'ingredient', 'preparation']
@@ -47,7 +47,7 @@ export function pickKey(line) {
   const end = named.at(-1).end
   const name = line.original.slice(amount?.end ?? line.marks[0].start, end).replace(/^[\s.,]*(?:\([^)]*\)\s*)?(?:of\s+)?/i, '')
   const tail = afterIngredient(line).replace(/^[\s,;(]+|[\s(),.–—-]+$/g, '')
-  return `${name}${tail && !harmless.test(tail) ? `, ${tail}` : ''}`.toLowerCase().replace(/\s+/g, ' ')
+  return `${name}${tail && (isCookedGrain(line) || !harmless.test(tail)) ? `, ${tail}` : ''}`.toLowerCase().replace(/\s+/g, ' ')
 }
 const saltWord = /\b(?:salts?|sel)\b/i
 const isSalt = (line) => saltWord.test(line.ingredient)
@@ -194,11 +194,13 @@ export function suggest(line, { own }) {
   const wanted = new Set(words(pickKey(line)))
   // Salts are offered in the order of the table, after any kind the line names.
   const salt = isSalt(line)
+  // "cold rice" was cooked, so its raw weight is never offered.
+  const cooked = isCookedGrain(line)
   return (salt ? [...table, ...own] : [...own, ...table])
-    .filter((entry) => words(entryName(entry)).includes(main) && !(entryName(entry) === seaSalt && saysFlakes(line)))
+    .filter((entry) => words(entryName(entry)).includes(main) && !(entryName(entry) === seaSalt && saysFlakes(line)) && !(cooked && isRawGrain(entry)))
     .map((entry) => {
       const have = words(entryName(entry))
-      return { entry, score: have.filter((word) => wanted.has(word)).length - (salt ? 0 : have.length / 10) }
+      return { entry, score: have.filter((word) => wanted.has(word)).length - (salt ? 0 : have.length / 10) + (cooked && entry.prep?.includes('cooked') ? 9 : 0) }
     })
     .sort((a, b) => b.score - a.score)
     .map(({ entry }) => entry)
