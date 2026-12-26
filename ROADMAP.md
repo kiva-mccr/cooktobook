@@ -21,6 +21,10 @@ Each step should leave something usable on its own.
 
 Later, maybe: nutrition, baker's percentages.
 
+## Ideas, not approved yet
+
+- Fill the commonest gaps in the weight table (rice vinegar, fish sauce, arborio rice, chopped dill, chives, plain "cornmeal"). In 20,000 random New York Times lines, 24% of cup and spoon lines had a name the table cannot match; the 50 commonest names make up about a fifth of those.
+
 ## Not yet verified
 
 - How well the parser reads home cooks' own shorthand. It was measured on newspaper recipes.
