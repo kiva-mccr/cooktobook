@@ -17,7 +17,7 @@
 // - A cell in Excel holds 32,767 characters, fewer than in Google Sheets, and people
 //   may move from one to the other. Long settings go on in the next cells.
 // - "moved" says that the recipes went to another service, and what they were then.
-//   "from" lists the files that this one goes on from. See exchange.js.
+//   See exchange.js.
 import * as v from 'valibot'
 import { leaveOut, noChoices, reweigh, withSalts } from '../engine/check.js'
 import { checkBook, fields, inOrder, makeRecipe, newId, rulesOf, settleNotes, slug } from '../engine/recipe.js'
@@ -82,7 +82,7 @@ function rowsOf(tab, values) {
 }
 
 function readSettings(rows) {
-  const found = { devices: {}, picks: {}, brands: {}, own: [], binders: {}, damaged: {}, others: [], from: [] }
+  const found = { devices: {}, picks: {}, brands: {}, own: [], binders: {}, damaged: {}, others: [] }
   for (const row of rows.slice(1)) {
     const [name, ...cells] = row
     if (blank(name)) continue
@@ -92,10 +92,9 @@ function readSettings(rows) {
       if (name === 'format') found.format = Number(value)
       else if (name === 'headings') found.headings = JSON.parse(value)
       else if (name === 'devices') found.devices = JSON.parse(value)
-      else if (name === 'from') found.from = JSON.parse(value).map(String)
       else if (name === 'moved') {
-        const { service, seen } = JSON.parse(value)
-        found.moved = { service: String(service), seen: { ...nothingSeen, ...seen } }
+        const { service, file, seen } = JSON.parse(value)
+        found.moved = { service: String(service), file, ...(seen && { seen: { ...nothingSeen, ...seen } }) }
       } else if (kind === 'match' && value) found.picks[rest] = value
       else if (kind === 'brand' && /^(true|false)$/i.test(value)) found.brands[rest] = /^true$/i.test(value)
       else if (kind === 'weight' && Number(value) > 0) found.own.push({ names: [rest], grams: Number(value), amount: 1, unit: 'cup', liquid: true })
@@ -104,7 +103,7 @@ function readSettings(rows) {
     } catch {
       // Also a binder from a newer app. The rest is checked below.
       if (kind === 'binder') found.damaged[rest] = row
-      if (name === 'moved') found.moved = { service: '', seen: nothingSeen }
+      if (name === 'moved') found.moved = { service: '' }
     }
   }
   return found
@@ -141,9 +140,9 @@ function placed(rows) {
  * no row in Recipes, and what writeSheet() needs to put everything back.
  */
 export function readSheet(values) {
-  const nothing = { records: [], choices: noChoices, books: [], binders: {}, unread: [], strays: [], devices: {}, damaged: {}, others: [], from: [], added: {}, extras: {} }
+  const nothing = { records: [], choices: noChoices, books: [], binders: {}, unread: [], strays: [], devices: {}, damaged: {}, others: [], added: {}, extras: {} }
   if (tabNames.every((tab) => values[tab].every((row) => row.every(blank)))) return { ...nothing, empty: true }
-  const { format: found, headings, devices, picks, brands, own, binders, damaged, others, from, moved } = readSettings(values.Settings)
+  const { format: found, headings, devices, picks, brands, own, binders, damaged, others, moved } = readSettings(values.Settings)
   if (found > format) throw new Trouble('The spreadsheet was saved by a newer CookToBook. Reload the page and try again.')
   if (!found || !headings) throw new Trouble('The “Settings” tab of the spreadsheet is damaged. Bring back an older version of the file, then sync again.')
 
@@ -223,7 +222,7 @@ export function readSheet(values) {
     keepExtra('Books', book.id, row)
     return book
   })
-  return { records, choices, books: books.filter((b, i) => books.findIndex(({ id }) => id === b.id) === i), binders, unread, strays: [...strays], devices, damaged, others, from, moved, added, extras }
+  return { records, choices, books: books.filter((b, i) => books.findIndex(({ id }) => id === b.id) === i), binders, unread, strays: [...strays], devices, damaged, others, moved, added, extras }
 }
 
 const long = (value) => JSON.stringify(value).match(/.{1,16000}/gsu)
@@ -232,7 +231,7 @@ const long = (value) => JSON.stringify(value).match(/.{1,16000}/gsu)
 export const withNote = (values, note) => ({ ...values, Settings: [...values.Settings.filter(([name]) => name !== 'moved'), ['moved', ...long(note)]] })
 
 /** The tabs that hold `state`. `sheet` is what readSheet() found before. */
-export function writeSheet({ records: everything, choices, books, binders }, { unread, devices, damaged, others, from, added, extras }) {
+export function writeSheet({ records: everything, choices, books, binders }, { unread, devices, damaged, others, added, extras }) {
   const records = everything.filter(({ key }) => !unread.some((recipe) => recipe.key === key))
   const tabs = {}
   const table = (tab, rows) => {
@@ -252,7 +251,6 @@ export function writeSheet({ records: everything, choices, books, binders }, { u
     ['format', format],
     ['headings', ...long(headings)],
     ['devices', ...long(devices)],
-    ...(from.length ? [['from', ...long(from)]] : []),
     ...Object.entries(choices.picks).map(([name, match]) => [`match: ${name}`, match]),
     ...Object.entries(choices.brands ?? {}).map(([name, is]) => [`brand: ${name}`, is]),
     ...choices.own.map(({ names, grams }) => [`weight: ${names[0]}`, grams]),

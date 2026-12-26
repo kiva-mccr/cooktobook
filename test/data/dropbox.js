@@ -47,6 +47,7 @@ export function makeDropbox(account = 'cook@example.com') {
     await dropbox.before?.(pathname, upload)
     if (pathname === '/2/users/get_current_account') return reply({ email: dropbox.account })
     if (pathname === '/2/auth/token/revoke') return dropbox.revoked.push('pass'), reply(null)
+    if (pathname === '/2/files/list_folder') return reply({ entries: files.filter((f) => !f.trashed).map((f) => ({ '.tag': 'file', ...facts(f) })), has_more: false })
     const sent = JSON.parse(headers['Dropbox-API-Arg'])
     const file = at(sent.path)
     if (pathname === '/2/files/download') {

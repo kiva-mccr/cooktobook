@@ -137,13 +137,14 @@ test('moving from Google Drive to Dropbox, and back again', async () => {
 })
 
 // The other device, as this one sees it.
+function moveElsewhere() {
+  const copy = structuredClone(dropbox.files[0].tabs)
+  dropbox.tab('Settings').push(['moved', JSON.stringify({ service: 'google', file: 'file1' })])
+  google.files.push({ id: 'file1', appProperties: { cooktobook: 'recipes' }, tabs: copy.map(({ title, cells }, sheetId) => ({ title, cells, sheetId, rowCount: 1000, columnCount: 40 })) })
+}
 async function movedElsewhere() {
   await connect()
-  const settings = dropbox.tab('Settings')
-  const copy = structuredClone(dropbox.files[0].tabs)
-  settings.push(['moved', JSON.stringify({ service: 'google', seen: {} })])
-  google.files.push({ id: 'file1', appProperties: { cooktobook: 'recipes' }, tabs: copy.map(({ title, cells }, sheetId) => ({ title, cells, sheetId, rowCount: 1000, columnCount: 40 })) })
-  google.tab('Settings').push(['from', JSON.stringify([dropbox.files[0].id])])
+  moveElsewhere()
   google.edit('Recipes', ['Soup'], 'intro', 'From the laptop')
   await add('Tea')
   open()
@@ -193,3 +194,104 @@ test('disconnecting ends the permission and keeps the recipes', async () => {
   expect(dropbox.tab('Recipes').flat()).toContain('Soup')
   expect(localStorage.getItem('dropbox pass')).toBe(null)
 })
+
+test('following away from Dropbox, then disconnecting, leaves no key to Dropbox in the browser', async () => {
+  await connect()
+  moveElsewhere()
+  await add('Tea')
+  open()
+  await screen.findByText('Another device moved your recipes to Google Drive.', undefined, { timeout: 10000 })
+  await press('Connect Google Drive')
+  await screen.findByText(/^Connected\./)
+  await follow('Change')
+  await press('Disconnect')
+  await screen.findByText(/^Disconnected\./)
+  expect(localStorage.getItem('dropbox pass')).toBe(null)
+}, 20000)
+
+test('moving from a Dropbox that ended the connection: goes on, or says what to do', async () => {
+  await connect()
+  localStorage.removeItem('dropbox pass')
+  open()
+  await follow('Change')
+  await press('Move to Google Drive')
+  await press('Move')
+  await allow()
+  await waitFor(() => expect(document.body.textContent).toMatch(/Moved\.|once more|did not work/))
+  expect(document.body.textContent).not.toMatch(/Syncing did not work/)
+}, 20000)
+
+test('tapping Sync after the file was replaced and moved says something', async () => {
+  await connect()
+  dropbox.files[0].id = 'id:replaced'
+  moveElsewhere()
+  await add('Tea')
+  open()
+  await press(/^Sync/)
+  await screen.findByText('Another device moved your recipes to Google Drive.')
+}, 20000)
+
+test('disconnecting in one tab while a sync waits in another', async () => {
+  await connect()
+  await follow('Change')
+  await press('Move to Google Drive')
+  await press('Move')
+  await screen.findByText(/^Moved\./)
+  let go
+  vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { locks: { request: async (_, work) => (await new Promise((r) => (go = r)), work()) } }))
+  await press(/^Sync/)
+  await waitFor(() => expect(go).toBeTruthy())
+  await save({ drive: null }) // the other tab
+  go()
+  await new Promise((r) => setTimeout(r, 1500))
+  vi.stubGlobal('navigator', Object.getPrototypeOf(navigator))
+  expect((await load()).drive).toBe(undefined)
+}, 20000)
+
+test('a connect that is turned away leaves no key behind', async () => {
+  await connect()
+  moveElsewhere()
+  localStorage.clear()
+  await save({ drive: null })
+  open()
+  await follow('Keep them in more places')
+  await press('Connect Dropbox')
+  await allow()
+  await screen.findByText(/have moved from there/)
+  expect(localStorage.getItem('dropbox pass')).toBe(null)
+}, 20000)
+
+test('without a connection, a spreadsheet that was left can be used again', async () => {
+  await connect()
+  moveElsewhere()
+  await save({ drive: null })
+  open()
+  await follow('Keep them in more places')
+  await press('Connect Dropbox')
+  await screen.findByText(/have moved from there to Google Drive/)
+  await waitFor(() => expect(dropbox.revoked).toEqual(['pass']))
+  dropbox.revoked.length = 0
+  expect(document.body.textContent).toContain('Your recipes moved from there to Google Drive.')
+  await press('Use this one anyway')
+  await allow()
+  await screen.findByText(/^Connected\./)
+  expect(dropbox.tab('Settings').some((row) => row[0] === 'moved')).toBe(false)
+}, 20000)
+
+test('when the old place could not be told, it is said so, and told later', async () => {
+  await connect()
+  await follow('Change')
+  await press('Move to Google Drive')
+  google.after = () => {
+    dropbox.fail = () => 'offline'
+  }
+  await press('Move')
+  await screen.findByText(/^Moved\..*choose “Move here” on them too/)
+  await follow('Change')
+  await screen.findByText(/^Dropbox could not be told/)
+  dropbox.fail = google.after = null
+  await follow(/^Back to/)
+  await press('Synced')
+  await waitFor(() => expect(dropbox.tab('Settings').some((row) => row[0] === 'moved')).toBe(true))
+  await waitFor(() => expect(localStorage.getItem('dropbox pass')).toBe(null))
+}, 20000)

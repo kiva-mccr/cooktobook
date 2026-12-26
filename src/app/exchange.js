@@ -5,30 +5,42 @@
 // - Write the spreadsheet first, then the device. The other way round, a failed
 //   write would make a second copy of a clash at the next try.
 // - Google Sheets has no lock, so a device that read just before us can write over
-//   what we wrote. Each device therefore numbers its writes in "devices", and
-//   `log` remembers what was agreed at each: `first` right then, `seen` at the last
-//   sync before the next write. We compare with the number that is in
-//   the spreadsheet. It is noted before writing, in case the answer never comes.
+//   what we wrote. Each device therefore numbers its writes, and "devices" in the
+//   spreadsheet says which write of each device is in there. `log` remembers what
+//   was agreed at which numbers, and we compare with the last entry that is wholly
+//   in the spreadsheet. It is noted before writing, in case the answer never comes.
+// - The numbers stay with the recipes when they move or a file is made anew, so
+//   this also works between files. There, only what was agreed at first counts
+//   (`first`): edits by hand have no number, and may not be in the other file.
+// - `drive.devices` are the numbers that this device holds itself. What we write
+//   has them too. Never claim more, or the other device drops its edit.
 // - Where the service can tell that the file has changed, write() throws Overtaken
 //   and we start again.
-// - After a move, the new file goes on from the old one: it takes over "devices",
-//   and names the old file in "from". So a device that comes later still knows
-//   what it last agreed on, and what was deleted stays deleted.
-// - The old file gets a note, "moved", with what was in it then. Other devices
-//   stop there. Moving back compares with that note, or all that was changed
-//   since would look like a clash.
-import { agreedOn, changesTo, merge, nothingSeen, onlyIn, piecesOf } from './merge.js'
+// - The old file gets a note, "moved". Other devices stop there. It also says what
+//   was in the file then, so that edits by hand are found when moving back.
+// - Columns that people added go along only to a new file or on the way back.
+import { agreedOn, changesTo, merge, nothingSeen, piecesOf } from './merge.js'
 import { readSheet, tabNames, trimmed, withNote, writeSheet } from './sheet.js'
 import { load, update } from './store.js'
 import { busy, Overtaken, SignedOut, Trouble } from './trouble.js'
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+const kept = 30 // how many entries of the log
+/** Whether numbers `a` have everything that `b` has. */
+const covers = (a, b) => Object.entries(b).every(([id, number]) => (a[id] ?? 0) >= number)
+const highest = (...all) => {
+  const top = {}
+  for (const [id, number] of all.flatMap((one) => Object.entries(one))) top[id] = Math.max(top[id] ?? 0, number)
+  return top
+}
+/** Whether some device wrote both. */
+const related = (sheet, drive) => Object.keys(sheet.devices).some((id) => id in drive.devices)
 const meantime = () => new Trouble('Something else was saved at the same moment. Try again.')
 
 /**
  * One sync with `service`. Returns { count }, or { many } when merge() wants to
- * ask first, or { moved } with the id of another service when the recipes went
- * there. `inTurn` runs the part that saves on the device.
+ * ask first, or { moved, to } with the id of another service and the file there
+ * when the recipes went there. `inTurn` runs the part that saves on the device.
  *
  * `follow`: another device moved the recipes here. `stay`: use this file although
  * the recipes were moved. `move`: { sheet, drive } of the service we come from.
@@ -48,53 +60,43 @@ export async function syncOnce(service, pass, options = {}, tries = 3) {
   if (!found) throw busy(service.company)
   const { file } = found
   const sheet = readSheet(found.values)
-  const goesOn = Boolean(drive) && (drive.file === file || sheet.from.includes(drive.file))
-  if (follow && !goesOn) throw wrong()
+  if (follow && !related(sheet, drive)) throw wrong()
   if (sheet.moved && !stay && !move) {
-    if (goesOn) await update((latest) => (same(latest.drive, drive) ? { drive: { ...drive, moved: sheet.moved.service } } : {}))
-    return { moved: sheet.moved.service }
+    if (drive) await update((latest) => (same(latest.drive, drive) ? { drive: { ...drive, moved: sheet.moved.service } } : {}))
+    return { moved: sheet.moved.service, to: sheet.moved.file }
   }
 
-  // Moving to a file that ours goes on from: what it was then is in its note.
-  const back = Boolean(move && sheet.moved && move.sheet.from.includes(file))
-  const own = goesOn && !back ? drive : undefined
   const device = drive?.device ?? crypto.randomUUID().slice(0, 8)
-  const number = sheet.devices[device] ?? 0
-  if (move) {
-    const { devices, damaged, others, added, extras } = move.sheet
-    if (sheet.empty || back) Object.assign(sheet, { devices, damaged, others, added, extras })
-    // What is written holds the latest of both.
-    else for (const [name, there] of Object.entries(devices)) sheet.devices[name] = Math.max(there, sheet.devices[name] ?? 0)
+  // Moving back to where all that was written came along with us.
+  const back = Boolean(move && sheet.moved?.seen && related(sheet, drive) && covers(drive.devices, sheet.devices))
+  if (move && (sheet.empty || back)) {
+    const { damaged, others, added, extras } = move.sheet
+    Object.assign(sheet, { damaged, others, added, extras })
   }
-  if (move) sheet.from = [...new Set([...sheet.from, ...move.sheet.from, move.drive.file])].filter((id) => id !== file)
-
-  let seen = null
-  if (back) seen = sheet.moved.seen
-  else if (own && !sheet.empty) {
-    const entry = own.log.find((one) => one.number === number)
-    // Another file has only what was agreed when we wrote that, or later.
-    if (move) seen = entry?.first ?? null
-    else seen = (number === own.writes ? own.seen : entry?.seen) ?? null
-  }
-  // Another file, or an emptied one: what is not in it was not deleted.
-  else if (drive && !move) seen = onlyIn(sheet, drive.seen)
-  const { many, state, count } = merge(mine, sheet, seen, { missing: move ? 'keep' : missing })
+  const base = sheet.empty ? undefined : drive?.log.findLast((entry) => Object.keys(entry.devices).length && covers(sheet.devices, entry.devices))
+  const seen = (back ? sheet.moved.seen : here && drive.file === file ? base?.seen : base?.first) ?? null
+  const { many, state, count } = merge(mine, sheet, seen, { missing })
   if (many) return { many }
 
   const old = structuredClone(seen ?? nothingSeen)
-  const kept = { service: service.id, file, account, device, unread: sheet.unread.map(({ key }) => key) }
+  const untold = move ? { service: drive.service, file: drive.file } : here ? drive.untold : undefined
+  const facts = { service: service.id, file, account, device, ...(untold && { untold }), unread: sheet.unread.map(({ key }) => key) }
   // Synced in another tab, disconnected or connected again.
   let known = drive
   const changed = (latest) => !same(latest.drive, known)
-  let [writes, log] = [own?.writes ?? Math.max(number, move?.drive.writes ?? 0), (own ?? move?.drive)?.log ?? []]
+  // The device that stays behind will need this when it joins the others.
+  let log = (drive?.log ?? []).map((entry) => (stay && sheet.moved && entry === base ? { ...entry, keep: true } : entry))
+  const add = (entry) => (log = [...log, entry].filter((one, i, { length }) => one.keep || i >= length - kept))
   let next = writeSheet(state, sheet)
+  let wrote = false
   if (sheet.moved || tabNames.some((name) => trimmed(found.values[name]) !== trimmed(next[name]))) {
-    const last = Math.max(writes, number, ...log.map((entry) => entry.number)) + 1
+    const last = Math.max(0, ...[sheet, ...log].map(({ devices }) => devices[device] ?? 0)) + 1
+    sheet.devices = { ...highest(sheet.devices, drive?.devices ?? {}), [device]: last }
     const agreed = agreedOn(state, [mine], old)
-    log = [...log, { number: last, first: agreed, seen: agreed }].slice(-10)
+    add({ devices: sheet.devices, first: agreed, seen: agreed })
     let other = false
     // At a first meeting nothing is noted: "connected" must not come too soon.
-    if (own || move) {
+    if (drive) {
       await update((latest) => {
         other = changed(latest)
         return other ? {} : { drive: { ...drive, log } }
@@ -105,7 +107,6 @@ export async function syncOnce(service, pass, options = {}, tries = 3) {
       if (move || follow) throw meantime()
       return { count: { ...count, added: 0, updated: 0, removed: 0, both: [] } }
     }
-    sheet.devices = { ...sheet.devices, [device]: last }
     next = writeSheet(state, sheet)
     try {
       await service.write(pass, found, next)
@@ -114,7 +115,7 @@ export async function syncOnce(service, pass, options = {}, tries = 3) {
       if (tries > 1) return syncOnce(service, pass, options, tries - 1)
       throw busy(service.company)
     }
-    writes = last
+    wrote = true
   }
 
   let after
@@ -142,8 +143,13 @@ export async function syncOnce(service, pass, options = {}, tries = 3) {
       }
       const seenNow = agreedOn(state, [mine, held], old)
       for (const { key } of sheet.unread) for (const part of ['text', 'places']) old[part][key] === undefined ? delete seenNow[part][key] : (seenNow[part][key] = old[part][key])
-      if (!log.some((entry) => entry.number === writes)) log = [...log, { number: writes, first: seenNow }]
-      after = { ...kept, writes, seen: seenNow, log: log.map((entry) => (entry.number === writes ? { ...entry, seen: seenNow } : entry)), at: new Date().toISOString() }
+      const { devices } = sheet
+      const entry = log.at(-1)
+      if (wrote) log = [...log.slice(0, -1), { ...entry, first: seenNow, seen: seenNow }]
+      else if (same(entry?.devices, devices)) log = [...log.slice(0, -1), { ...entry, seen: seenNow }]
+      else add({ devices, first: seenNow, seen: seenNow })
+      const whole = changes.records.length === records.length && changes.gone.length === gone.length && still('picks', 'brands', 'own', 'books', 'binders')
+      after = { ...facts, devices: whole ? devices : drive?.devices ?? {}, seen: seenNow, log, at: new Date().toISOString() }
       return { ...changes, drive: after }
     }),
   )
@@ -154,19 +160,23 @@ export async function syncOnce(service, pass, options = {}, tries = 3) {
 /**
  * Moves the recipes. `from` and `to` are { service, pass }. Returns what
  * syncOnce() does, and `told`: whether the old spreadsheet now says where they
- * went.
+ * went. Of { many }, `old` says that it is about the old spreadsheet, and must be
+ * given back with the answer.
  */
 export async function moveOnce(from, to, options = {}, tries = 2) {
   // So that nothing stays behind.
-  const last = await syncOnce(from.service, from.pass, options)
-  if (last.many || last.moved) return last
+  const { missing, old, ...rest } = options
+  const last = await syncOnce(from.service, from.pass, { ...rest, missing: old && missing })
+  if (last.many) return { ...last, old: true }
+  if (last.moved) return last
   if (!last.drive) throw meantime()
   const [broken] = last.count.unread
   if (broken) throw new Trouble(`“${broken}” cannot be read in the spreadsheet in your ${from.service.name}. Correct it there first, or it would stay behind.`)
-  const { count, drive } = await syncOnce(to.service, to.pass, { ...options, move: last })
+  const { many, count, drive } = await syncOnce(to.service, to.pass, { ...rest, missing: old ? undefined : missing, move: last })
+  if (many) return { many }
   let told = false
   try {
-    told = await leaveNote(from, last, to.service.id, tries === 1)
+    told = await leaveNote(from, last, drive, tries === 1)
     if (told === null) {
       // Another device saved there just now. Go back for it.
       await update((latest) => (same(latest.drive, drive) ? { drive: { ...last.drive, log: drive.log } } : {}))
@@ -178,14 +188,27 @@ export async function moveOnce(from, to, options = {}, tries = 2) {
   return { count: { ...count, both: [...last.count.both, ...count.both] }, told }
 }
 
+/** Leaves the note later, when it did not work at once. Returns whether it is there now. */
+export async function tellOld(service, pass) {
+  const { drive } = await load()
+  if (drive?.untold?.service !== service.id) return false
+  return leaveNote({ service, pass }, { drive: drive.untold }, drive, true)
+}
+
 /** Gives null when there is something new in the old spreadsheet, unless it is `final`. */
-async function leaveNote({ service, pass }, { sheet: then, drive }, id, final) {
-  const found = await service.read(pass, drive.file)
-  if (found?.file !== drive.file) return true // It is gone, so no device can use it.
-  const sheet = readSheet(found.values)
-  if (!final && !(same(sheet.devices, then.devices) && same(sorted(piecesOf(sheet)), sorted(drive.seen)))) return null
-  await service.write(pass, found, withNote(found.values, { service: id, seen: piecesOf(sheet) }))
+async function leaveNote({ service, pass }, { sheet: then, drive: was }, now, final) {
+  const found = await service.read(pass, was.file)
+  const sheet = found && readSheet(found.values)
+  // Without the file, no device can use it.
+  if (sheet && related(sheet, now) && !(sheet.moved?.service === now.service)) {
+    const known = then && same(sheet.devices, then.devices) && same(sorted(piecesOf(sheet)), sorted(was.seen))
+    if (!known && !final) return null
+    await service.write(pass, found, withNote(found.values, { service: now.service, file: now.file, ...(known && { seen: was.seen }) }))
+  }
+  await update(({ drive }) => {
+    const { untold, ...rest } = drive ?? {}
+    return untold && same(untold, now.untold) ? { drive: rest } : {}
+  })
   return true
 }
 const sorted = (pieces) => Object.entries(pieces).map(([part, map]) => [part, Object.entries(map).sort(([a], [b]) => (a < b ? -1 : 1))])
-

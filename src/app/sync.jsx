@@ -10,10 +10,10 @@
 // - One sync at a time, also with a second tab open.
 // - When another device moved the recipes, nothing syncs until the user chooses.
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { moveOnce, syncOnce } from './exchange.js'
+import { moveOnce, syncOnce, tellOld } from './exchange.js'
 import { waiting } from './merge.js'
 import { backFrom, nameOf, serviceOf, services } from './services.js'
-import { save } from './store.js'
+import { load, save } from './store.js'
 import { SignedOut, Trouble } from './trouble.js'
 
 const alone = (work) => (navigator.locks ? navigator.locks.request('cooktobook drive', work) : work())
@@ -36,6 +36,7 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
   const last = useRef(0)
   const otherAccount = useRef(null)
   const asked = useRef() // what `many` is about
+  const [refused, setRefused] = useState(null) // { id, to }: from there the recipes moved on
   const stuck = useRef({ left: 0, times: 0 })
   const drive = data?.drive
   const service = serviceOf(drive?.service)
@@ -68,25 +69,41 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
     const one = serviceOf(to)
     try {
       const result = await alone(async () => {
-        if (what === 'move') return moveOnce({ service, pass: service.pass() }, { service: one, pass: one.pass() }, { missing, inTurn })
+        // While we waited, another tab may have moved or disconnected.
+        const latest = (await load()).drive
+        if (latest?.device !== drive?.device || latest?.file !== drive?.file) return null
+        if (what === 'move') return moveOnce({ service, pass: service.pass() }, { service: one, pass: one.pass() }, { missing, old: plan.old, inTurn })
         const options = { missing, inTurn, follow: what === 'follow', stay: what === 'stay' }
         const first = await syncOnce(one, one.pass(), options)
         // They came back to where this device still is.
-        return what === 'follow' && first.moved === drive?.service && signedIn ? syncOnce(service, pass, { missing, inTurn, stay: true }) : first
+        const came = what === 'follow' && first.moved === drive?.service
+        if (came && first.to === drive.file && signedIn) return syncOnce(service, pass, { missing, inTurn, stay: true })
+        return came ? { ...first, elsewhere: true } : first
       })
-      asked.current = plan
+      if (!result) {
+        await refresh()
+        if (!quiet) tell('This was changed in another tab. Look again.')
+        return
+      }
+      asked.current = { ...plan, old: result.old }
       setMany(result.many ?? 0)
       if (result.many) return
       await refresh()
       if (result.moved) {
-        if (!service || what === 'follow') fail(`Your recipes have moved from there to ${nameOf(result.moved)}. Connect that instead.`)
+        if (result.elsewhere) fail(`Your recipes are in another spreadsheet in ${nameOf(result.moved)} now. Disconnect here, then connect ${nameOf(result.moved)} with the account that your other device uses.`)
+        else if (what !== 'sync') fail(`Your recipes have moved from there to ${nameOf(result.moved)}. Connect that instead.`)
+        if (one !== service) letGo(one)
+        if (!service) setRefused({ id: to, to: result.moved })
         return
       }
-      if (what === 'move') letGo(service)
+      setRefused(null)
+      if (service && one !== service && (what !== 'move' || result.told)) letGo(service)
       const said = outcome(result.count, one.name, quiet)
-      const done = { connect: 'Connected.', follow: 'Connected.', move: 'Moved.' }[what]
+      const done = { connect: 'Connected.', follow: 'Connected.', stay: !service && 'Connected.', move: 'Moved.' }[what]
       const untold = what === 'move' && !result.told ? `Your other devices could not be told, so choose “Move here” on them too.` : ''
       if (said || !quiet) tell(done ? [done, said || `Your recipes are in your ${one.name}.`, untold].filter(Boolean).join(' ') : said || 'Synced. Everything is up to date.')
+      const before = serviceOf(result.drive?.untold?.service)
+      if (before?.pass() && what !== 'move' && (await alone(() => tellOld(before, before.pass())).catch(() => false))) letGo(before), await refresh()
       return true
     } catch (error) {
       if (error instanceof SignedOut) {
@@ -126,8 +143,10 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
 
   async function disconnect() {
     letGo(service)
+    const before = serviceOf(drive.untold?.service)
+    if (before) letGo(before)
     setMany(0)
-    await inTurn(() => save({ drive: null }))
+    await alone(() => inTurn(() => save({ drive: null })))
     await refresh()
     tell(`Disconnected. Your recipes stay on this device, and the spreadsheet stays in your ${service.name}.`)
   }
@@ -143,9 +162,9 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
       keep(answer.service, answer.pass)
       const plan = answer.then
       // Meanwhile something else may have been done in another tab.
-      const fits = { connect: !service, sync: drive?.service === plan.to, stay: drive?.service === plan.to, follow: moved === plan.to, move: service && service.id !== plan.to }[plan.what]
-      if (!fits) return
-      if (plan.what === 'move' && !service.pass()) return fail(`Connected to ${answer.service.name}. Choose “Move here” once more to go on.`)
+      const fits = { connect: !service, sync: drive?.service === plan.to, stay: !service || service.id === plan.to, follow: moved === plan.to, move: service && service.id !== plan.to }[plan.what]
+      if (!fits) return answer.service !== service && letGo(answer.service)
+      if (plan.what === 'move' && !(service.pass() && serviceOf(plan.to).pass())) return fail(`Connected to ${answer.service.name}. Choose “Move here” once more to go on.`)
       return run(plan)
     }).catch((error) => fail(error instanceof Trouble ? error.message : 'Signing in did not work. Try again.'))
   }, [data])
@@ -177,7 +196,7 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
   }, [drive?.at, ready])
 
   return {
-    on: Boolean(service), service, signedIn, drive, busy, left, many, moved,
+    on: Boolean(service), service, signedIn, drive, busy, left, many, moved, refused,
     sync: () => start({ what: 'sync', to: service.id }),
     go: (what, to) => start({ what, to }),
     disconnect,
@@ -232,11 +251,12 @@ export function Places({ drive, onDone }) {
   const [asking, setAsking] = useState(null) // the service to move to
   const yes = useRef()
   const buttons = useRef({})
-  const { service, busy, moved } = drive
+  const { service, busy, moved, refused } = drive
   useEffect(() => {
     for (const one of services) one.prepare?.().catch(() => {})
   }, [])
   useEffect(() => void (asking && yes.current?.focus()), [asking])
+  const untold = serviceOf(drive.drive?.untold?.service)
   const act = async (what, to) => {
     if (await drive.go(what, to)) onDone()
     setAsking(null)
@@ -256,6 +276,7 @@ export function Places({ drive, onDone }) {
               <li key={id} class="here">
                 <h2>{name}</h2>
                 <p>{moved ? `Another device moved your recipes to ${nameOf(moved)}.` : `Your recipes are here (${drive.drive.account}). ${stateOf(drive)}`}</p>
+                {untold && untold !== service && <p>{untold.name} could not be told that your recipes moved. Choose “Move here” on your other devices too.</p>}
                 <div class="row">
                   {moved && <button class="btn" disabled={busy} onClick={() => act('stay', id)}>Keep using {name} here</button>}
                   <a class="btn" href={one.link(drive.drive.file)} target="_blank" rel="noopener">Open the spreadsheet</a>
@@ -279,8 +300,8 @@ export function Places({ drive, onDone }) {
           return (
             <li key={id}>
               <h2>{name}</h2>
-              <p>{one.stays}</p>
-              {!service || moved === id
+              <p>{refused?.id === id ? `Your recipes moved from there to ${nameOf(refused.to)}.` : one.stays}</p>
+              {refused?.id === id ? <button class="btn" disabled={busy} onClick={() => act('stay', id)}>Use this one anyway</button> : !service || moved === id
                 ? <button class={moved ? 'btn go' : 'btn'} disabled={busy} aria-label={`Connect ${name}`} onClick={() => act(service ? 'follow' : 'connect', id)}>{busy ? 'Connecting…' : 'Connect'}</button>
                 : !moved && <button class="btn" disabled={busy} ref={(el) => (buttons.current[id] = el)} aria-label={`Move to ${name}`} onClick={() => setAsking(id)}>Move here</button>}
             </li>

@@ -43,7 +43,7 @@ async function call(pass, name, options) {
     if (/conflict/.test(said)) throw new Overtaken()
     if (/insufficient_space/.test(said)) throw new Trouble('Your Dropbox is full. Make some room there, then sync again. Your changes are safe on this device.')
     if (/invalid_grant|invalid_access_token|expired_access_token/.test(said)) throw new SignedOut('dropbox')
-    if (error.status === 429 || error.status >= 500) throw busy('Dropbox')
+    if (/too_many/.test(said) || error.status === 429 || error.status >= 500) throw busy('Dropbox')
     throw new Trouble(`Dropbox refused this: ${said}`)
   }
 }
@@ -94,11 +94,24 @@ export const dropbox = {
   link: () => 'https://www.dropbox.com/home/Apps/CookToBook',
   account: async (pass) => (await call(pass, 'usersGetCurrentAccount')).email,
   async read(pass, known) {
-    // By its id first, because people may move or rename it in our folder.
-    const file = (known && (await call(pass, 'filesDownload', { path: known }))) || (await call(pass, 'filesDownload', { path }))
-    if (!file) return null
     const { fromExcel } = await excel()
-    return { file: file.id, rev: file.rev, ...(await fromExcel(file.fileBlob ?? file.fileBinary)) }
+    const get = async (at) => {
+      const file = at && (await call(pass, 'filesDownload', { path: at }))
+      return file ? { file: file.id, rev: file.rev, ...(await fromExcel(file.fileBlob ?? file.fileBinary)) } : null
+    }
+    const found = (await get(known)) ?? (await get(path))
+    if (found) return found
+    // Renamed by the user, perhaps. Their other files here are left alone.
+    const { entries } = await call(pass, 'filesListFolder', { path: '' })
+    const files = entries.filter((entry) => entry['.tag'] === 'file' && /\.xlsx$/i.test(entry.name)).sort((a, b) => (a.server_modified < b.server_modified ? 1 : -1))
+    for (const { id } of files) {
+      const other = await get(id).catch((error) => {
+        if (error instanceof Trouble && !error.passes) return null
+        throw error
+      })
+      if (other) return other
+    }
+    return null
   },
   async make(pass) {
     const { toExcel } = await excel()
@@ -108,6 +121,7 @@ export const dropbox = {
   },
   async write(pass, { file, rev, others }, values) {
     const { toExcel } = await excel()
-    await call(pass, 'filesUpload', { path: file, contents: await toExcel(values, others), mode: { '.tag': 'update', update: rev }, mute: true })
+    const done = await call(pass, 'filesUpload', { path: file, contents: await toExcel(values, others), mode: { '.tag': 'update', update: rev }, mute: true })
+    if (!done) throw new Overtaken() // Deleted just now.
   },
 }

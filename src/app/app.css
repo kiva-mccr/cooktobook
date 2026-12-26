@@ -239,6 +239,7 @@ header .btn { gap: 0.3em; }
 .places h2 { font: 600 25px/1.25 var(--serif); color: var(--ink); }
 .places .btn { white-space: nowrap; }
 .places .here { background: var(--ingredient-bg); margin-inline: -16px; padding-inline: 16px; }
+.places .here p + p { grid-column: 2; }
 .places :is(.here, .asking) .row { grid-column: 2 / -1; margin-top: 6px; }
 .places .asking h2 { grid-column: 1 / -1; }
 .places .asking :is(p, .row) { grid-column: 1 / -1; }
@@ -246,7 +247,7 @@ header .btn { gap: 0.3em; }
 @media (max-width: 700px) {
   .places li { grid-template-columns: minmax(0, 1fr); }
   .places .btn { justify-self: start; }
-  .places .here .row { grid-column: 1; }
+  .places .here :is(.row, p + p) { grid-column: 1; }
 }
 @media (max-width: 480px) {
   .cloud { padding-inline: 11px; }

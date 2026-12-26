@@ -48,7 +48,7 @@ test.each(ways)('from %s to %s: everything goes along, and the other device stop
   expect(await laptop.waiting()).toBe(0)
 
   const before = structuredClone(clouds[from].files)
-  expect(await phone.sync()).toEqual({ moved: to })
+  expect(await phone.sync()).toMatchObject({ moved: to })
   expect(clouds[from].files).toEqual(before)
   expect((await phone.load()).drive).toMatchObject({ service: from, moved: to })
   expect(await phone.titles()).toEqual(['Bread', 'Cake', 'Soup', 'Tea'])
@@ -83,7 +83,7 @@ test.each(ways)('from %s to %s and back: what changed meanwhile is no clash', as
   // And there once more.
   await laptop.edit('Bread', { intro: 'Three' })
   expect((await laptop.move(to)).count.both).toEqual([])
-  expect(await phone.sync()).toEqual({ moved: to })
+  expect(await phone.sync()).toMatchObject({ moved: to })
   expect((await phone.follow(to)).count.both).toEqual([])
   expect(await intro(phone, 'Bread')).toBe('Three')
 })
@@ -171,7 +171,7 @@ test('another device that saves at the old place during the move is not forgotte
   expect(await laptop.move('dropbox')).toMatchObject({ told: true, count: { both: [] } })
   expect(await laptop.titles()).toEqual(['Bread', 'Soup', 'Tea'])
   expect(await intro(laptop, 'Soup')).toBe('Phone')
-  expect(await phone.sync()).toEqual({ moved: 'dropbox' })
+  expect(await phone.sync()).toMatchObject({ moved: 'dropbox' })
 })
 
 test('joining recipes that are already there keeps both sides', async () => {
@@ -199,8 +199,136 @@ test('a recipe that cannot be read at the old place stops the move', async () =>
   expect(clouds.dropbox.files).toEqual([])
 })
 
+test('moving back to where another device stayed: no doubles, deleted stays deleted', async () => {
+  const [laptop, phone] = await two('google', 'Bread', 'Soup', 'Pie')
+  await laptop.move('dropbox')
+  await phone.sync()
+  await phone.edit('Bread', { intro: 'Phone' })
+  await phone.sync({ stay: true })
+  await laptop.edit('Pie', { intro: 'Laptop' })
+  await laptop.remove('Soup')
+  await laptop.sync()
+  const { count } = await laptop.move('google')
+  expect([await laptop.titles(), count.both]).toEqual([['Bread', 'Pie'], []])
+})
+
+test.each([5, 40])('staying for %i saves, then joining: no doubles, deleted stays deleted', async (n) => {
+  const [laptop, phone] = await two('google', 'Bread', 'Soup', 'Pie')
+  await laptop.move('dropbox')
+  await laptop.remove('Pie')
+  await laptop.sync()
+  await phone.sync()
+  for (let i = 0; i < n; i++) await phone.edit('Bread', { intro: `v${i}` }), await phone.sync({ stay: true })
+  const { count } = await phone.move('dropbox')
+  expect([await phone.titles(), count.both]).toEqual([['Bread', 'Soup'], []])
+})
+
+test('when the old place was not told, “Move here” on the other device doubles nothing', async () => {
+  const [laptop, phone] = await two('google', 'Bread', 'Soup')
+  await laptop.add('Cake')
+  await laptop.edit('Bread', { intro: 'v1' })
+  await laptop.sync()
+  await phone.sync()
+  clouds.google.fail = (path) => path.includes('batchUpdate') && 'offline'
+  expect((await laptop.move('dropbox')).told).toBe(false)
+  clouds.google.fail = null
+  await laptop.remove('Cake')
+  await laptop.edit('Bread', { intro: 'v2' })
+  await laptop.sync()
+  const { count } = await phone.move('dropbox') // The phone changed nothing itself.
+  expect([await phone.titles(), count.both]).toEqual([['Bread', 'Soup'], []])
+})
+
+test('many deletions at the new place are asked about when a device joins', async () => {
+  const [laptop, phone] = await two('google', 'A', 'B', 'C', 'D', 'E', 'F', 'G')
+  await laptop.move('dropbox')
+  await phone.sync()
+  await phone.sync({ stay: true })
+  for (const title of 'ABCDE') await laptop.remove(title)
+  await laptop.sync()
+  const result = await phone.move('dropbox')
+  expect(result).toEqual({ many: 5 })
+  await phone.move('dropbox', { missing: 'take' })
+  expect(await phone.titles()).toEqual(['F', 'G'])
+})
+
+test('the Dropbox file was renamed: a device that connects later finds it', async () => {
+  const laptop = await device('dropbox')
+  await laptop.add('Bread')
+  await laptop.sync()
+  clouds.dropbox.files[0].path = '/Our kitchen.xlsx'
+  await laptop.sync()
+  const phone = await device('dropbox')
+  await phone.sync()
+  expect([clouds.dropbox.files.length, await phone.titles()]).toEqual([1, ['Bread']])
+})
+
+test('a renamed Dropbox file is found when following', async () => {
+  const [laptop, phone] = await two('google', 'Bread')
+  await laptop.move('dropbox')
+  clouds.dropbox.files[0].path = '/Our kitchen.xlsx'
+  await phone.sync()
+  await phone.follow('dropbox')
+  expect((await phone.load()).drive.service).toBe('dropbox')
+})
+
+test('the file was replaced (new id) and then moved: the other device is told', async () => {
+  const [laptop, phone] = await two('dropbox', 'Bread')
+  clouds.dropbox.files[0].id = 'id:replaced'
+  await laptop.sync()
+  await laptop.move('google')
+  await phone.edit('Bread', { intro: 'Phone' })
+  expect(await phone.sync()).toMatchObject({ moved: 'google' })
+  expect((await phone.load()).drive.moved).toBe('google')
+})
+
+test('the new place was put in the bin and made anew: the other device can still follow', async () => {
+  const [laptop, phone] = await two('google', 'Bread')
+  await laptop.move('dropbox')
+  clouds.dropbox.files[0].trashed = true
+  await laptop.sync()
+  await phone.sync()
+  await phone.follow('dropbox')
+  expect((await phone.load()).drive.service).toBe('dropbox')
+})
+
+test('a file deleted between reading and writing is not “synced”', async () => {
+  const [laptop] = await two('dropbox', 'Bread')
+  await laptop.edit('Bread', { intro: 'New' })
+  const real = clouds.dropbox.fetch
+  clouds.dropbox.fetch = async (url, options) => (url.includes('files/upload') && !clouds.dropbox.gone ? ((clouds.dropbox.gone = true), new Response(JSON.stringify({ error_summary: 'path/not_found/..', error: {} }), { status: 409 })) : real(url, options))
+  await laptop.sync().catch(() => {})
+  clouds.dropbox.fetch = real
+  if (!clouds.dropbox.tab('Recipes').flat().includes('New')) expect(await laptop.waiting()).toBe(1)
+})
+
+test('the new place was put in the bin and made anew, then moving back: no doubles, deleted stays deleted', async () => {
+  const [laptop] = await two('google', 'Bread', 'Soup')
+  await laptop.move('dropbox')
+  clouds.dropbox.files[0].trashed = true
+  await laptop.edit('Bread', { intro: 'New' })
+  await laptop.remove('Soup')
+  await laptop.sync()
+  const { count } = await laptop.move('google')
+  expect([await laptop.titles(), count.both]).toEqual([['Bread'], []])
+})
+
+test('a page closed between the move and the note: the old place is told later', async () => {
+  const [laptop, phone] = await two('google', 'Bread')
+  clouds.google.fail = (path) => path.includes('batchUpdate') && 'offline'
+  await laptop.move('dropbox')
+  clouds.google.fail = null
+  expect((await laptop.load()).drive.untold).toMatchObject({ service: 'google' })
+  await laptop.edit('Bread', { intro: 'x' })
+  await laptop.sync()
+  expect(await laptop.tell('google')).toBe(true)
+  expect((await laptop.load()).drive.untold).toBe(undefined)
+  await phone.edit('Bread', { intro: 'y' })
+  expect(await phone.sync()).toMatchObject({ moved: 'dropbox' })
+  expect((await phone.follow('dropbox')).count.both).toEqual(['Bread'])
+})
+
 test('whatever three devices do while the recipes move about, no edit is lost and all end up the same', async () => {
-  const alone = []
   // More of them: SEEDS=100-200 npx vitest run test/move.test.js
   const [low, high] = (process.env.SEEDS ?? '1-20').split('-').map(Number)
   for (let seed = low; seed <= high; seed++) {
@@ -219,10 +347,18 @@ test('whatever three devices do while the recipes move about, no edit is lost an
       }
       words.push(word)
     }
-    // As the page does: follows when told that the recipes moved.
-    const sync = async (d) => {
+    // As the page does: follows when told that the recipes moved, or stays.
+    const sync = async (d, may) => {
       let { moved } = await d.sync()
-      for (let i = 0; moved && i < 3; i++) ({ moved } = await d.follow(moved))
+      if (moved && may && !roll(3)) return d.sync({ stay: true })
+      for (let i = 0; moved && i < 3; i++) {
+        try {
+          ({ moved } = await d.follow(moved))
+        } catch (error) {
+          if (!/are not in the/.test(error.message)) throw error
+          return d.sync({ stay: true }) // That file is in the bin.
+        }
+      }
     }
     const other = async (d) => ((await d.load()).drive?.service === 'dropbox' ? 'google' : 'dropbox')
     for (const d of devices) await sync(d)
@@ -230,9 +366,12 @@ test('whatever three devices do while the recipes move about, no edit is lost an
       const [a, b] = [devices[roll(3)], devices[roll(3)]]
       const what = roll(8)
       const cloud = clouds[roll(2) ? 'google' : 'dropbox']
+      // Put in the bin, or no longer reachable when it should be told.
+      if (!roll(25) && cloud.files.length) cloud.files.at(-1).trashed = true
+      if (!roll(12)) clouds.google.fail = (path, sent) => sent && !roll(2) && 'offline'
       if (what < 3) await change(a)
-      else if (what < 5) await sync(a)
-      else if (what === 5) await a.move(await other(a))
+      else if (what < 5) await sync(a, true).catch(() => {})
+      else if (what === 5) await a.move(await other(a)).catch(() => {})
       else if (what === 6 && a !== b) {
         cloud.before = async (path, sent) => {
           if (!sent) return
@@ -241,7 +380,7 @@ test('whatever three devices do while the recipes move about, no edit is lost an
           await sync(b)
         }
         await a.move(await other(a)).catch((error) => {
-          if (!/Try again/.test(error.message)) throw error
+          if (!/[Tt]ry again|Sync again/.test(error.message)) throw error
         })
       } else {
         cloud.after = async () => {
@@ -251,16 +390,16 @@ test('whatever three devices do while the recipes move about, no edit is lost an
         }
         await (roll(2) ? sync(a) : a.move(await other(a))).catch(() => {})
       }
-      cloud.before = cloud.after = null
+      cloud.before = cloud.after = clouds.google.fail = null
     }
     const together = async () => {
       for (let round = 0; round < 4; round++) for (const d of devices) await sync(d)
     }
     const where = async () => Promise.all(devices.map(async (d) => (await d.load()).drive.service))
     await together()
-    // Google has no lock, so a note can get lost. Then that device is connected by hand.
+    // Some stayed, or their note got lost, because Google has no lock. They are moved by hand.
     const [place] = await where()
-    for (const [i, one] of (await where()).entries()) if (one !== place) alone.push(seed), await devices[i].move(place)
+    for (const [i, one] of (await where()).entries()) if (one !== place) await devices[i].move(place)
     await together()
     // Each device's own recipes hold every word that is not on another one.
     const texts = await Promise.all(devices.map(async (d) => (await d.load()).records.map((r) => `${r.key} ${r.book.recipes[0].intro}`).sort()))
@@ -269,5 +408,4 @@ test('whatever three devices do while the recipes move about, no edit is lost an
     expect(texts[1], `seed ${seed}`).toEqual(texts[0])
     expect(texts[2], `seed ${seed}`).toEqual(texts[0])
   }
-  expect(alone.length).toBeLessThan((high - low + 1) / 5)
 }, 60000)

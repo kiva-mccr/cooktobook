@@ -13,7 +13,7 @@ export async function device(service) {
   const database = new IDBFactory()
   vi.resetModules()
   const store = await import('../../src/app/store.js')
-  const { moveOnce, syncOnce } = await import('../../src/app/exchange.js')
+  const { moveOnce, syncOnce, tellOld } = await import('../../src/app/exchange.js')
   const services = await import('../../src/app/services.js')
   const { waiting } = await import('../../src/app/merge.js')
   const here = (work) => async (...args) => {
@@ -31,6 +31,7 @@ export async function device(service) {
       return syncOnce(to, pass, options)
     }),
     follow: here((to, options) => syncOnce(at(to).service, at(to).pass, { follow: true, ...options })),
+    tell: here((id) => tellOld(at(id).service, at(id).pass)),
     move: here(async (to, options) => moveOnce(at(await now()), at(to), options)),
     add: (title, more) => self.save({ records: [store.newRecord(makeRecipe({ title, ingredients: '1 cup flour\n2 eggs', steps: 'Mix.', ...more }))] }),
     get: async (title) => (await self.load()).records.find((r) => r.book.recipes[0].title === title),

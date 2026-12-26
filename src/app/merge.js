@@ -56,12 +56,6 @@ export const nothingSeen = { text: {}, places: {}, books: {}, picks: {}, brands:
 
 const keysOf = (...maps) => [...new Set(maps.flatMap((map) => Object.keys(map)))]
 
-/** `seen` without what is not in the spreadsheet: there it was never deleted. */
-export function onlyIn(sheet, seen) {
-  const there = piecesOf(sheet)
-  return Object.fromEntries(Object.entries(seen).map(([part, pieces]) => [part, Object.fromEntries(Object.entries(pieces).filter(([key]) => key in there[part]))]))
-}
-
 /**
  * What to remember as agreed: `state` is in the spreadsheet, and `heres` is what
  * the device held before and holds after. Where the device never had what is in
