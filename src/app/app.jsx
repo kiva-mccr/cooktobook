@@ -19,10 +19,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { addPicks, learnBrands, noChoices, pickFor, reweigh } from '../engine/check.js'
 import { freeId, makeRecipe, newId, reviseRecipe, rulesOf, settleNotes, slug, typedText } from '../engine/recipe.js'
-import { isOn, linesOf, regroup, sortText, titleOf, typedOf } from '../engine/sort-text.js'
+import { isOn, linesOf, regroup, sortText, titleOf as foundTitle, typedOf } from '../engine/sort-text.js'
 import { makeCopy, mergeCopy, readCopy, rename } from './backup.js'
 import { wholeBinder } from './binder.js'
-import { all, isIn, shelfOf, withBook } from './books.js'
+import { all, idOf, isIn, shelfOf, titleOf, withBook } from './books.js'
 import { Book } from './book.jsx'
 import { BringBox, Found, Paste, SortLines } from './bring.jsx'
 import { Changes } from './changes.jsx'
@@ -32,6 +32,7 @@ import { Form, isTyped } from './form.jsx'
 import { Recipe } from './recipe.jsx'
 import { ChooseRecipes, NewBook, Recipes } from './recipes.jsx'
 import { otherVersion } from './merge.js'
+import { recall, remember } from './remember.js'
 import { counted } from './select.jsx'
 import { changedRecord, load, newRecord, onOtherTab, save, wholeBook } from './store.js'
 import { Connect, ManyGone, SyncButton, useDrive } from './sync.jsx'
@@ -43,22 +44,11 @@ function typingStore() {
   const mine = {}
   return {
     read(slot) {
-      if (mine[slot]) return mine[slot]
-      try {
-        return JSON.parse(localStorage.getItem(`typing ${slot}`))
-      } catch {
-        return null
-      }
+      return mine[slot] || recall(`typing ${slot}`)
     },
     write(slot, value) {
       mine[slot] = value
-      try {
-        if (value) localStorage.setItem(`typing ${slot}`, JSON.stringify(value))
-        else localStorage.removeItem(`typing ${slot}`)
-        return true
-      } catch {
-        return false
-      }
+      return remember(`typing ${slot}`, value)
     },
   }
 }
@@ -76,7 +66,6 @@ export const linkTo = (screen, id) => `#${screen}${id ? `/${encodeURIComponent(i
 const go = (screen, id) => {
   location.hash = linkTo(screen, id)
 }
-const idOf = (record) => record.book.recipes[0].id
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 
 // Lines in other recipes that were waiting for a match the user has now picked.
@@ -222,7 +211,7 @@ export function App() {
     setDraft(null)
     go('recipe', idOf(saved))
   }
-  const titles = new Set(records.map((r) => slug(r.book.recipes[0].title)))
+  const titles = new Set(records.map((r) => slug(titleOf(r))))
   const have = (title) => titles.has(slug(title))
   const halfTyped = () => isTyped(typing.read('new')?.text)
   /** Sorts lines that were pasted or opened. Returns whether there were any. */
@@ -270,9 +259,9 @@ export function App() {
       const latest = await load().catch(() => ({ records }))
       const taken = latest.records.map(idOf)
       // Another tab may have added some of them meanwhile.
-      const there = new Set(latest.records.map((r) => slug(r.book.recipes[0].title)))
+      const there = new Set(latest.records.map((r) => slug(titleOf(r))))
       const added = recipes.filter((r) => isOn(r, (title) => there.has(slug(title)))).map((recipe) => {
-        const { typed, notes } = typedOf(titleOf(recipe) ? recipe : { ...recipe, lines: recipe.lines.with(0, { ...recipe.lines[0], kind: 'title' }) })
+        const { typed, notes } = typedOf(foundTitle(recipe) ? recipe : { ...recipe, lines: recipe.lines.with(0, { ...recipe.lines[0], kind: 'title' }) })
         const book = makeRecipe(typed, { taken, choices })
         const id = book.recipes[0].id
         taken.push(id)
@@ -318,7 +307,7 @@ export function App() {
       const latest = await load().catch(() => ({ records }))
       const gone = latest.records.filter((r) => keys.includes(r.key))
       if (!gone.length) return true
-      const what = gone.length === 1 ? `“${gone[0].book.recipes[0].title}”` : counted(gone.length)
+      const what = gone.length === 1 ? `“${titleOf(gone[0])}”` : counted(gone.length)
       const typed = keys.map((key) => [key, typing.read(key)])
       if (!(await keep({ gone: keys }, `Deleted ${what}.`, () => putBack(gone, typed)))) return false
       for (const key of keys) typing.write(key, null)
@@ -331,7 +320,7 @@ export function App() {
     return done
   }
   async function takeOut(keys) {
-    const what = keys.length === 1 ? `“${records.find((r) => r.key === keys[0]).book.recipes[0].title}”` : counted(keys.length)
+    const what = keys.length === 1 ? `“${titleOf(records.find((r) => r.key === keys[0]))}”` : counted(keys.length)
     if (!(await sortRecipes(keys.map((key) => [key, false]), here.id, `Took ${what} out of ${here.name}. Still under All recipes.`))) return false
     main.current?.focus({ preventScroll: true })
     return true
@@ -482,7 +471,7 @@ export function App() {
     if (at.screen === 'check' && !at.id) return draft.key ? ['Edit recipe', linkTo('edit', idOf(draft))] : ['Add a recipe', '#add']
     if (at.screen === 'paste') return ['Add a recipe', '#add']
     if (at.screen === 'found') return found.length > 1 && at.id ? ['Recipes found', '#found'] : ['Add a recipe', '#add']
-    if (at.screen === 'edit' || at.screen === 'check') return [record.book.recipes[0].title, linkTo('recipe', at.id)]
+    if (at.screen === 'edit' || at.screen === 'check') return [titleOf(record), linkTo('recipe', at.id)]
     return [shelf.length > 1 ? here.name : 'Recipes', '#recipes']
   }
   // Corrections made from the recipe's own page are dropped. Typed text is kept.

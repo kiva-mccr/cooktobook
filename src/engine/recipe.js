@@ -88,6 +88,9 @@ export function freeId(wanted, taken) {
   return id
 }
 
+/** A copy of the rows in their order. Notes have none, and stay as they are. */
+export const inOrder = (rows) => [...rows].sort((a, b) => a.order - b.order || 0)
+
 const lines = (value) => value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
 
 /**
@@ -121,7 +124,6 @@ export function makeRecipe({ title, ingredients = '', steps = '', ...details }, 
 /** The text a recipe was typed as, for editing it. */
 export function typedText({ recipes: [recipe], ingredients, steps }) {
   const { id, photo, ...details } = recipe
-  const inOrder = (rows) => [...rows].sort((a, b) => a.order - b.order)
   const typed = inOrder(ingredients).flatMap((line, i, all) => (line.section && (line.section !== all[i - 1]?.section || all[i - 1].reason === 'heading') ? [`${line.section}:`, line.original] : [line.original]))
   return { ...details, ingredients: typed.join('\n'), steps: inOrder(steps).map((step) => step.text).join('\n') }
 }

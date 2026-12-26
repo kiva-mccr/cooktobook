@@ -19,6 +19,7 @@
 import { openDB } from 'idb'
 import { noChoices } from '../engine/check.js'
 import { first, usualName } from './books.js'
+import { recall } from './remember.js'
 
 let opening
 const open = () =>
@@ -56,11 +57,7 @@ export const load = async () => read((await open()).transaction(['recipes', 'set
 // Until the list of books is saved, the only book is called what it was last
 // printed as.
 function onlyBook() {
-  let name
-  try {
-    name = JSON.parse(localStorage.getItem('book')).title.trim()
-  } catch {}
-  return { id: first, name: name || usualName, changed: new Date(0).toISOString() }
+  return { id: first, name: recall('book')?.title?.trim() || usualName, changed: new Date(0).toISOString() }
 }
 
 /**

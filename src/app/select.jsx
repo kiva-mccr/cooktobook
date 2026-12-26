@@ -9,9 +9,9 @@
 //   second tap.
 // - A search can hide selected recipes. They still count, so the bar says so.
 import { useEffect, useId, useRef, useState } from 'preact/hooks'
+import { titleOf } from './books.js'
 
 export const counted = (n) => (n === 1 ? '1 recipe' : `${n} recipes`)
-const title = (record) => record.book.recipes[0].title
 
 /**
  * `picked` are the selected records, `hidden` how many of them are not in sight,
@@ -38,12 +38,12 @@ export function SelectBar({ picked, hidden, others, many, from, onTakeOut, onDel
   if (asking) {
     const shared = picked.filter((r) => others(r).length)
     const names = [...new Set(shared.flatMap(others))].join(', ')
-    const which = one ? 'It is' : shared.length === 1 ? `“${title(shared[0])}” is` : `${shared.length} of them are`
+    const which = one ? 'It is' : shared.length === 1 ? `“${titleOf(shared[0])}” is` : `${shared.length} of them are`
     const no = () => (setAsked(null), setTimeout(() => ask.current?.focus()))
     return (
       <div class="bar act" role="group" aria-labelledby={question} onKeyDown={(e) => e.key === 'Escape' && no()}>
         <p id={question}>
-          <strong>Delete {one ? `“${title(picked[0])}”` : counted(n)}{many && ' from every book'}?</strong>
+          <strong>Delete {one ? `“${titleOf(picked[0])}”` : counted(n)}{many && ' from every book'}?</strong>
           {hidden > 0 && ` Your search hides ${hidden} of them.`}
           {shared.length > 0 && ` ${which} also in ${names}, and will be gone from there too.`}
         </p>

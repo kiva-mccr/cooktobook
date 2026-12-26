@@ -15,7 +15,7 @@
 // - The file comes from outside, so it is checked before anything is saved.
 import * as v from 'valibot'
 import { Binder } from './binder.js'
-import { all, first, usualName } from './books.js'
+import { all, first, idOf, usualName } from './books.js'
 import { checkBook, freeId } from '../engine/recipe.js'
 
 const version = 3
@@ -64,13 +64,13 @@ export function rename(record, id) {
 /** What opening the copy would change: records to save, and the counts to tell. */
 export function mergeCopy(copy, { records, choices, books, binders = {} }) {
   const mine = new Map(records.map((record) => [record.key, record]))
-  const taken = records.map((record) => record.book.recipes[0].id)
+  const taken = records.map(idOf)
   const changes = []
   const count = { added: 0, updated: 0, kept: 0, unread: copy.unread }
   for (const record of copy.records) {
     const own = mine.get(record.key)
     if (!own) {
-      const id = freeId(record.book.recipes[0].id, taken)
+      const id = freeId(idOf(record), taken)
       taken.push(id)
       changes.push(rename(record, id))
       count.added++
@@ -79,7 +79,7 @@ export function mergeCopy(copy, { records, choices, books, binders = {} }) {
     const newer = Date.parse(record.changed) > Date.parse(own.changed)
     const sorted = record.books && Date.parse(record.sorted) > (Date.parse(own.sorted) || 0)
     if (newer || sorted) {
-      const { books, sorted: _, ...text } = newer ? rename(record, own.book.recipes[0].id) : own
+      const { books, sorted: _, ...text } = newer ? rename(record, idOf(own)) : own
       const mineOnly = (own.books ?? [first]).filter((id) => !copy.books.some((b) => b.id === id))
       const place = sorted ? { books: [...new Set([...record.books, ...mineOnly])], sorted: record.sorted } : { ...(own.books && { books: own.books }), ...(own.sorted && { sorted: own.sorted }) }
       changes.push({ ...text, ...place })
