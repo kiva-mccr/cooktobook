@@ -408,7 +408,9 @@ export function checkBook(book) {
     if (!isWhole(note) && lineOf.get(note.on) !== note.recipeId) problems.push(`The note "${note.text}" points at a line that is not in its recipe.`)
   }
   for (const { original, marks, status, grams, gramsMax, quantity, quantityMax } of book.ingredients) {
-    const inOrder = marks.every((m, i) => m.start >= (marks[i - 1]?.end ?? 0) && m.end > m.start && m.end <= original.length)
+    // Recipes from before this was fixed can have a preparation inside another mark.
+    const mayOverlap = (a, b) => a.start <= b.start && [a, b].some((m) => m.part === 'preparation')
+    const inOrder = marks.every((m, i) => m.start >= 0 && m.end > m.start && m.end <= original.length && (!i || m.start >= marks[i - 1].end || mayOverlap(marks[i - 1], m)))
     if (!inOrder) problems.push(`The marks on "${original}" do not fit the line.`)
     if (['weighed', 'given'].includes(status) !== (grams !== null)) problems.push(`"${original}" is ${status} but ${grams === null ? 'has no' : 'has a'} weight.`)
     if ((gramsMax !== null && !(gramsMax >= grams)) || (quantityMax !== null && !(quantityMax >= quantity))) problems.push(`The range on "${original}" is upside down.`)

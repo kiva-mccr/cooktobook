@@ -60,7 +60,7 @@ function namesOf(entry) {
 
 // Words that do not change what a cup weighs.
 const extras = /\b(?:fresh squeezed|fresh|good quality|best quality|high quality|low sodium|reduced sodium|no salt added|cold|warm|hot|cool|barely|boiling|lukewarm|tepid|organic|soft|very|unbleached|bleached|ripe|large|medium|small|raw)\b/g
-const neutral = new Set('finely coarsely roughly thinly thickly very freshly well firmly tightly gently diagonally cooled not too and or but peeled seeded pitted cored trimmed squeezed beaten drained rinsed cleaned washed dried shelled shucked defrosted thawed hulled stemmed chilled skinned husked unpeeled unsifted softened toasted'.split(' '))
+const neutral = new Set('cold warm hot cool barely boiling lukewarm tepid finely coarsely roughly thinly thickly very freshly well firmly tightly gently diagonally cooled not too and or but peeled seeded pitted cored trimmed squeezed beaten drained rinsed cleaned washed dried shelled shucked defrosted thawed hulled stemmed chilled skinned husked unpeeled unsifted softened toasted'.split(' '))
 
 const harmless =
   /^(?:(?:about|approximately|as|at|for|in|if|or|plus|preferably|room|see|such|to|with|and|optional|divided|separated|more|cut|your|any|homemade|store-bought|warm|cold|hot|chilled|melted|chopped|sliced|slivered|diced|cubed|minced|grated|shredded|flaked|crumbled|mashed|ground|sifted|packed|broken|torn|crushed|cooked|cooled|lightly|loosely|not|halved|quartered)\b|(?:finely|coarsely|roughly|thinly|very|well|freshly)\s)|^(?:peeled|seeded|pitted|cored|trimmed|beaten|drained|rinsed|washed|thawed|hulled|softened|toasted|scalded|unsifted|firmly packed)\b|\d/i
