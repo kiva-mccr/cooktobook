@@ -93,7 +93,9 @@ export function doubtsOf(line) {
   if (!line.ingredient) doubts.push('no ingredient found')
   return doubts
 }
-const parseAmount = (line) => parseLine(`${saidAs(line, 'quantity')} ${saidAs(line, 'unit')} x`)
+// Whoever marks all of "1 200" as the number means 1200.
+const wholeNumber = (text) => (/^\d{1,3}(?:\s\d{3})+$/.test(text) ? text.replace(/\s/g, '') : text)
+const parseAmount = (line) => parseLine(`${wholeNumber(saidAs(line, 'quantity'))} ${saidAs(line, 'unit')} x`)
 
 /** Weighs a saved or corrected line again. */
 export const reweigh = (line, { measures, drink, choices = noChoices }) => ({

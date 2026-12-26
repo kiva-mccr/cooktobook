@@ -1,6 +1,6 @@
 // Purpose: checks the amounts of a bigger or smaller batch.
 import { expect, test } from 'vitest'
-import { leaveOut } from '../src/engine/check.js'
+import { leaveOut, setPart } from '../src/engine/check.js'
 import { makeRecipe } from '../src/engine/recipe.js'
 import { formatNumber, measure, scaleLine } from '../src/engine/scale.js'
 
@@ -138,3 +138,19 @@ test.each([
   ['1 knob butter', 2, '2 knobs butter'],
   ['A squeeze of lemon', 2, '2 squeezes of lemon'],
 ])('%s, %d times, with less usual units', (line, by, expected) => expect(scaled(line, by)[0]).toBe(expected))
+
+test('a number with a space that is corrected by hand counts whole', () => {
+  const [line] = makeRecipe({ title: 'x', ingredients: '1 200 g flour' }).ingredients
+  const number = setPart(line, 0, 5, 'quantity', { measures: 'us' })
+  expect(scaleLine(number, 2).before).toBe('2400 g flour')
+  const all = setPart(number, 6, 7, 'unit', { measures: 'us' })
+  expect(all).toMatchObject({ quantity: 1200, unit: 'gram', grams: 1200 })
+  expect(scaleLine(all, 2).before).toBe('2400 g')
+})
+
+test('a line is not scaled when a hand-made correction leaves a number out, or saved a unit that was not understood', () => {
+  const [line] = makeRecipe({ title: 'x', ingredients: '1 200 g flour' }).ingredients
+  const part = setPart(setPart(line, 0, 1, 'quantity', { measures: 'us' }), 6, 7, 'unit', { measures: 'us' })
+  expect(scaleLine(part, 2)).toMatchObject({ before: '1 200 g flour', flag: expect.stringMatching(/Not scaled/) })
+  expect(scaleLine({ ...part, unit: null }, 2)).toMatchObject({ before: '1 200 g flour', flag: expect.stringMatching(/Not scaled/) })
+})
