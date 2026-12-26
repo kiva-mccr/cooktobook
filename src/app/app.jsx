@@ -34,6 +34,8 @@ import { ChooseRecipes, NameBook, Recipes } from './recipes.jsx'
 import { otherVersion } from './merge.js'
 import { recall, remember } from './remember.js'
 import { counted } from './select.jsx'
+import { Share, Shared } from './share.jsx'
+import { unpack } from './share.js'
 import { changedRecord, load, newRecord, onOtherTab, save, wholeBook } from './store.js'
 import { Connect, ManyGone, SyncButton, useDrive } from './sync.jsx'
 import { readFile, Unreadable } from './word.js'
@@ -282,6 +284,18 @@ export function App() {
     })
     adding.current = false
   }
+  /** Saves a recipe from a friend's link. */
+  async function addShared(packed) {
+    if (adding.current) return
+    adding.current = true
+    await inTurn(async () => {
+      const latest = await load().catch(() => ({ records }))
+      const book = await unpack(packed, latest.records.map(idOf))
+      const saved = newRecord(book, here.id === all.id ? [] : [here.id])
+      if (await keep({ records: [saved] }, 'Saved on this device.', () => keep({ gone: [saved.key] }, 'Taken out again.'))) go('recipe', idOf(saved))
+    })
+    adding.current = false
+  }
   // A recipe that was saved again meanwhile is newer, and one with the same name
   // may have been added.
   const putBack = (gone, typed) =>
@@ -452,6 +466,8 @@ export function App() {
       const own = draft?.key === record.key ? draft : draftOf(record)
       return <Checker key={record.key} draft={own} onChange={setDraft} onSave={saveChecked} />
     }
+    if (at.screen === 'share' && record) return <Share key={record.key} book={record.book} />
+    if (at.screen === 'shared' && at.id) return <Shared key={at.id} packed={at.id} records={records} onAdd={addShared} />
     if (at.screen === 'recipe' && record) {
       const slot = `note ${record.key}`
       const setBooks = (ids) => {
@@ -474,7 +490,7 @@ export function App() {
     if (at.screen === 'check' && !at.id) return draft.key ? ['Edit recipe', linkTo('edit', idOf(draft))] : ['Add a recipe', '#add']
     if (at.screen === 'paste') return ['Add a recipe', '#add']
     if (at.screen === 'found') return found.length > 1 && at.id ? ['Recipes found', '#found'] : ['Add a recipe', '#add']
-    if (at.screen === 'edit' || at.screen === 'check') return [titleOf(record), linkTo('recipe', at.id)]
+    if (['edit', 'check', 'share'].includes(at.screen)) return [titleOf(record), linkTo('recipe', at.id)]
     return [here.name, '#recipes']
   }
   // Corrections made from the recipe's own page are dropped. Typed text is kept.

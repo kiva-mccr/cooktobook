@@ -53,8 +53,9 @@ function Print({ book, batch, disabled, look, binder, units, children }) {
 }
 
 // `look` is the id of the book whose style to print in, and `binder` its binder. `books` are all books by
-// id, and `inBooks` the ids of those this recipe is in.
-export function Recipe({ book, look, binder, books, inBooks, onBooks, start, onType, onNotes }) {
+// id, and `inBooks` the ids of those this recipe is in. With `children` it can only be read, and they take the
+// place of its buttons.
+export function Recipe({ book, look, binder, books, inBooks, onBooks, start, onType, onNotes, children }) {
   const { recipes: [recipe], notes } = book
   const [size, setSize] = useState('x1')
   const [typedSize, setTypedSize] = useState('')
@@ -93,7 +94,7 @@ export function Recipe({ book, look, binder, books, inBooks, onBooks, start, onT
     <>
       {notes.filter((n) => n.on === on).map((n) =>
         note?.id === n.id ? editor() : (
-          <button key={n.id} class={`note ${n.kind}`} title="Change this note" disabled={Boolean(note)} onClick={() => setNote(n)}>
+          <button key={n.id} class={`note ${n.kind}`} title={children ? undefined : 'Change this note'} disabled={Boolean(note || children)} onClick={() => setNote(n)}>
             {n.kind !== 'story' && <strong>{kinds[n.kind]} </strong>}
             {withFractions(n.text)}
           </button>
@@ -120,11 +121,12 @@ export function Recipe({ book, look, binder, books, inBooks, onBooks, start, onT
           {[['Makes', batchYield(recipe.yield, batch)], ['Prep', recipe.prepTime], ['Cook', recipe.cookTime], ['From', recipe.source]].map(([name, value]) => value && <span key={name}><strong>{name}</strong> {value}</span>)}
         </p>
       </div>
-      <Print key={JSON.stringify([batch, book, look, units])} book={book} look={look} binder={binder} units={units} batch={batch} disabled={size === 'other' && own === null}>
+      {children ?? <Print key={JSON.stringify([batch, book, look, units])} book={book} look={look} binder={binder} units={units} batch={batch} disabled={size === 'other' && own === null}>
         <a class="btn" href={linkTo('edit', recipe.id)}>Edit</a>
+        <a class="btn" href={linkTo('share', recipe.id)}>Share</a>
         {lines.length > 0 && <a class="btn" href={linkTo('check', recipe.id)}>Check weights {waiting > 0 && <span class="flag">{waiting}</span>}</a>}
         <button class={`btn ${adding ? 'go' : ''}`} onClick={() => setAdding(!adding)}>{adding ? 'Done adding notes' : 'Add a note'}</button>
-      </Print>
+      </Print>}
       {adding && <p class="soft">Tap + beside the line the note belongs to.</p>}
       <div class={`two ${adding ? 'adding' : ''}`}>
         <section>
@@ -178,11 +180,11 @@ export function Recipe({ book, look, binder, books, inBooks, onBooks, start, onT
           </div>
         </div>
         {size === 'other' && own === null && <p class={typedSize.trim() ? 'wrong' : 'soft'}>Type a number from 0.1 to 20, such as 1.25 or 1 1/4.</p>}
-        {batch !== 1 && <p class="soft">The ingredients above are now for this batch, and so is the print. {batchNote} Your saved recipe stays the same.</p>}
+        {batch !== 1 && <p class="soft">The ingredients above are now for this batch{children ? '. ' : ', and so is the print. '}{batchNote} {!children && 'Your saved recipe stays the same.'}</p>}
       </section>
       {lines.length > 0 && (
         <UnitChoice kinds={[isDrink(recipe) ? 'drink' : 'food']} units={units} onChange={(next) => (setUnits(next), keepUnits(next))}>
-          <small>For every recipe on this device. The recipe stays as you typed it.</small>
+          <small>For every recipe on this device. {!children && 'The recipe stays as you typed it.'}</small>
         </UnitChoice>
       )}
       {books && (
