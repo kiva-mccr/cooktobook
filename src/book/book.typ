@@ -226,7 +226,46 @@
   for r in c.recipes { entry(r.id, r.title, place: bound) }
 }
 
-#for c in data.chapters { for r in c.recipes { if r.print { recipe(r, c.name) } } }
+// The page before a chapter: its name, like the title page, and maybe its recipes.
+#let opener(c) = {
+  pagebreak(weak: true)
+  mark(none)
+  let name = block(width: 100%, below: 2.4em, stroke: (top: rule, bottom: rule), inset: (y: 22pt),
+    // One word wider than the page is made smaller, or its end would be lost.
+    layout(area => {
+      let big = text.with(size: 40pt, weight: s.titleWeight)
+      let widest = calc.max(..c.name.split().map(word => measure(big(word)).width))
+      set text(size: 40pt * calc.min(1, area.width / widest), weight: s.titleWeight)
+      par(leading: 0.4em, c.name)
+    }))
+  let entries = c.opener.map(r => entry(r.id, r.title, place: bound))
+  if entries.len() == 0 [
+    #v(1fr)
+    #name
+    #v(1.6fr)
+  ] else if entries.len() <= 20 {
+    name
+    set text(size: size + 1.5pt)
+    entries.join()
+  } else {
+    name
+    // Even columns if they fit on this page. If not, the first is filled before
+    // the second, so that the list reads in order on every page.
+    layout(area => {
+      let width = (area.width - 30pt) / 2
+      let half = calc.ceil(entries.len() / 2)
+      let halves = (entries.slice(0, half).join(), entries.slice(half).join())
+      let tallest = calc.max(..halves.map(h => measure(block(width: width, h)).height))
+      if tallest + measure(block(width: area.width, name)).height + 3em.to-absolute() < area.height { grid(columns: (1fr, 1fr), gutter: 30pt, ..halves) }
+      else { columns(2, gutter: 30pt, entries.join()) }
+    })
+  }
+}
+
+#for c in data.chapters {
+  if c.opener != none { opener(c) }
+  for r in c.recipes { if r.print { recipe(r, c.name) } }
+}
 
 #if data.titles.len() > 0 { part("Index by title") }
 #for id in data.titles { entry(id, recipes.at(id).title) }

@@ -12,6 +12,7 @@ Each step should leave something usable on its own.
 - [x] **App, book:** choose the settings, see a sample page and make the PDF.
 - [x] **Scaled printing:** half, double or any size from the recipe screen, as a one-recipe PDF.
 - [x] **Printing only what changed** in a binder.
+- [x] **Section pages:** a page before each chapter, with its name or also its recipes.
 - [x] **Several books** from one set of recipes, such as cocktails beside family recipes.
 - [ ] **Google Drive sync,** optional.
 - [ ] **Importers:** pasted text, Word files, photos of printed pages, other apps' exports.

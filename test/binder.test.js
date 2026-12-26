@@ -80,3 +80,25 @@ test('another cup size changes only the measuring sheet, if no line has a weight
   expect(brief(changes)).toEqual({ ...nothing, measuring: true })
   expect(changes.next.sheets[dust.key].measures).toBe('metric')
 })
+
+test('a page with only the name is needed once for each chapter', () => {
+  const named = wholeBinder(all, { ...look, sections: 'name' })
+  const parts = (records) => (({ contents, sections, sectionsOut, only }) => ({ contents, sections, sectionsOut, only: only.sections }))(binderChanges(named, records))
+  expect(parts([...all, record('Loaf', 'Breads')])).toEqual({ contents: ['Breads'], sections: [], sectionsOut: [], only: [] })
+  expect(parts([buns, rolls, edit(soup, { category: 'Stews' })])).toEqual({ contents: ['Stews'], sections: ['Stews'], sectionsOut: ['Soups'], only: ['Stews'] })
+})
+
+test('a page with the recipes takes the place of the contents sheet', () => {
+  const listed = wholeBinder(all, { ...look, sections: 'list' })
+  const records = [edit(soup, { category: '' }), rolls, buns, record('Loaf', 'Breads')]
+  const { contents, contentsOut, sections, sectionsOut, only, next } = binderChanges(listed, records)
+  expect({ contents, contentsOut, sections, sectionsOut }).toEqual({ contents: [], contentsOut: [], sections: ['Breads', 'Other recipes'], sectionsOut: ['Soups'] })
+  expect(only.contents).toHaveLength(2)
+  expect(binderChanges(next, records)).toMatchObject({ print: [], sections: [], sectionsOut: [] })
+})
+
+test('a binder from before there were section pages has none', () => {
+  const { sections, ...before } = now.look
+  expect(sections).toBe('none')
+  expect(binderChanges({ ...now, look: before }, [...all, record('Pie', 'Pies')])).toMatchObject({ contents: ['Pies'], sections: [], sectionsOut: [] })
+})
