@@ -17,6 +17,7 @@ Each step should leave something usable on its own.
 - [x] **Removing several recipes** from the list, out of one book or out of all.
 - [ ] **Google Drive sync,** optional.
 - [ ] **Importers:** pasted text, Word files, photos of printed pages, other apps' exports.
+- [ ] **Shared fixes:** ask once, then share ingredient matches anonymously. They only show which names to look up; weights still come from King Arthur or USDA. Build it just before opening to the public.
 - [ ] **Open it to the public.**
 
 Later, maybe: nutrition, baker's percentages.
