@@ -4,7 +4,7 @@ import { expect, test } from 'vitest'
 import { changed } from '../reader-worker.js'
 import { marksAfter, marksFor, pieces, readWords, weakAmount, withoutNumbers } from '../src/engine/unsure.js'
 
-const read = (text, ...weak) => readWords(text, [...text].map((_, i) => (weak.includes(i) ? 0.5 : 0.99)))
+const read = (text, ...weak) => readWords(text, [...text].map((_, i) => (weak.includes(i) ? 0.4 : 0.99)))
 const marked = (text, marks) => pieces(text, marks).filter((p) => p.marked).map((p) => p.text)
 const unsure = (words) => words.filter((w) => w.unsure).map((w) => w.word)
 const became = (raw, weak, text) => marked(text, marksFor(text, read(raw, ...weak)))
@@ -54,6 +54,7 @@ test('an unsure number at the start is found', () => {
   expect(weakAmount(read('□ 3 eggs', 2))).toBe(true)
   expect(weakAmount(read('1 to 3 eggs', 5))).toBe(true)
   expect(weakAmount(read('1 can (15 oz)', 7))).toBe(false)
+  expect(weakAmount(readWords('3 eggs', [0.7, 1, 1, 1, 1, 1]))).toBe(false)
   expect(weakAmount([])).toBe(false)
 })
 

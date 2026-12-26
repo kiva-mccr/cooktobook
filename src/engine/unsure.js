@@ -9,29 +9,31 @@
 // - A mark is the number of a word in the line. When the text is changed, use
 //   marksAfter(), or the marks end up on other words.
 const limit = 0.8
+// Below this it is no better than a guess, and an amount is asked about.
+const guess = 0.5
 const wordsIn = (text) => [...text.matchAll(/\S+/g)].map((found) => ({ word: found[0], from: found.index, to: found.index + found[0].length }))
 const hasNumber = /[\p{N}%/]/u
 
 /** One entry for each place in a JavaScript string, where some signs take two. */
 export const spread = (text, each) => [...text].flatMap((sign, i) => Array(sign.length).fill(each[i]))
 
-/** The words of a line as it was read, each with `unsure`. `sure` has a number from 0 to 1 for each letter. */
+/** The words of a line as it was read, each with `unsure`, and `guessed` if it is worse. `sure` has a number from 0 to 1 for each letter. */
 export function readWords(text, sure = []) {
   const each = spread(text, sure)
   // A dot or comma only matters inside a number.
   const counts = (i) => /[^.,;:'"’”]/.test(text[i]) || (/\d/.test(text[i - 1]) && /\d/.test(text[i + 1]))
   return wordsIn(text).map((one) => {
-    let unsure = false
-    if (/[\p{L}\p{N}%/]/u.test(one.word)) for (let i = one.from; i < one.to; i++) unsure ||= each[i] < limit && counts(i)
-    return { ...one, unsure }
+    let least = 1
+    if (/[\p{L}\p{N}%/]/u.test(one.word)) for (let i = one.from; i < one.to; i++) if (counts(i) && each[i] < least) least = each[i]
+    return { ...one, unsure: least < limit, guessed: least < guess }
   })
 }
 
-/** Whether a number that a line starts with is unsure. A small fraction that was looked at again, `seen`, does not count. */
+/** Whether a number that a line starts with is a guess. A small fraction that was looked at again, `seen`, does not count. */
 export function weakAmount(words, seen) {
-  for (const { word, unsure } of words) {
+  for (const { word, guessed } of words) {
     if (hasNumber.test(word)) {
-      if (unsure && !(seen && /[^\d\s.,]/.test(word))) return true
+      if (guessed && !(seen && /[^\d\s.,]/.test(word))) return true
     } else if (/\p{L}/u.test(word) && !/^(?:to|or)$/i.test(word)) return false
   }
   return false

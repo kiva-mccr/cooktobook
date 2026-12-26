@@ -240,7 +240,7 @@ const beside = (a, b) => Math.min(a.box[3], b.box[3]) - Math.max(a.box[1], b.box
 export function sortPhoto(found, more = false) {
   const lines = found.map((line, i) => {
     const { text, ask } = settle(line.text, line.seen)
-    // The reader says itself that it is not sure of the amount.
+    // The reader says itself that the amount is a guess.
     const weak = maybeAmount(text) && !/^\d{1,2}[.)]\s/.test(text) && weakAmount(line.words ?? [], line.seen?.upper)
     return { ...line, text, ask: ask || weak, of: [i] }
   }).filter((line) => /\p{L}{2}|\d/u.test(line.text) || new RegExp(`[${any}]`).test(line.text))
