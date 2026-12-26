@@ -6,6 +6,8 @@
 //   public/reader, the program that runs them comes from onnxruntime-web.
 // - onnxruntime-web must be the version that PaddleOCR.js was built with, now
 //   1.24.3. Look for "onnxruntime-web@" in its files before updating either.
+// - The reader drops a line that fills its box badly, without a word. So pages
+//   are made flat first (flatten.js), and it is told to be less strict.
 // - Shrink the photo first, and read one line at a time. At full size a page
 //   takes 2 GB of memory. The second look needs the full size.
 // - The reader does turn a sideways line, but only one way, and not one that is
@@ -16,6 +18,7 @@
 import wasm from 'onnxruntime-web/ort-wasm-simd-threaded.jsep.wasm?url'
 import mjs from 'onnxruntime-web/ort-wasm-simd-threaded.jsep.mjs?url'
 import { maybeAmount, sureness, turnOf } from '../engine/photo-text.js'
+import { bendOf, flattened } from './flatten.js'
 import { fractionsIn, isTyped } from './second-look.js'
 import { Unreadable } from './word.js'
 
@@ -39,6 +42,22 @@ function turned(photo, degrees) {
   ink.translate(out.width / 2, out.height / 2)
   ink.rotate((degrees * Math.PI) / 180)
   ink.drawImage(photo, -photo.width / 2, -photo.height / 2)
+  return out
+}
+
+/** The photo with the lines of a curved page made straight. */
+function flat(photo) {
+  let out = photo
+  // What is left of a strong bend goes the second time.
+  for (let i = 0; i < 2; i++) {
+    const small = sized(out, 1e6)
+    const bend = bendOf(grayOf(small), small.width, small.height)
+    if (!bend) break
+    const { width, height } = out
+    const pixels = inkOf(out).getImageData(0, 0, width, height)
+    out = canvas(width, height)
+    inkOf(out).putImageData(new ImageData(flattened(pixels.data, width, height, bend), width, height), 0, 0)
+  }
   return out
 }
 
@@ -125,7 +144,7 @@ async function startReader() {
     ortOptions: { backend: 'wasm', numThreads: 1, wasmPaths: { mjs: new URL(mjs, location.href).href, wasm: new URL(wasm, location.href).href } },
   })
   const read = async (picture) => {
-    const [{ items }] = await reader.predict(await blobOf(picture))
+    const [{ items }] = await reader.predict(await blobOf(picture), { text_det_box_thresh: 0.45 })
     return items.map(({ text, score, poly }) => ({ text, score, corners: poly.map((p) => (Array.isArray(p) ? p : [p.x, p.y])) }))
   }
   // Not reader.dispose(): that first waits for the page that is being read.
@@ -184,8 +203,9 @@ async function readOne(file, signal) {
   const image = await createImageBitmap(file).catch(() => {
     throw new Unreadable('This picture could not be opened. Save it as a JPEG or PNG, or take a screenshot of it, and try that one.')
   })
-  let photo = sized(image, 12e6)
+  const upright = sized(image, 12e6)
   image.close()
+  let photo = flat(upright)
   const { read, stop } = await startReader()
   // Stopped at once, or a second reader would run beside this one.
   signal?.addEventListener('abort', stop)
@@ -193,12 +213,11 @@ async function readOne(file, signal) {
     signal?.throwIfAborted()
     let said = await read(sized(photo, 2e6))
     // A blurred photo reads as nonsense too, so the surest reading counts.
-    const upright = photo
     const first = turnOf(said)
     let best = first % 180 ? 0 : sureness(said)
     for (const way of [first, first === 90 && 270]) {
       if (!way || best > 0.8) continue
-      const other = turned(upright, way)
+      const other = flat(turned(upright, way))
       const again = await read(sized(other, 2e6))
       if (sureness(again) > best) [photo, said, best] = [other, again, sureness(again)]
     }
@@ -206,7 +225,8 @@ async function readOne(file, signal) {
     const lines = said.map(({ text, corners }) => {
       const at = corners.map(([x, y]) => [x * part, y * part])
       const [xs, ys] = [0, 1].map((i) => at.map((corner) => corner[i]))
-      return { text, corners: at, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], tall: Math.hypot(at[3][0] - at[0][0], at[3][1] - at[0][1]) }
+      const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
+      return { text, corners: at, box, cut: box[0] < 4 || box[2] > photo.width - 4, tall: Math.hypot(at[3][0] - at[0][0], at[3][1] - at[0][1]) }
     })
     await lookAgain(read, photo, lines)
     return { lines, blurred: sureness(said) < 0.92, stripOf: (of) => stripOf(photo, of.map((i) => lines[i])) }

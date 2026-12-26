@@ -41,8 +41,11 @@ export const labelOf = (text) => labels.find(([, pattern]) => pattern.test(text.
 
 const verbs = 'pre-?heat|mix|mash|combine|place|put|add|stir|heat|bake|cook|whisk|beat|pour|pound|cut|cube|drain|bring|simmer|serve|make|melt|let|cover|remove|sift|cream|blend|process|saut[eé]|toss|roll|sprinkle|spread|turn|transfer|fold|knead|divide|set|boil|spoon|arrange|season|wash|peel|soak|brush|grease|line|chill|refrigerate|freeze|repeat|garnish|slice|dice|chop|grate|rinse|store|brown|reduce|take|dissolve|form|shape|stuff|punch|allow|warm|dip|dredge|layer|coat|continue|return|top|strain|marinate|grill|roast|broil|steam|toast|fry|shake|muddle|drop|press|discard|enjoy|crack|open|wrap|scoop|scrape|flip|cool'
 const verb = new RegExp(`^(?:${verbs})\\b`, 'i')
-const cooking = new RegExp(`^(?:${verbs}|in an?|to (?:make|serve)|using|when|while|meanwhile|once|if|after|with an?|on an?|then)\\b`, 'i')
-const numbered = new RegExp(`^(?:step\\s*\\d{1,2}\\s*[.):]?\\s+|\\d{1,2}\\s*[.)]\\s+(?![a-z]{1,4}\\.)|\\d{1,2}\\s+(?=(?:${verbs})\\s))`, 'i')
+/** How a step begins. */
+export const cooking = new RegExp(`^(?:${verbs}|in an?|to (?:make|serve)|using|when|while|meanwhile|once|if|after|with an?|on an?|then)\\b`, 'i')
+// "1 pound chicken" is an amount, "1 Pound the chicken" the first step.
+const alsoNouns = 'pound|cube|cut|slice|roll|cream|brown|roast|toast|top|dice|layer|coat|drop|shape|form|stuff|crack|season|toss|spoon|steam|wrap|scoop|process|spread|line|brush|store|chill'
+const numbered = new RegExp(`^(?:step\\s*\\d{1,2}\\s*[.):]?\\s+|\\d{1,2}\\s*[.)]\\s+(?![a-z]{1,4}\\.)|\\d{1,2}\\s+(?=(?:${verbs})\\s)(?!(?:${alsoNouns})\\s+(?!(?:the|each|every|it|them|all|in|into|up|with|together|until|over|on|and)\\b)))`, 'i')
 const bullet = /^\s*(?:[•·▢☐◦●▪*]\s*|[-–—]\s+)/u
 const makes = /^(?:makes|serves|yields?|servings?|serving size)\b\s*:?\s*/i
 const someAmount = /\d|\b(?:one|two|three|four|five|six|eight|ten|twelve|dozen|an? (?:loaf|pan|batch|pie|cake|pitcher|crowd))\b/i

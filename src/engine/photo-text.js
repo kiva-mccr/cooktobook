@@ -9,9 +9,10 @@
 //   the photo. The order they come in is not the reading order.
 // - Only the start of a line gets the second look. A fraction further on is asked
 //   about, also in a step.
+// - `cut` on a line says that it runs off the photo to the left or right.
 // - `of` on a line says which lines of the photo it was made from, so that the
 //   photo can be shown beside it.
-import { sortText } from './sort-text.js'
+import { cooking, sortText } from './sort-text.js'
 
 const signs = { '½': '1/2', '¼': '1/4', '¾': '3/4', '⅓': '1/3', '⅔': '2/3', '⅛': '1/8', '⅜': '3/8', '⅝': '5/8', '⅞': '7/8' }
 /** The fractions offered to tap. */
@@ -26,10 +27,12 @@ const lostAmount = /^(?:cups?|tsp|tbsp|teaspoons?|tablespoons?|oz|ounces?|lbs?|p
 const tidy = (text) =>
   text
     .replace(/^[□☐口▢[\]|]\s*/u, '')
+    .replace(/^[.,;&·•*]{1,2}\s*(?=\p{Lu})/u, '')
     .replace(/°?\s*℉/g, '°F')
     .replace(/^([^a-z]*?)Ib(s?)\b/, '$1lb$2')
     .replace(/(?<=\d)[oO](?=°|\b)/g, '0')
     .replace(/^(\d{1,2}[.)])(?=\p{L})/u, '$1 ')
+    .replace(/(^|\s)[lI|] ?(?=(?:cups?|teaspoons?|tablespoons?)\b)/g, '$11 ')
     .replace(/\s+/g, ' ')
     .trim()
 
@@ -62,7 +65,7 @@ const plain = /^\d+(?:[.,]\d+)+(?![\d/])|^\d{1,2}[.)]\s/
  */
 export function settle(raw, seen) {
   const text = tidy(raw)
-  const later = (rest) => new RegExp(`[${any}]`).test(rest) || lostInside.test(rest)
+  const later = (rest) => new RegExp(`[${any}%]|(?:^|[^\\d])/\\d|\\d/(?!\\d)`).test(rest) || lostInside.test(rest)
   const number = text.match(plain)?.[0]
   if (number) return { text, ask: later(text.slice(number.length)) }
   const amount = text.match(start)?.[0] ?? ''
@@ -88,6 +91,8 @@ export function settle(raw, seen) {
   } else if (!read || (seen === 'typed' ? !read.sign : seen || read.sign)) ask = true
   // "2 cup" and "133 cups" are misread fractions.
   if (value && value.whole + (value.sign ? 0.5 : 0) > 1 && /^\s*cup\b/.test(rest)) ask = true
+  // "½ cups" has lost the 1 before it.
+  if (value?.whole === 0 && /^\s*(?:cups|teaspoons|tablespoons)\b/i.test(rest)) ask = true
   if (value && value.whole > 24 && /^\s*(?:cups?|tsp|tbsp|teaspoons?|tablespoons?)\b/i.test(rest)) ask = true
   return { text: value ? `${value.whole || ''}${value.sign}${/^\p{L}/u.test(rest) && !/^(?:k?g|[cdm]?l)\b/i.test(rest) ? ' ' : ''}${rest}` : text, ask }
 }
@@ -139,9 +144,34 @@ export function inColumns(lines) {
   return out
 }
 
+/** Some books set the amounts in a column of their own. They belong to the text beside them. */
+function withAmounts(lines) {
+  const taken = new Set()
+  const out = lines.map((line) => {
+    if (taken.has(line) || !new RegExp(`^[\\d${any}/ ]+$`).test(line.text) || !maybeAmount(line.text)) return line
+    const middle = (line.box[1] + line.box[3]) / 2
+    const [beside] = lines
+      .filter((l) => l !== line && l.box[0] > line.box[0] && l.box[0] - line.box[2] < line.tall * 4 && l.box[1] < middle && l.box[3] > middle && !maybeAmount(l.text))
+      .sort((a, b) => a.box[0] - b.box[0])
+    if (!beside || taken.has(beside)) return line
+    taken.add(beside)
+    const box = [line.box[0], Math.min(line.box[1], beside.box[1]), beside.box[2], Math.max(line.box[3], beside.box[3])]
+    // A unit alone was only asked about because its amount stood apart.
+    return { ...beside, text: `${line.text} ${beside.text}`, box, ask: line.ask || (beside.ask && !lostAmount.test(beside.text)), of: [...line.of, ...beside.of] }
+  })
+  return out.filter((line) => !taken.has(line))
+}
+
+// "addi-" and "tional" are one word, but "medium-" and "high" keep their dash.
+const joined = (a, b) => (/\p{L}-$/u.test(a) && /^\p{Ll}/u.test(b) ? (/\b(?:medium|low|high|extra|all|half|well|self|bite|inch|non|semi|old|one|two|three|four)-$/i.test(a) ? a + b : a.slice(0, -1) + b) : `${a} ${b}`)
+
 // A line that ran to the edge of its column goes on in the next one.
 function unbroken(column) {
   const left = Math.min(...column.map((l) => l.box[0]))
+  // The usual room between two ingredients. A line that is closer, or set further
+  // to the right, belongs to the one above.
+  const rooms = column.flatMap((l, i) => (i > 0 && maybeAmount(l.text) && maybeAmount(column[i - 1].text) ? [l.box[1] - column[i - 1].box[3]] : []))
+  const room = rooms.length ? Math.min(...rooms) : 0
   const out = []
   for (const line of column) {
     const before = out.at(-1)
@@ -150,8 +180,13 @@ function unbroken(column) {
     // How far its neighbours run. A title above them may run further.
     const right = Math.max(...column.filter((l) => Math.abs(l.tall - line.tall) < line.tall * 0.35).map((l) => l.box[2]))
     const full = last && last.box[2] - left > (right - left) * 0.7
-    const goesOn = /^[\p{Ll}(]/u.test(line.text) || /(?:,|\b(?:and|or|the|of|a|with|to|in))$/.test(before?.text ?? '')
-    if (near && full && goesOn && !maybeAmount(line.text) && !lostAmount.test(line.text)) Object.assign(before, { text: `${before.text} ${line.text}`, of: [...before.of, ...line.of], last: line })
+    const open = /\b(?:and|or|the|of|a|with|to|in|for|plus)$|\([^)]*$|\p{L}-$/u.test(before?.text ?? '')
+    const small = /^[\p{Ll}(]/u.test(line.text)
+    const goesOn = small || open || /,$/.test(before?.text ?? '')
+    // "1 cup cream, or" goes on with an amount, and so may any step.
+    const mayGoOn = !maybeAmount(line.text) || (full && /^\d{1,2}[.)]\s/.test(before.text) && !plain.test(line.text)) || /\([^)]*$|\b(?:or|plus)$/.test(before?.text ?? '')
+    const under = near && small && (maybeAmount(before.text) || /^(?:or|for)\b/.test(line.text)) && (/^(?:or|for|to|with|plus|and)\b|^\(/.test(line.text) || line.box[0] - before.box[0] > line.tall * 0.5 || line.box[1] - last.box[3] < room - line.tall * 0.25)
+    if (((near && (full || open)) || under) && goesOn && mayGoOn && (!lostAmount.test(line.text) || /\([^)]*$/.test(before.text))) Object.assign(before, { text: joined(before.text, line.text), of: [...before.of, ...line.of], last: line })
     else out.push({ ...line, last: line })
   }
   return out
@@ -177,41 +212,74 @@ export function turnOf(items) {
 // "Manual: 10 minutes" and "2 hours", which stand beside many recipes.
 const timing = /^(?:[\p{L} ]+:\s*)?(?:about\s+)?(?:[\d½¼¾–-]+\s*(?:minutes?|mins?|hours?|hrs?)[\s,]*(?:and\s+)?)+$/iu
 
-// The clock at the top of a phone, or the time of a photo.
-const clock = /^\d{1,2}[:.]\d{2}(?:\s*[AP]M)?\W*\d?$/i
+// The top of a phone's screen: the clock, the battery, a date and an address.
+const clock = /^\d{1,2}[:.]\d{2}(?:\s*[AP]M)?\W*\w?$/i
+const screen = /^(?:\d{1,3}\s?%|(?:https?:\/\/)?(?:[\w-]+\.)+(?:com|org|net|co|uk|ca|au|blog|recipes)(?:\/\S*)?|(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}(?:, \d{4})?)$/i
+// What websites and apps put around a recipe.
+const extra = /★|^time$|^nutrition(?: facts| information)?$|^(?:course|cuisine|keywords?|category|author|rating|calories|step \d+)\b[:.]?(?:\s*\S+){0,4}$|\b(?:calories|carbohydrates|fat|cholesterol|sodium|potassium|fiber|protein|vitamin \w|calcium|iron):?\s*\d+\s*(?:k?cal|m?c?g|iu)\b/i
+const label = /^(?:ingredients?|instructions?|directions?|method|preparation|steps?|notes?|tips?|nutrition.*)\W*$/i
+const servings = /^.{0,40}\b\d+(?: to \d+)? servings$/i
+
+const beside = (a, b) => Math.min(a.box[3], b.box[3]) - Math.max(a.box[1], b.box[1]) > Math.min(height(a), height(b)) * 0.4
 
 /**
  * Sorts the lines of one photo. `more` is for the second photo of a recipe,
  * which has no title of its own. Returns the lines of a recipe.
  */
 export function sortPhoto(found, more = false) {
-  const lines = found.map((line, i) => ({ ...line, ...settle(line.text, line.seen), of: [i] })).filter((line) => line.text && !clock.test(line.text))
-  if (!lines.length) return []
-  const asked = new Set(lines.flatMap((line) => (line.ask ? line.of : [])))
-  const columns = inColumns(lines).map(unbroken)
+  const lines = found.map((line, i) => ({ ...line, ...settle(line.text, line.seen), of: [i] })).filter((line) => /\p{L}{2}|\d/u.test(line.text) || new RegExp(`[${any}]`).test(line.text))
+  const clocks = lines.filter((line) => clock.test(line.text))
+  // Lines that the edge of the photo cuts off are from the page beside it.
+  const whole = withAmounts(lines.filter((line) => !clocks.some((one) => beside(one, line))))
+  const asked = new Set(whole.flatMap((line) => (line.ask ? line.of : [])))
+  const blocks = inColumns(whole)
+  const mostly = Math.max(0, ...blocks.map((column) => column.length))
+  const next = blocks.filter((column) => column.length < mostly && column.filter((line) => line.cut).length > column.length / 2)
+  const columns = blocks.filter((column) => !next.includes(column)).map(unbroken)
+  if (!columns.length) return []
   const all = columns.flat()
   // The title is the first line in the biggest letters, or a few of them. It is
   // bigger than the rest, and most amounts come after it: a website has other
   // big lines further down. Without such a line, a person chooses.
   const usual = [...all].sort((a, b) => a.tall - b.tall)[Math.floor((all.length - 1) / 2)].tall
   const amounts = all.map((line, i) => (maybeAmount(line.text) && !plain.test(line.text) ? i : -1)).filter((i) => i >= 0)
-  const mayBe = (line, i) => /\p{L}{3}/u.test(line.text) && !maybeAmount(line.text) && !lostAmount.test(line.text) && line.tall > usual * 1.15 && amounts.filter((at) => at > i).length >= amounts.length / 2
+  const mayBe = (line, i) => /\p{L}{3}/u.test(line.text) && ![label, screen, extra].some((one) => one.test(line.text)) && (amounts.length || i < all.length / 3) && !maybeAmount(line.text) && !lostAmount.test(line.text) && line.tall > usual * 1.15 && amounts.filter((at) => at > i).length >= amounts.length / 2
   const biggest = Math.max(0, ...all.filter(mayBe).map((line) => line.tall))
-  const from = more ? -1 : all.findIndex((line, i) => mayBe(line, i) && line.tall > biggest * 0.9)
+  const from = more ? -1 : all.findIndex((line, i) => mayBe(line, i) && line.tall > biggest * 0.8)
   let to = from + 1
-  while (from >= 0 && all[to] && all[to].tall > biggest * 0.8 && !maybeAmount(all[to].text) && all[to].box[1] - all[to - 1].box[3] < height(all[to])) to++
+  while (from >= 0 && all[to] && all[to].text.split(' ').length <= 8 && all[to].tall > biggest * 0.8 && !maybeAmount(all[to].text) && all[to].box[1] - all[to - 1].box[3] < height(all[to])) to++
   const title = all.slice(Math.max(from, 0), to).map((line) => line.text).join(' ')
-  const above = all.slice(0, Math.max(from, 0)).map(({ text, of }) => ({ kind: maybeAmount(text) ? 'ingredient' : 'skip', text, of }))
+  const above = all.slice(0, Math.max(from, 0)).map(({ text, of }) => ({ kind: maybeAmount(text) && !plain.test(text) ? 'ingredient' : 'skip', text, of }))
   const raw = [{ text: title || 'x', level: 1, list: '', gap: false }, ...all.slice(to).map(({ text, of }) => ({ text, of, level: 0, list: '', gap: false }))]
   const sorted = sortText(raw).flatMap((recipe) => recipe.lines).map((line, i) => (i > 0 && ['title', 'chapter'].includes(line.kind) ? { ...line, kind: 'heading' } : line))
-  for (const line of sorted) if (['ingredient', 'step', 'heading'].includes(line.kind) && timing.test(line.text)) line.kind = 'note'
+  // What follows a "Tip:" in its own column belongs to it.
+  const tips = new Set(columns.filter(([first]) => /^(?:tips?|notes?)\b/i.test(first.text)).flatMap((column) => column.slice(1).flatMap((line) => line.of)))
+  const first = sorted.findIndex((line) => line.kind === 'ingredient' && maybeAmount(line.text) && !timing.test(line.text))
+  const big = new Set(all.filter((line) => line.tall > usual * 1.4).map((line) => line.of[0]))
+  const food = sorted.findIndex((line) => /^nutrition/i.test(line.text)) // nothing but figures after it
+  for (const [i, line] of sorted.entries()) {
+    if (!['ingredient', 'step', 'heading', 'note'].includes(line.kind)) continue
+    if ((food > 0 && i > food) || screen.test(line.text) || extra.test(line.text)) line.kind = 'skip'
+    else if (/^\d{1,3}$/.test(line.text)) line.kind = 'skip' // the number of the page
+    else if (line.of?.some((one) => tips.has(one)) || timing.test(line.text)) line.kind = 'note'
+    else if (i < first && line.kind === 'ingredient' && (/[.!]$/.test(line.text) || /^\p{Lu}[\p{L} ]{2,20}:\s*\S/u.test(line.text))) line.kind = 'note'
+    else if (i > 0 && i < first && line.kind === 'step' && !cooking.test(line.text) && !/^\d/.test(all[to + i - 1]?.text ?? '')) line.kind = 'note'
+    else if (servings.test(line.text)) line.kind = 'yield'
+    else if (lostAmount.test(line.text)) line.kind = 'ingredient'
+    else if (/^adapted by /i.test(line.text)) line.kind = 'source'
+    else if (['ingredient', 'step'].includes(line.kind) && big.has(line.of?.[0]) && !maybeAmount(line.text) && line.text.split(' ').length <= 4 && !/\.$/.test(line.text)) line.kind = 'heading'
+  }
+  // The name of the book at the foot of the page.
+  const foot = sorted.at(-1)
+  if (foot?.kind === 'step' && /^[^\p{Ll}\d.]{8,60}$/u.test(foot.text)) foot.kind = 'skip'
   // Without big letters, the title is the last short line above the amounts. What
   // else is there is not food: the buttons of a phone, or the top of the page.
   if (!title && !more) {
-    const top = sorted.slice(1, Math.max(1, sorted.findIndex((line) => line.kind === 'ingredient' && maybeAmount(line.text)))).filter((line) => line.kind === 'ingredient')
-    const name = top.findLast((line) => /^\p{Lu}[^:]*\p{L}{3}[^:]*$/u.test(line.text))
+    const top = sorted.slice(1, Math.max(1, sorted.findIndex((line) => line.kind === 'step' || (line.kind === 'ingredient' && maybeAmount(line.text))))).filter((line) => line.kind === 'ingredient')
+    const name = top.findLast((line) => /^\p{Lu}[^:,]*\p{L}{3}[^:,]*$/u.test(line.text))
     for (const line of top) line.kind = line === name ? 'title' : 'skip'
     if (name) sorted.splice(1, 0, ...sorted.splice(sorted.indexOf(name), 1))
   }
-  return [...sorted.slice(title ? 0 : 1), ...above].map((line) => (line.of?.some((i) => asked.has(i)) ? { ...line, ask: true } : line))
+  const beyond = next.flat().map(({ text, of }) => ({ kind: 'skip', text, of }))
+  return [...sorted.slice(title ? 0 : 1), ...above, ...beyond].map((line) => (line.of?.some((i) => asked.has(i)) ? { ...line, ask: true } : line))
 }
