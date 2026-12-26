@@ -63,6 +63,22 @@ test('a swap is added with the +, changed by tapping it, and removed', async () 
   await saved('Pancakes', '2 cups buttermilk\nor 2 cups plain yogurt\n2 eggs')
 })
 
+test('a suggested swap is offered only while adding one, and fills in the text', async () => {
+  await add('Pancakes', '2 cups buttermilk\n2 cups flour')
+  open('#recipe/pancakes')
+  await press('Add a note or swap')
+  expect(screen.queryByText(/Suggested/)).toBe(null)
+  await press('Add a note or swap to: 2 cups buttermilk')
+  await press(/2 cups milk, 2 tbsp lemon juice.*King Arthur Baking/)
+  expect(screen.getByLabelText('Use instead').value).toBe('2 cups milk\n2 tbsp lemon juice')
+  expect(screen.queryByText(/Suggested/)).toBe(null)
+  await press('Save swap')
+  await saved('Pancakes', '2 cups buttermilk\nor 2 cups milk + 2 tbsp lemon juice\n2 cups flour')
+  await press('Add a note or swap to: 2 cups flour')
+  await screen.findByLabelText('Use instead')
+  expect(screen.queryByText(/Suggested/)).toBe(null)
+})
+
 test('a linked recipe opens, and Back returns to where it was opened', async () => {
   await add('Pancakes', '2 cups buttermilk')
   await add('Quick buttermilk', '1 cup milk')

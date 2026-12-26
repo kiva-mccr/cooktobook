@@ -11,7 +11,8 @@ import { Fragment } from 'preact'
 import { useState } from 'preact/hooks'
 import { batchLine, batchName, batchNote, batchYield, byName, withFractions } from '../book/pages.js'
 import { parseLine } from '../engine/parse-line.js'
-import { inOrder, isDrink, isWhole, newId, settleNotes, withSwaps } from '../engine/recipe.js'
+import { inOrder, isDrink, isWhole, newId, rulesOf, settleNotes, withSwaps } from '../engine/recipe.js'
+import { suggestSwaps } from '../engine/swaps.js'
 import { linkTo } from './app.jsx'
 import { remembered, styleOf } from './book.jsx'
 import { Choice } from './choice.jsx'
@@ -87,6 +88,8 @@ export function Recipe({ book, from = [], look, binder, styles, books, inBooks, 
   // It may have been moved elsewhere while its text was being changed here.
   const place = (known ?? note)?.on
   const isSwap = note?.kind === 'swap'
+  // Only while there is nothing yet: a tap must not replace what someone typed.
+  const ideas = isSwap && !note.was && !note.make && !note.text.trim() ? suggestSwaps(book.ingredients.find((row) => row.id === place), rulesOf(recipe)) : []
   const isEmpty = !note?.text.trim() && !(isSwap && note.make)
   async function put(on) {
     if (isEmpty) return
@@ -104,7 +107,17 @@ export function Recipe({ book, from = [], look, binder, styles, books, inBooks, 
     <form class="editor" onSubmit={(e) => (e.preventDefault(), put(place))} key={note.id}>
       {!note.was && <Choice label="Kind of note" options={!known && lines.some((line) => line.id === place) ? { swap: 'Swap', ...kinds } : kinds} value={note.kind} onChange={(kind) => setNote({ ...note, kind })} />}
       {isSwap && <p>Use instead <small>One ingredient per line, with its amount.</small></p>}
-      <textarea rows={isSwap ? 2 : 3} aria-label={isSwap ? 'Use instead' : 'Note'} ref={(el) => el && !el.dataset.ready && ((el.dataset.ready = 'yes'), el.focus())} value={note.text} onInput={(e) => setNote({ ...note, text: e.target.value })} />
+      {ideas.length > 0 && (
+        <div class="ideas" role="group" aria-label="Suggested swaps">
+          <small>Suggested, tap to use</small>
+          {ideas.map(({ parts, source, tip }) => (
+            <button key={parts} type="button" class="btn" onClick={() => setNote({ ...note, text: parts.join('\n') })}>
+              <span>{parts.join(', ')}{tip && ` (${tip})`} <small>{source}</small></span>
+            </button>
+          ))}
+        </div>
+      )}
+      <textarea rows={isSwap ? Math.max(2, note.text.split('\n').length) : 3} aria-label={isSwap ? 'Use instead' : 'Note'} ref={(el) => el && !el.dataset.ready && ((el.dataset.ready = 'yes'), el.focus())} value={note.text} onInput={(e) => setNote({ ...note, text: e.target.value })} />
       {isSwap && (others.length > 0 || note.make) && (
         <label class="field">
           Or make it with a recipe

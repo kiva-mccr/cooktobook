@@ -34,6 +34,7 @@ Found a weight that looks wrong, or a line it misread? [Open an issue](https://g
 ## Credits
 
 - **Weights:** the [King Arthur ingredient weight chart](https://www.kingarthurbaking.com/learn/ingredient-weight-chart) for dry ingredients and [USDA FoodData Central](https://fdc.nal.usda.gov/) for liquids. Each fills gaps in the other.
+- **Suggested swaps:** single figures from [King Arthur Baking](https://www.kingarthurbaking.com/blog/2019/01/28/how-to-substitute-for-buttermilk/), [North Dakota State University](https://www.ndsu.edu/agriculture/extension/publications/ingredient-substitutions) and [Colorado State University](https://extension.colostate.edu/resource/ingredient-substitutions), each named beside its swap.
 - **PDF:** [Typst](https://typst.app), through [typst.ts](https://github.com/Myriad-Dreamin/typst.ts) (Apache 2.0).
 - **Word files:** [mammoth](https://github.com/mwilliamson/mammoth.js) (BSD 2-Clause).
 - **Book fonts:** Atkinson Hyperlegible, Newsreader, IBM Plex Sans, Source Serif 4, Source Sans 3, EB Garamond, Fraunces, Figtree and Courier Prime (SIL Open Font License, [licences here](src/book/fonts)).

@@ -150,6 +150,9 @@ body:has(.act) .toast { bottom: auto; top: 12px; }
 .made { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .made a { display: inline-block; padding: 8px 0; margin-block: -4px; color: var(--go); font-weight: 600; text-underline-offset: 3px; }
 .editor .field { font-size: 16px; }
+.ideas { display: grid; gap: 6px; }
+.ideas .btn { justify-content: start; text-align: start; font-weight: 400; }
+.ideas .btn small { display: block; }
 
 /* The batch size of a recipe */
 .batch { display: grid; gap: 12px; border-block: 1px solid var(--edge); padding-block: 16px; }
