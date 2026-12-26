@@ -1,5 +1,5 @@
 // Purpose: the recipe format. A book is four lists: recipes, ingredients, steps
-// and notes. They are also the four tabs of the future Google spreadsheet, so
+// and notes. They are also four tabs of the Google spreadsheet (app/sheet.js), so
 // every row is flat apart from marks, size and also.
 //
 // Rules and pitfalls:
@@ -64,8 +64,11 @@ const Note = v.strictObject({
 
 const Book = v.strictObject({ recipes: v.array(Recipe), ingredients: v.array(Ingredient), steps: v.array(Step), notes: v.array(Note) })
 
+/** The fields of each list, for the spreadsheet. */
+export const fields = { recipes: Recipe.entries, ingredients: Ingredient.entries, steps: Step.entries, notes: Note.entries }
+
 export const newId = () => crypto.randomUUID().slice(0, 8)
-const slug = (title) =>
+export const slug = (title) =>
   title
     .normalize('NFD')
     .replace(/\p{M}/gu, '')

@@ -1,0 +1,116 @@
+// @vitest-environment jsdom
+// Purpose: connects, syncs and disconnects the way a person does, with a
+// stand-in for Google and its sign-in window.
+import 'fake-indexeddb/auto'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/preact'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { load, newRecord, save } from '../src/app/store.js'
+import { makeRecipe } from '../src/engine/recipe.js'
+import { makeGoogle } from './data/google.js'
+
+vi.mock('../src/book/pdf.js', () => ({ makePdf: vi.fn() }))
+vi.stubEnv('VITE_GOOGLE_CLIENT_ID', 'an-id')
+const { App } = await import('../src/app/app.jsx')
+
+const user = userEvent.setup()
+const press = async (name) => user.click(await screen.findByRole('button', { name }))
+const add = (title) => save({ records: [newRecord(makeRecipe({ title, ingredients: '1 cup milk' }))] })
+const open = () => {
+  cleanup()
+  location.hash = ''
+  render(<App />)
+}
+let google
+let asked
+let window_ // what Google's window answers
+
+beforeEach(async () => {
+  vi.stubGlobal('scrollTo', () => {})
+  localStorage.clear()
+  sessionStorage.clear()
+  google = makeGoogle()
+  asked = []
+  window_ = (config) => config.callback({ access_token: 'pass', expires_in: 3599, scope: config.scope })
+  vi.stubGlobal('fetch', google.fetch)
+  vi.stubGlobal('google', { accounts: { oauth2: { initTokenClient: (config) => ({ requestAccessToken: () => (asked.push(config), window_(config)) }), hasGrantedAllScopes: (answer, scope) => answer.scope.includes(scope) } } })
+  await save({ gone: (await load()).records.map((r) => r.key), drive: null })
+  await add('Soup')
+})
+afterEach(() => act(cleanup))
+
+async function connect() {
+  open()
+  await user.click(await screen.findByRole('link', { name: 'Connect Google Drive' }))
+  await press('Continue with Google')
+  await screen.findByText(/^Connected\./)
+}
+
+test('connecting puts the recipes in the spreadsheet, and later changes follow by themselves', async () => {
+  open()
+  await screen.findByText(/on this device only/)
+  expect(google.calls).toEqual([])
+  await connect()
+  expect(google.tab('Recipes').flat()).toContain('Soup')
+  expect(asked[0]).toMatchObject({ prompt: 'select_account', scope: 'https://www.googleapis.com/auth/drive.file' })
+  await screen.findByRole('button', { name: 'Synced' })
+  await screen.findByText(/in your Google Drive \(cook@example.com\)\. Up to date\./)
+  expect((await screen.findByRole('link', { name: 'Open the spreadsheet' })).href).toBe('https://docs.google.com/spreadsheets/d/file1/edit')
+
+  await user.click(await screen.findByRole('link', { name: 'Soup' }))
+  await user.click(await screen.findByRole('link', { name: 'Edit' }))
+  const title = await screen.findByLabelText(/^Title/)
+  await user.clear(title)
+  await user.type(title, 'Broth')
+  await press('Next: check the weights')
+  await press('Save recipe')
+  await waitFor(() => expect(google.tab('Recipes').flat()).toContain('Broth'), { timeout: 15000 })
+}, 25000)
+
+test('when the hour is over, the button counts what waits, and one tap syncs', async () => {
+  await connect()
+  sessionStorage.clear()
+  await add('Tea')
+  open()
+  await press('Sync now, 1 waiting')
+  await screen.findByRole('button', { name: 'Synced' })
+  expect(asked[1]).toMatchObject({ prompt: '', login_hint: 'cook@example.com' })
+  expect(google.tab('Recipes').flat()).toContain('Tea')
+})
+
+test('closing Google’s window, or refusing, changes nothing', async () => {
+  window_ = (config) => config.error_callback({ type: 'popup_closed' })
+  open()
+  await user.click(await screen.findByRole('link', { name: 'Connect Google Drive' }))
+  await press('Continue with Google')
+  await screen.findByText('Nothing was changed.')
+  window_ = (config) => config.error_callback({ type: 'popup_failed_to_open' })
+  await press('Continue with Google')
+  await screen.findByText(/blocked Google’s window/)
+  window_ = (config) => config.callback({ access_token: 'pass', expires_in: 3599, scope: 'email' })
+  await press('Continue with Google')
+  await screen.findByText(/needs your permission/)
+  expect([google.calls, (await load()).drive]).toEqual([[], undefined])
+})
+
+test('disconnecting keeps the recipes here and the spreadsheet there', async () => {
+  await connect()
+  await press('Disconnect')
+  await screen.findByText(/on this device only/)
+  expect((await load()).records).toHaveLength(1)
+  expect(google.tab('Recipes').flat()).toContain('Soup')
+  expect(screen.queryByRole('button', { name: /Sync/ })).toBe(null)
+})
+
+test('asks before many recipes are taken off this device', async () => {
+  for (const title of ['A', 'B', 'C', 'D', 'E']) await add(title)
+  await connect()
+  google.tab('Recipes').splice(1)
+  for (const tab of ['Ingredients', 'Steps']) google.tab(tab).splice(1)
+  await press('Synced')
+  await screen.findByText(/^6 recipes are gone or empty in the spreadsheet/)
+  expect((await load()).records).toHaveLength(6)
+  await press('Put mine back there')
+  await waitFor(() => expect(google.tab('Recipes').flat()).toContain('Soup'))
+  expect((await load()).records).toHaveLength(6)
+})

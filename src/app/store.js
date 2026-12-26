@@ -10,7 +10,10 @@
 // - `settings` holds the picked matches ("choices"), the list of books ("books":
 //   { id, name, changed }) and what is in each book's printed binder (see
 //   binder.js). The first book's binder is "binder", another's is "binder <id>".
-//   All are missing until there is something to keep.
+//   All are missing until there is something to keep. "drive" is what sync.js
+//   remembers, and is gone when Google Drive is not connected.
+// - A save that depends on what is saved goes through update(), which reads and
+//   writes in one transaction.
 // - Raise the version number of openDB when the shape changes, and convert what
 //   people have saved.
 import { openDB } from 'idb'
@@ -36,9 +39,7 @@ export function onOtherTab(callback) {
   return () => channel?.removeEventListener('message', callback)
 }
 
-export async function load() {
-  const db = await open()
-  const tx = db.transaction(['recipes', 'settings'])
+async function read(tx) {
   const settings = tx.objectStore('settings')
   const [records, names, values] = await Promise.all([tx.objectStore('recipes').getAll(), settings.getAllKeys(), settings.getAll()])
   const binders = {}
@@ -47,8 +48,10 @@ export async function load() {
     if (kind === 'binder') binders[id] = values[i]
   })
   const setting = (name) => values[names.indexOf(name)]
-  return { records, choices: setting('choices') ?? noChoices, books: setting('books') ?? [onlyBook()], binders }
+  const drive = setting('drive')
+  return { records, choices: setting('choices') ?? noChoices, books: setting('books') ?? [onlyBook()], binders, ...(drive && { drive }) }
 }
+export const load = async () => read((await open()).transaction(['recipes', 'settings']))
 
 // Until the list of books is saved, the only book is called what it was last
 // printed as.
@@ -61,17 +64,24 @@ function onlyBook() {
 }
 
 /**
- * Saves records, removes the keys in `gone`, and saves `choices`, `books` and
- * `binders` (by book id) if given. A binder of null is removed.
+ * Saves records, removes the keys in `gone`, and saves `choices`, `books`,
+ * `drive` and `binders` (by book id) if given. A binder or drive of null is
+ * removed.
  */
-export async function save({ records = [], gone = [], choices, books, binders = {} }) {
+export const save = (changes) => update(() => changes)
+
+/** Saves what `change` returns for what is saved now. It must not wait for anything. */
+export async function update(change) {
   const db = await open()
   const tx = db.transaction(['recipes', 'settings'], 'readwrite')
+  // Without a reader, nothing has to be read first.
+  const { records = [], gone = [], choices, books, binders = {}, drive } = change(change.length ? await read(tx) : undefined)
   const recipes = tx.objectStore('recipes')
   const work = [...records.map((record) => recipes.put(record)), ...gone.map((key) => recipes.delete(key))]
   const settings = tx.objectStore('settings')
   if (choices) work.push(settings.put(choices, 'choices'))
   if (books) work.push(settings.put(books, 'books'))
+  if (drive !== undefined) work.push(drive ? settings.put(drive, 'drive') : settings.delete('drive'))
   for (const [id, binder] of Object.entries(binders)) {
     const name = id === first ? 'binder' : `binder ${id}`
     work.push(binder ? settings.put(binder, name) : settings.delete(name))

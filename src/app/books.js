@@ -15,7 +15,7 @@ export const first = 'first'
 export const all = { id: 'all', name: 'All recipes' }
 export const usualName = 'Our recipes'
 
-const booksOf = (record) => record.books ?? [first]
+export const booksOf = (record) => record.books ?? [first]
 export const isIn = (record, id) => id === all.id || booksOf(record).includes(id)
 export const withBook = (record, id, on) => ({ ...record, sorted: new Date().toISOString(), books: [...booksOf(record).filter((b) => b !== id), ...(on ? [id] : [])] })
 

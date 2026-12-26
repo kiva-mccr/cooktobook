@@ -8,6 +8,8 @@ One set of recipes can hold several books, such as family recipes and cocktails.
 
 Recipes are kept in your browser, on your device. Use "Save a copy" for a backup, or to move them to another device.
 
+Optional: Google Drive sync keeps them in a spreadsheet in your own Drive too, and the same on all your devices. The app can only open files it made itself. If the same recipe is changed in two places, both versions are kept.
+
 ## Working on it
 
 Needs [Node](https://nodejs.org) 22.12 or newer.
@@ -20,7 +22,9 @@ npm run score  # how well real ingredient lines are read
 npm run previews  # make the sample pages again after changing the book's design
 ```
 
-The recipe engine is in `src/engine`: `parse-line.js` reads an ingredient line, `weigh.js` turns it into grams, `recipe.js` is the recipe format, `check.js` corrects a line that was read wrongly, `scale.js` works out a bigger or smaller batch. The PDF book is in `src/book`: `pages.js` decides what is printed, `book.typ` is the layout, `styles` holds one small file per type style, and `pdf.js` makes the PDF with [Typst](https://typst.app). The screens are in `src/app`, made with [Preact](https://preactjs.com): one file per screen, with `store.js` for what is kept on the device, `books.js` for which recipes are in which book, and `binder.js` for what changed since the binder was printed. To add or correct a weight, edit [weights.json](src/engine/weights.json): one ingredient per line, with its source.
+The recipe engine is in `src/engine`: `parse-line.js` reads an ingredient line, `weigh.js` turns it into grams, `recipe.js` is the recipe format, `check.js` corrects a line that was read wrongly, `scale.js` works out a bigger or smaller batch. The PDF book is in `src/book`: `pages.js` decides what is printed, `book.typ` is the layout, `styles` holds one small file per type style, and `pdf.js` makes the PDF with [Typst](https://typst.app). The screens are in `src/app`, made with [Preact](https://preactjs.com): one file per screen, with `store.js` for what is kept on the device, `books.js` for which recipes are in which book, `binder.js` for what changed since the binder was printed, and four for Google Drive: `sheet.js` (the spreadsheet's rows), `merge.js` (what changed where), `drive.js` (talking to Google) and `sync.jsx` (the screen). To add or correct a weight, edit [weights.json](src/engine/weights.json): one ingredient per line, with its source.
+
+Google Drive only shows up when the site is built with `VITE_GOOGLE_CLIENT_ID`, a Google OAuth client id. It is public, so it can be in a `.env` file. Never add a client secret.
 
 Changes go through a pull request. Merging one updates the site.
 
