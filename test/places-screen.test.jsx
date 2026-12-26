@@ -85,6 +85,17 @@ test('connecting to Dropbox asks for our own folder only, and stays connected', 
   expect(google.calls).toEqual([])
 }, 20000)
 
+test('Sync in the top bar leads to the services until one is connected', async () => {
+  open()
+  await follow('Sync')
+  await press('Connect Dropbox')
+  await allow()
+  await screen.findByText(/^Connected\. Your recipes are in your Dropbox\./)
+  open()
+  await screen.findByRole('button', { name: 'Synced' })
+  expect(screen.queryByRole('link', { name: 'Sync' })).toBe(null)
+}, 20000)
+
 test('refusing, a code from elsewhere, and too little permission change nothing', async () => {
   open()
   await follow('Keep them in more places')

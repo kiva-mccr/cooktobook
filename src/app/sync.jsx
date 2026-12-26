@@ -8,6 +8,8 @@
 //   comes back with it, as `then`.
 // - What lets us in is kept in the browser only, and never with the recipes.
 // - One sync at a time, also with a second tab open.
+// - Before anything is connected, the same place in the top bar holds a link to
+//   the page where a service is chosen (in app.jsx), so it is found in a long list.
 // - When another device moved the recipes, nothing syncs until the user chooses.
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { moveOnce, syncOnce, tellOld } from './exchange.js'
@@ -211,14 +213,18 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
   }
 }
 
+export const Cloud = ({ done }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+    <path d="M7 18.5h10a4 4 0 0 0 .7-7.9A6 6 0 0 0 6.2 9.4 4.6 4.6 0 0 0 7 18.5Z" />
+    {done && <path d="m9.3 13.2 2 2 3.6-3.8" />}
+  </svg>
+)
+
 export function SyncButton({ drive: { signedIn, busy, left, sync } }) {
   const done = signedIn && !left
   return (
     <button class="btn cloud" onClick={sync} aria-label={busy ? 'Syncing' : done ? 'Synced' : left ? `Sync now, ${left} waiting` : 'Sync now'}>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
-        <path d="M7 18.5h10a4 4 0 0 0 .7-7.9A6 6 0 0 0 6.2 9.4 4.6 4.6 0 0 0 7 18.5Z" />
-        {done && !busy && <path d="m9.3 13.2 2 2 3.6-3.8" />}
-      </svg>
+      <Cloud done={done && !busy} />
       <span class="word">{busy ? 'Syncing' : done ? 'Synced' : 'Sync'}</span>
       {!busy && left > 0 && <span>{left}</span>}
     </button>
