@@ -10,19 +10,25 @@
 //   all of them: ids and names must be unique in all books.
 // - Two tabs may be open. A draft is saved onto the latest records, keeping the
 //   notes and picks made in the other tab.
+// - What was pasted or opened is kept the same way, under "pasted" and "found",
+//   until it is added. It never replaces a recipe that is being typed.
+// - Notes that came with a new recipe are not in its text. They are kept beside
+//   it, and the form shows them.
 // - What is being typed is kept in localStorage until it is saved, because
 //   phones close pages in the background.
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { addPicks, learnBrands, noChoices, pickFor, reweigh } from '../engine/check.js'
-import { freeId, makeRecipe, reviseRecipe, rulesOf, settleNotes, typedText } from '../engine/recipe.js'
+import { freeId, makeRecipe, newId, reviseRecipe, rulesOf, settleNotes, slug, typedText } from '../engine/recipe.js'
+import { isOn, linesOf, regroup, sortText, titleOf as foundTitle, typedOf } from '../engine/sort-text.js'
 import { makeCopy, mergeCopy, readCopy, rename } from './backup.js'
 import { wholeBinder } from './binder.js'
 import { all, idOf, isIn, shelfOf, titleOf, withBook } from './books.js'
 import { Book } from './book.jsx'
+import { BringBox, Found, Paste, SortLines } from './bring.jsx'
 import { Changes } from './changes.jsx'
 import { Checker } from './checker.jsx'
 import { clientId } from './drive.js'
-import { Form } from './form.jsx'
+import { Form, isTyped } from './form.jsx'
 import { Recipe } from './recipe.jsx'
 import { ChooseRecipes, NameBook, Recipes } from './recipes.jsx'
 import { otherVersion } from './merge.js'
@@ -30,6 +36,7 @@ import { recall, remember } from './remember.js'
 import { counted } from './select.jsx'
 import { changedRecord, load, newRecord, onOtherTab, save, wholeBook } from './store.js'
 import { Connect, ManyGone, SyncButton, useDrive } from './sync.jsx'
+import { readFile, Unreadable } from './word.js'
 
 // One slot for each recipe being typed, so they never replace each other. This
 // tab's own copy comes first: another tab may be using the same slot.
@@ -41,7 +48,7 @@ function typingStore() {
     },
     write(slot, value) {
       mine[slot] = value
-      remember(`typing ${slot}`, value)
+      return remember(`typing ${slot}`, value)
     },
   }
 }
@@ -89,6 +96,11 @@ export function App() {
   const [toast, setToast] = useState(null) // { text, undo }
   const [trouble, setTrouble] = useState('')
   const [typing] = useState(typingStore)
+  const [found, setFoundNow] = useState(() => typing.read('found')) // recipes brought in, not added yet
+  const setFound = (recipes) => {
+    setFoundNow(recipes)
+    if (!typing.write('found', recipes)) setTrouble('This is too much for the browser to remember. Add these recipes before you close the page, or they are gone.')
+  }
   const main = useRef()
   const [open, setOpen] = useState(() => {
     try {
@@ -172,6 +184,7 @@ export function App() {
     // Back from the checker: what was corrected there still counts.
     const base = draft && draft.key === key ? draft : key ? editOf(record, start) : { key, choices, from: { choices } }
     const book = base.book ? reviseRecipe(base.book, typed, base) : makeRecipe(typed, { taken: records.map(idOf), choices })
+    if (!key) book.notes = (typing.read('new')?.notes ?? []).map((text) => ({ id: newId(), recipeId: book.recipes[0].id, on: null, kind: 'story', text }))
     return { ...base, books: placeOf(slotOf(key)), book, typed: true }
   }
   const next = (typed, start) => (setDraft(draftFrom(typed, start)), go('check'))
@@ -197,6 +210,77 @@ export function App() {
     if (typed) typing.write(slotOf(key), null)
     setDraft(null)
     go('recipe', idOf(saved))
+  }
+  const titles = new Set(records.map((r) => slug(titleOf(r))))
+  const have = (title) => titles.has(slug(title))
+  const halfTyped = () => isTyped(typing.read('new')?.text)
+  /** Sorts lines that were pasted or opened. Returns whether there were any. */
+  function bring(lines, pasted) {
+    const recipes = sortText(lines)
+    if (!recipes.length) return setTrouble('There is no text in it.')
+    setTrouble('')
+    setFound(recipes)
+    typing.write('found by', pasted ? 'paste' : 'file')
+    return true
+  }
+  async function bringFile(file) {
+    try {
+      if (!bring(await readFile(file))) return
+      // Reading takes a moment. Do not pull someone away from what they do now.
+      if (place().screen === 'add' && !halfTyped()) go('found')
+      else setToast({ text: 'The file has been read. It is waiting under “Add a recipe”.' })
+    } catch (error) {
+      setTrouble(error instanceof Unreadable ? error.message : 'This file could not be opened. Try again, or copy the text and paste it.')
+    }
+  }
+  function forgetFound() {
+    if (typing.read('found by') === 'paste') typing.write('pasted', null)
+    setFound(null)
+  }
+  // One recipe goes through the same check as a typed one.
+  function checkFound([recipe]) {
+    if (halfTyped()) return setTrouble('There is a half-typed recipe under “Add a recipe”. Save or cancel that one first. This one waits here.')
+    const { typed, notes } = typedOf(recipe)
+    const books = here.id === all.id ? [] : [here.id]
+    const book = typed.title && makeRecipe(typed, { taken: records.map(idOf), choices })
+    typing.write('new', { text: book ? typedText(book) : typed, books, notes })
+    typing.write('last', 'new')
+    forgetFound()
+    if (!book) return setDraft(null), go('add')
+    book.notes = notes.map((text) => ({ id: newId(), recipeId: book.recipes[0].id, on: null, kind: 'story', text }))
+    setDraft({ key: null, books, book, choices, from: { choices }, typed: true })
+    go('check')
+  }
+  const adding = useRef(false)
+  async function addFound(recipes) {
+    if (adding.current) return
+    adding.current = true
+    await inTurn(async () => {
+      const latest = await load().catch(() => ({ records }))
+      const taken = latest.records.map(idOf)
+      // Another tab may have added some of them meanwhile.
+      const there = new Set(latest.records.map((r) => slug(titleOf(r))))
+      const added = recipes.filter((r) => isOn(r, (title) => there.has(slug(title)))).map((recipe) => {
+        const { typed, notes } = typedOf(foundTitle(recipe) ? recipe : { ...recipe, lines: recipe.lines.with(0, { ...recipe.lines[0], kind: 'title' }) })
+        const book = makeRecipe(typed, { taken, choices })
+        const id = book.recipes[0].id
+        taken.push(id)
+        return newRecord({ ...book, notes: notes.map((text) => ({ id: newId(), recipeId: id, on: null, kind: 'story', text })) }, here.id === all.id ? [] : [here.id])
+      })
+      const waiting = added.filter((r) => r.book.ingredients.some((l) => l.status === 'flagged')).length
+      const before = [typing.read('pasted'), typing.read('found by')]
+      const undo = async () => {
+        if (!(await keep({ gone: added.map((r) => r.key) }, 'Taken out again. They wait under “Add a recipe”.')) || typing.read('found')) return
+        typing.write('pasted', before[0])
+        typing.write('found by', before[1])
+        setFound(recipes)
+      }
+      const said = added.length ? `Added ${counted(added.length)}.${waiting ? ` ${waiting === 1 ? '1 has' : `${waiting} have`} lines to check.` : ''}` : 'You already have these. Nothing was added.'
+      if (!(await keep({ records: added }, said, added.length ? undo : undefined))) return
+      forgetFound()
+      go('recipes')
+    })
+    adding.current = false
   }
   // A recipe that was saved again meanwhile is newer, and one with the same name
   // may have been added.
@@ -335,17 +419,33 @@ export function App() {
       return (
         <Form
           key={key ?? 'new'}
+          bring={!key && ((empty) => <BringBox empty={empty} waiting={found ? regroup(found).length : 0} onFile={bringFile} />)}
+          notes={key ? undefined : typing.read('new')?.notes}
+          onNotes={(notes) => typing.write('new', { ...typing.read('new'), notes })}
           book={typing.read(slotOf(key))?.start ?? (key ? record.book : undefined)}
           start={typing.read(slotOf(key))?.text ?? (draft?.key === key ? typedText(draft.book) : key ? typedText(record.book) : undefined)}
           categories={[...new Set(mine.map((r) => r.book.recipes[0].category).filter(Boolean))]}
-          onType={(text, start) => (typing.write(slotOf(key), { text, start, books: placeOf(slotOf(key)) }), typing.write('last', slotOf(key)))}
           checked={key && draft?.key !== key ? typedText(typing.read(slotOf(key))?.start ?? record.book) : undefined}
+          onType={(text, start) => (typing.write(slotOf(key), { ...typing.read(slotOf(key)), text, start, books: placeOf(slotOf(key)) }), typing.write('last', slotOf(key)))}
           onNext={next}
           onSave={(typed, start) => saveChecked(draftFrom(typed, start))}
           onCancel={() => (typing.write(slotOf(key), null), setDraft(null), go(key ? 'recipe' : 'recipes', at.id))}
           onDelete={key ? () => remove([key]) : undefined}
         />
       )
+    }
+    if (at.screen === 'paste') return <Paste start={typing.read('pasted') ?? ''} onType={(text) => typing.write('pasted', text)} onNext={(text) => bring(linesOf(text), true) && go('found')} />
+    if (at.screen === 'found' && found) {
+      // While lines are being corrected nothing is regrouped, or they would jump.
+      const one = at.id ? Number(at.id) - 1 : found.length === 1 ? 0 : -1
+      if (!found[one]) return <Found recipes={regroup(found)} have={have} onChange={setFound} onAdd={addFound} onCancel={() => (forgetFound(), go('add'))} />
+      const done = () => {
+        const recipes = regroup(found)
+        if (found.length === 1 && recipes.length === 1) return checkFound(recipes)
+        setFound(recipes)
+        go('found')
+      }
+      return <SortLines key={one} recipe={found[one]} only={found.length === 1} first={one === 0} onChange={(lines) => setFound(found.with(one, { ...found[one], lines }))} onNext={done} />
     }
     if (at.screen === 'check' && !at.id && draft) return <Checker key="draft" draft={draft} onChange={setDraft} onSave={saveChecked} />
     if (at.screen === 'check' && record) {
@@ -372,6 +472,8 @@ export function App() {
   // Where Back goes from a screen: its name and address.
   function above() {
     if (at.screen === 'check' && !at.id) return draft.key ? ['Edit recipe', linkTo('edit', idOf(draft))] : ['Add a recipe', '#add']
+    if (at.screen === 'paste') return ['Add a recipe', '#add']
+    if (at.screen === 'found') return found.length > 1 && at.id ? ['Recipes found', '#found'] : ['Add a recipe', '#add']
     if (at.screen === 'edit' || at.screen === 'check') return [titleOf(record), linkTo('recipe', at.id)]
     return [here.name, '#recipes']
   }

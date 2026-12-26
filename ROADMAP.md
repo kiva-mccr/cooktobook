@@ -18,7 +18,8 @@ Each step should leave something usable on its own.
 - [x] **Simpler screens:** the recipe before its settings, a book's actions under its name, and the usual print choices first.
 - [x] **Brands and drinks:** a brand on any ingredient, drinks in ounces or millilitres, and everyone picks the units they see and print.
 - [ ] **Google Drive sync,** optional, for your own devices. Built and tested against a stand-in for Google; it stays hidden until the site has a Google id and a real account has been tried.
-- [ ] **Importers:** pasted text, Word files, photos of printed pages, other apps' exports.
+- [x] **Importers, text:** paste recipes or open a Word file, one or many at once.
+- [ ] **Importers, photos** of printed pages.
 - [ ] **Shared fixes:** ask once, then share ingredient matches anonymously. They only show which names to look up; weights still come from King Arthur or USDA. Build it just before opening to the public.
 - [ ] **Open it to the public.**
 
@@ -36,7 +37,6 @@ Later, maybe: nutrition, baker's percentages.
 - The app in Safari, Firefox and on real phones. It works in Chromium at phone size.
 - Google sign-in from a static page, and Google's review before going public.
 - Reading text from phone photos in the browser.
-- The export formats of Paprika and Recipe Keeper.
 
 ## Still open
 
