@@ -17,7 +17,7 @@
 // - A cell holds 50,000 characters. Long settings go on in the next cells.
 import * as v from 'valibot'
 import { leaveOut, noChoices, reweigh, withSalts } from '../engine/check.js'
-import { checkBook, fields, makeRecipe, newId, rulesOf, settleNotes, slug } from '../engine/recipe.js'
+import { checkBook, fields, inOrder, makeRecipe, newId, rulesOf, settleNotes, slug } from '../engine/recipe.js'
 import { Binder } from './binder.js'
 import { booksOf } from './books.js'
 
@@ -111,7 +111,7 @@ function readLine(line, readAs, { choices, ...rules }) {
 }
 
 /** In order, with a place and an id for the rows that people added. */
-function inOrder(rows) {
+function placed(rows) {
   const place = ({ order }) => (order > 0 ? order : Infinity)
   const sorted = [...rows].sort((a, b) => (place(a) === place(b) ? 0 : place(a) - place(b)))
   const fine = sorted.every(({ order }, i) => Number.isInteger(order) && order > (sorted[i - 1]?.order ?? 0))
@@ -180,10 +180,10 @@ export function readSheet(values) {
         return value === undefined ? [] : [[name, value]]
       }))
       const recipe = decode('recipes', { ...cells, id, title, measures: cells.measures || 'us' })
-      const steps = inOrder(rows.Steps.map((row) => decode('steps', row)))
+      const steps = placed(rows.Steps.map((row) => decode('steps', row)))
       const typed = rows.Ingredients.map((row) => decode('ingredients', row))
       const options = { ...rulesOf(recipe), choices: withSalts(choices, typed.filter((line, i) => line.match && line.marks.length && textRead(rows.Ingredients[i].readAs) === line.original)) }
-      const ingredients = inOrder(typed.map((line, i) => readLine(line, rows.Ingredients[i].readAs, options)))
+      const ingredients = placed(typed.map((line, i) => readLine(line, rows.Ingredients[i].readAs, options)))
       const notes = settleNotes(rows.Notes.map((row) => decode('notes', { ...row, kind: row.kind || 'tip' })), { ingredients, steps })
       const book = { recipes: [recipe], ingredients, steps, notes }
       if (checkBook(book).length) throw new Error('not a recipe')
@@ -219,7 +219,7 @@ export function writeSheet({ records: everything, choices, books, binders }, { u
     tabs[tab] = [names, ...[...rows, ...asTheyWere].map(([id, row]) => [...columns[tab].map((name) => toCell(row[name])), ...(extras[`${tab} ${id}`] ?? (added[tab] ?? []).map(() => ''))])]
   }
   table('Recipes', records.map((r) => [r.key, { ...r.book.recipes[0], key: r.key, books: booksOf(r).join(', '), changed: r.changed, sorted: r.sorted }]))
-  const all = (list) => records.flatMap((r) => [...r.book[list]].sort((a, b) => a.order - b.order || 0).map((row) => [row.id, row, rulesOf(r.book.recipes[0])]))
+  const all = (list) => records.flatMap((r) => inOrder(r.book[list]).map((row) => [row.id, row, rulesOf(r.book.recipes[0])]))
   table('Ingredients', all('ingredients').map(([id, row, rules]) => [id, { ...row, readAs: readAsOf(rules, row.original) }]))
   table('Steps', all('steps'))
   table('Notes', all('notes'))

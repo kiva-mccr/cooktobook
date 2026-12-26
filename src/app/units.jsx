@@ -5,6 +5,7 @@
 // - A book can have its own units (see book.jsx). Until then it follows these.
 import { usualUnits } from '../book/pages.js'
 import { Choice } from './choice.jsx'
+import { recall, remember } from './remember.js'
 
 const names = {
   food: { cups: 'Cups and spoons', grams: 'Grams', both: 'Both' },
@@ -12,18 +13,10 @@ const names = {
 }
 
 export function myUnits() {
-  try {
-    const saved = JSON.parse(localStorage.getItem('units')) ?? {}
-    return Object.fromEntries(Object.keys(names).map((kind) => [kind, Object.hasOwn(names[kind], saved[kind]) ? saved[kind] : usualUnits[kind]]))
-  } catch {
-    return usualUnits
-  }
+  const saved = recall('units') ?? {}
+  return Object.fromEntries(Object.keys(names).map((kind) => [kind, Object.hasOwn(names[kind], saved[kind]) ? saved[kind] : usualUnits[kind]]))
 }
-export function keepUnits(units) {
-  try {
-    localStorage.setItem('units', JSON.stringify(units))
-  } catch {}
-}
+export const keepUnits = (units) => remember('units', units)
 
 /** A row of buttons for each of `kinds`: 'food', 'drink'. */
 export const UnitChoice = ({ kinds, units, onChange, children }) =>

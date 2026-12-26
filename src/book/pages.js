@@ -26,7 +26,7 @@
 //   prints: binder.js would take every sheet for changed.
 import * as v from 'valibot'
 import { formatMl, formatOz, isMetricPour, isPourUnit, toMl } from '../engine/pour.js'
-import { isDrink } from '../engine/recipe.js'
+import { inOrder, isDrink } from '../engine/recipe.js'
 import { formatNumber, scaleLine, spoonFlags } from '../engine/scale.js'
 import { formatGrams, measureNames } from '../engine/weigh.js'
 
@@ -72,7 +72,7 @@ export const withFractions = (line) =>
     .replace(/(?<![\d/⁄.,-])(\d\d?)-(?=[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞])/g, '$1')
     .replace(/(?<![\d/⁄.,-])(\d\d?)[ \t]+(?=[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞](?!\s*-|\s*(?:oz|ounces?|lbs?|pounds?|inch|inches|in|cm|["”″])(?![a-z])))/gi, '$1')
 
-export const byName = (a, b) => a.localeCompare(b, 'en', { sensitivity: 'base', numeric: true })
+export const { compare: byName } = new Intl.Collator('en', { sensitivity: 'base', numeric: true })
 
 const typedGrams = /\d\s*(?:g|gr|gm|gms|grams?|kg|kilos?|kilograms?)(?![\p{L}\d])/iu
 // What belongs to the amount after its unit: "tsp.", "/240 ml", "(8 oz)", and
@@ -201,7 +201,7 @@ export function bookPages(book, options = {}) {
   const others = book.recipes.some((r) => r.category.trim()) ? 'Other recipes' : ''
   const chapterOf = (r) => r.category.trim() || others
   const names = [...new Set(book.recipes.map(chapterOf))]
-  const rows = (list, id) => list.filter((row) => row.recipeId === id).sort((a, b) => a.order - b.order)
+  const rows = (list, id) => inOrder(list.filter((row) => row.recipeId === id))
   const chapters = [...names.filter((name) => name !== others), ...names.filter((name) => name === others)].map((name) => ({
     name,
     recipes: book.recipes

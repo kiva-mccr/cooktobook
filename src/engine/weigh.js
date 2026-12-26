@@ -49,6 +49,14 @@ const plain = (text) =>
     .trim()
     .replace(/(?<=\w{3}[^s\s])s\b/g, '')
 
+// The names of a table entry, ready to compare. Kept, because every line is
+// compared with the whole table.
+const namesKept = new WeakMap()
+function namesOf(entry) {
+  if (!namesKept.has(entry)) namesKept.set(entry, entry.names.map(plain))
+  return namesKept.get(entry)
+}
+
 // Words that do not change what a cup weighs.
 const extras = /\b(?:fresh squeezed|fresh|good quality|best quality|high quality|low sodium|reduced sodium|no salt added|cold|warm|hot|cool|barely|boiling|lukewarm|tepid|organic|soft|very|unbleached|bleached|ripe|large|medium|small|raw)\b/g
 const neutral = new Set('finely coarsely roughly thinly thickly very freshly well firmly tightly gently diagonally cooled not too and or but peeled seeded pitted cored trimmed squeezed beaten drained rinsed cleaned washed dried shelled shucked defrosted thawed hulled stemmed chilled skinned husked unpeeled unsifted softened toasted'.split(' '))
@@ -112,12 +120,12 @@ function findEntry(parsed, entries) {
   }
   const full = plain(parsed.ingredient)
   const short = full.replace(extras, ' ').replace(/\s+/g, ' ').trim()
-  const named = [full, short].map((name) => entries.filter((e) => e.names.some((n) => plain(n) === name))).find((list) => list.length)
+  const named = [full, short].map((name) => entries.filter((e) => namesOf(e).includes(name))).find((list) => list.length)
   // "sugar, powdered" is powdered sugar.
   const first = parsed.marks.findIndex((m) => m.part === 'ingredient')
   const tail = afterIngredient(parsed).match(/^\s*(?:[,(;]|[–—-]\s)\s*([^,;()]+)/)?.[1].trim() ?? ''
   const turned = tail && plain(`${tail} ${parsed.ingredient}`)
-  const inverted = turned && entries.find((e) => e.names.some((n) => plain(n) === turned))
+  const inverted = turned && entries.find((e) => namesOf(e).includes(turned))
   if (inverted && !(inverted.prep && !inverted.prep.includes(''))) return { entry: inverted }
   const start = parsed.marks[first]?.start ?? 0
   const amount = parsed.marks.filter((m) => ['quantity', 'unit'].includes(m.part) && m.end <= start).at(-1)
@@ -187,7 +195,6 @@ export function weigh(parsed, { measures = 'us', drink = false, extra = [], pick
   if (unsure.length) return result('flagged', unsure[0])
   if (['pinch', 'dash', 'drop', 'handful'].includes(unit)) return result('skipped', 'too vague to weigh')
   if (quantity === null) return result('skipped', 'no amount')
-
 
   if (drink) {
     if (['tablespoon', 'teaspoon'].includes(unit)) return result('skipped', 'spoon')

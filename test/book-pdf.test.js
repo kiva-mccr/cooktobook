@@ -52,6 +52,12 @@ test('a long recipe continues on a second page, under its name', async () => {
   expect(next.text).toContain('Buttermilk pancakes')
 })
 
+test('a short step with many line breaks keeps its end', async () => {
+  const book = sampleBook()
+  book.steps[0].text = `${'mix\n'.repeat(70)}the very end`
+  expect((await print({}, book)).map((p) => p.text).join(' ')).toContain('the very end')
+})
+
 test('a binder has a contents list but no page numbers', async () => {
   const pages = await print({ binding: 'binder' })
   expect(pages[2].text.trim()).toMatch(/^Contents BREADS Banana bread Overnight cinnamon rolls/)

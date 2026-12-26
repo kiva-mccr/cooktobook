@@ -5,10 +5,10 @@
 // - What counts as changed is worked out in binder.js.
 // - The binder only changes with a tap on "They're in my binder". That button
 //   belongs to the last PDF made, and is still there after a reload.
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { linkTo } from './app.jsx'
 import { binderChanges } from './binder.js'
-import { MakeButton, useMaker } from './maker.jsx'
+import { MakeButton, useMaker, Waiting } from './maker.jsx'
 import { wholeBook } from './store.js'
 
 const chapterName = (name) => name || 'your binder'
@@ -26,6 +26,8 @@ export function Filed({ onFiled, onForget }) {
 
 /** One line above the recipes: how far the binder is behind. */
 export function BinderLine({ binder, records, onFiled, onForget }) {
+  // Compares every sheet, so not again at each letter typed in the search box.
+  const changes = useMemo(() => binder?.now && !binder.made && binderChanges(binder.now, records), [binder, records])
   if (binder?.made) {
     return (
       <div class="binder row split">
@@ -34,8 +36,8 @@ export function BinderLine({ binder, records, onFiled, onForget }) {
       </div>
     )
   }
-  if (!binder?.now) return null
-  const { print, out, contents, sections, measuring } = binderChanges(binder.now, records)
+  if (!changes) return null
+  const { print, out, contents, sections, measuring } = changes
   const behind = print.length + out.length
   const link = (text) => <a class="btn" href={linkTo('changes')}>{text}</a>
   return (
@@ -153,9 +155,7 @@ export function Changes({ records, binder, onMade, onFiled }) {
             <small>Tap the second button once the sheets are printed and in place. Until then, this list stays as it is.</small>
           </>
         ) : something ? (
-          <MakeButton maker={maker} onClick={make}>
-            {waiting > 0 && <small>{waiting === 1 ? '1 line is' : `${waiting} lines are`} still waiting to be checked, and will print without a weight.</small>}
-          </MakeButton>
+          <MakeButton maker={maker} onClick={make}><Waiting lines={waiting} /></MakeButton>
         ) : out.length > 0 ? (
           <div class="row"><button class="btn go" onClick={() => onFiled(next)}>I’ve taken {out.length === 1 ? 'it' : 'them'} out</button></div>
         ) : (

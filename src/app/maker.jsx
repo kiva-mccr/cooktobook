@@ -63,3 +63,6 @@ export function MakeButton({ maker: { state, have }, label = 'Make the PDF', dis
     </>
   )
 }
+
+/** Says how many lines will print without a weight, if any. */
+export const Waiting = ({ lines }) => lines > 0 && <small>{lines === 1 ? '1 line is' : `${lines} lines are`} still waiting to be checked, and will print without a weight.</small>
