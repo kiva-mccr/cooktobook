@@ -7,6 +7,7 @@
 //   always works, and so does the keyboard.
 // - Words of one mark are drawn as one block. setPart() joins neighbours of one
 //   type, so there is no button to split or to combine.
+// - Hebrew and Arabic words that stand together run from the right.
 // - While sliding, the row holds the pointer, so the click at the end is not a tap.
 import { useRef } from 'preact/hooks'
 
@@ -60,6 +61,8 @@ export function tapped(held, i) {
   return { from: i < first ? last : first, to: i }
 }
 
+const fromRight = /[\p{Script=Hebrew}\p{Script=Arabic}]/u
+
 /** `held` is what is highlighted, { from, to } or null. */
 export function Words({ words, held, onHold, children }) {
   const slide = useRef(null)
@@ -71,6 +74,8 @@ export function Words({ words, held, onHold, children }) {
     slide.current = word && e.isPrimary !== false && !e.button ? { from: Number(word.dataset.word), to: null, was: held } : null
   }
   const move = (e) => {
+    // Let go outside the row, before it held the pointer.
+    if (slide.current && !e.buttons) return up()
     const now = slide.current
     const word = now && document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-word]')
     if (!word || !e.currentTarget.contains(word)) return
@@ -91,22 +96,29 @@ export function Words({ words, held, onHold, children }) {
     slide.current = null
     slid.current = false
   }
+  const word = (w, i) => {
+    const inside = words[i + 1]?.on
+    return (
+      <span key={w.start} class={inside ? '' : 'last'}>
+        {w.before}
+        <button type="button" data-word={i} class={`mark ${w.part} ${w.on ? 'on' : ''}`} aria-pressed={i >= first && i <= last} aria-label={`${w.text}, ${w.part === 'none' ? 'not used' : w.part}`} onClick={() => slid.current || onHold(tapped(held, i))}>
+          {!w.on && <Icon part={w.part} />}
+          <span>{w.text}{inside && w.after && ` ${w.after}`}</span>
+        </button>
+        {!inside && w.after}
+      </span>
+    )
+  }
+  const row = []
+  words.forEach((w, i) => {
+    if (!fromRight.test(w.text)) row.push(word(w, i))
+    else if (i && fromRight.test(words[i - 1].text)) row.at(-1).push(word(w, i))
+    else row.push([word(w, i)])
+  })
   return (
     <div class="text words" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel}>
       {children}
-      {words.map((w, i) => {
-        const inside = words[i + 1]?.on
-        return (
-          <span key={w.start} class={inside ? '' : 'last'}>
-            {w.before}
-            <button type="button" data-word={i} class={`mark ${w.part} ${w.on ? 'on' : ''}`} aria-pressed={i >= first && i <= last} aria-label={`${w.text}, ${w.part === 'none' ? 'not used' : w.part}`} onClick={() => slid.current || onHold(tapped(held, i))}>
-              {!w.on && <Icon part={w.part} />}
-              <span>{w.text}{inside && w.after && ` ${w.after}`}</span>
-            </button>
-            {!inside && w.after}
-          </span>
-        )
-      })}
+      {row.map((one) => (Array.isArray(one) ? <span key={`right ${one[0].key}`} class="right" dir="rtl">{one}</span> : one))}
     </div>
   )
 }
