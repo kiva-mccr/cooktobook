@@ -33,6 +33,15 @@ test('a good book has no problems, also after saving and loading', () => {
   expect(checkBook(JSON.parse(JSON.stringify(book)))).toEqual([])
 })
 
+test('a recipe saved with overlapping marks can still be opened, and new ones have none', () => {
+  const book = makeRecipe({ title: 'Quiche', ingredients: '8 ounces Gruyère, about 2 loosely packed cups' })
+  const [line] = book.ingredients
+  expect(line.marks.every((m, i) => !i || m.start >= line.marks[i - 1].end)).toBe(true)
+  line.marks.splice(3, 0, { part: 'preparation', start: 26, end: 40 })
+  line.marks.sort((a, b) => a.start - b.start)
+  expect(checkBook(book)).toEqual([])
+})
+
 test.each([
   ['an unknown note kind', (b) => b.notes.push({ id: 'n1', recipeId: 'banana-bread', on: null, kind: 'joke', text: 'Ha' }), /notes\.0\.kind/],
   ['a note on a missing line', (b) => b.notes.push({ id: 'n1', recipeId: 'banana-bread', on: 'gone', kind: 'tip', text: 'Hi' }), /not in its recipe/],
@@ -40,6 +49,7 @@ test.each([
   ['the same id twice', (b) => (b.steps[1].id = b.steps[0].id), /used twice/],
   ['a missing title', (b) => (b.recipes[0].title = ' '), /recipes\.0\.title/],
   ['marks past the end of the line', (b) => (b.ingredients[1].original = '3'), /do not fit/],
+  ['an amount inside the ingredient', (b) => (b.ingredients[1].marks[1].start = 0), /do not fit/],
   ['a weight on a flagged line', (b) => (b.ingredients[0].status = 'flagged'), /but has a weight/],
   ['two lines in the same place', (b) => (b.steps[1].order = 1), /same place/],
   ['a range upside down', (b) => (b.ingredients[0].quantityMax = 1), /upside down/],

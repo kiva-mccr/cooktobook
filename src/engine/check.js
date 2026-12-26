@@ -27,7 +27,7 @@ export const noChoices = { picks: {}, own: [] }
 const unmatched = ['not in the table', 'which salt?', 'no figure for this kind', 'no figure for this preparation', 'new brand']
 export const canMatch = (line) => unmatched.includes(line.reason) || line.match !== null
 
-const amountDoubts = ['inexact measure', 'two amounts', 'two readings of the number', 'each or in total']
+const amountDoubts = ['no amount', 'inexact measure', 'two amounts', 'two readings of the number', 'each or in total']
 
 const said = (line, test) =>
   line.marks
