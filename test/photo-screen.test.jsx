@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../src/app/app.jsx'
 import { load, save } from '../src/app/store.js'
+import { readWords } from '../src/engine/unsure.js'
 import { Unreadable } from '../src/app/word.js'
 
 const reader = vi.hoisted(() => ({ next: null }))
@@ -83,8 +84,8 @@ test('the download is only mentioned when there is one, and the time comes from 
   open()
   await pick()
   await waitFor(() => expect(tell).toBeTruthy())
-  await act(async () => tell({ share: 0.25 }))
-  await screen.findByText('Getting the reader, 40 MB, only this once: 25%')
+  await act(async () => tell({ share: 0.25, mb: 37 }))
+  await screen.findByText('Getting the reader, 37 MB, only this once: 25%')
   expect(screen.getByRole('progressbar').value).toBe(0.25)
   await act(async () => tell({ had: false }))
   expect(screen.queryByText(/40 MB/)).toBe(null)
@@ -100,6 +101,18 @@ test('the download is only mentioned when there is one, and the time comes from 
   expect(screen.queryByText(/40 MB/)).toBe(null)
   await act(async () => done(await answer(page)()))
   await waitFor(() => expect(JSON.parse(localStorage.getItem('photo times'))).toHaveLength(4))
+})
+
+test('words that the reader was unsure of are marked until they are corrected', async () => {
+  const words = readWords('Cook the beens until soft.', [...'Cook the beens until soft.'].map((_, i) => (i === 11 ? 0.4 : 1)))
+  reader.next = answer([page[0], page[2], { ...at(120, '1. Cook the beens until soft.'), words }])
+  open()
+  await pick()
+  await screen.findByText(/The reader was unsure of the/)
+  const field = screen.getByLabelText('What was read, unsure of beens')
+  expect([...document.querySelectorAll('.typed mark')].map((m) => m.textContent)).toEqual(['beens'])
+  fireEvent.input(field, { target: { value: 'Cook the beans until soft.' } })
+  await waitFor(() => expect(document.querySelectorAll('mark')).toHaveLength(0))
 })
 
 test('cancelling, or doing something else meanwhile, is respected', async () => {

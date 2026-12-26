@@ -14,11 +14,20 @@ import { gzipSync } from 'node:zlib'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { makeWorker } from './reader-worker.js'
 
 const jsx = { runtime: 'automatic', importSource: 'preact' }
 const typst = 'node_modules/@myriaddreamin/typst-ts-web-compiler/pkg/typst_ts_web_compiler_bg.wasm'
+const worker = makeWorker()
+// The library's own worker file is not used, see reader-worker.js.
+const leaveOut = {
+  name: 'leave-out',
+  generateBundle(_, files) {
+    for (const name of Object.keys(files)) if (/worker-entry-(?!sure)/.test(name)) delete files[name]
+  },
+}
 // The parts of the photo reader: their size, and how much of the download they are.
-const readerFiles = ['public/reader/det.tar', 'public/reader/rec.tar', 'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm'].map((name) => {
+const readerFiles = ['public/reader/det.tar', 'public/reader/rec.tar', 'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm', worker].map((name) => {
   const file = readFileSync(new URL(name, import.meta.url))
   return { bytes: file.length, weight: gzipSync(file, { level: 1 }).length }
 })
@@ -32,6 +41,7 @@ export default defineConfig({
   resolve: { alias: [{ find: /^(?:@techstark\/opencv-js|clipper-lib|onnxruntime-web)$/, replacement: fileURLToPath(new URL('src/app/nothing.js', import.meta.url)) }] },
   optimizeDeps: { exclude: ['@paddleocr/paddleocr-js'], include: ['@paddleocr/paddleocr-js > js-yaml'], rolldownOptions: { transform: { jsx } } },
   plugins: [
+    leaveOut,
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: 'script-defer',

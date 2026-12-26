@@ -13,6 +13,7 @@
 // - `of` on a line says which lines of the photo it was made from, so that the
 //   photo can be shown beside it.
 import { cooking, sortText } from './sort-text.js'
+import { weakAmount } from './unsure.js'
 
 const signs = { '½': '1/2', '¼': '1/4', '¾': '3/4', '⅓': '1/3', '⅔': '2/3', '⅛': '1/8', '⅜': '3/8', '⅝': '5/8', '⅞': '7/8' }
 /** The fractions offered to tap. */
@@ -90,11 +91,12 @@ export function settle(raw, seen) {
     const itself = new RegExp(`^(?:[${any}]\\d?|${seen.upper}[${any}]/?\\d|${seen.upper}/?${seen.lower}|${seen.upper}/)$`)
     if (whole ? whole > 9 || !amount.startsWith(String(whole)) : !itself.test(amount)) ask = true
   } else if (!read || (seen === 'typed' ? !read.sign : seen || read.sign)) ask = true
-  // "2 cup" and "133 cups" are misread fractions.
-  if (value && value.whole + (value.sign ? 0.5 : 0) > 1 && /^\s*cup\b/.test(rest)) ask = true
+  // "2 cup", "14 teaspoons" and "133 cups" are misread fractions.
+  if (value && value.whole + (value.sign ? 0.5 : 0) > 1 && /^\s*(?:cup|teaspoon|tablespoon)\b/.test(rest)) ask = true
   // "½ cups" has lost the 1 before it, and "1 cups" the fraction after it.
   if (value && value.whole + (value.sign ? 0.5 : 0) <= 1 && /^\s*(?:cups|teaspoons|tablespoons)\b/i.test(rest)) ask = true
-  if (value && value.whole > 24 && /^\s*(?:cups?|tsp|tbsp|teaspoons?|tablespoons?)\b/i.test(rest)) ask = true
+  if (value && value.whole > 9 && /^\s*(?:cups?|tsp|tbsp|teaspoons?|tablespoons?)\b/i.test(rest)) ask = true
+  if (value && value.whole > 24 && /^\s*(?:lbs?|pounds?)\b/i.test(rest)) ask = true
   return { text: value ? `${value.whole || ''}${value.sign}${/^\p{L}/u.test(rest) && !/^(?:k?g|[cdm]?l)\b/i.test(rest) ? ' ' : ''}${rest}` : text, ask }
 }
 
@@ -236,7 +238,12 @@ const beside = (a, b) => Math.min(a.box[3], b.box[3]) - Math.max(a.box[1], b.box
  * which has no title of its own. Returns the lines of a recipe.
  */
 export function sortPhoto(found, more = false) {
-  const lines = found.map((line, i) => ({ ...line, ...settle(line.text, line.seen), of: [i] })).filter((line) => /\p{L}{2}|\d/u.test(line.text) || new RegExp(`[${any}]`).test(line.text))
+  const lines = found.map((line, i) => {
+    const { text, ask } = settle(line.text, line.seen)
+    // The reader says itself that the amount is a guess.
+    const weak = maybeAmount(text) && !/^\d{1,2}[.)]\s/.test(text) && weakAmount(line.words ?? [], line.seen?.upper)
+    return { ...line, text, ask: ask || weak, of: [i] }
+  }).filter((line) => /\p{L}{2}|\d/u.test(line.text) || new RegExp(`[${any}]`).test(line.text))
   const top = Math.min(...lines.map((line) => line.box[1]))
   const foot = Math.max(...lines.map((line) => line.box[3]))
   // What stands beside the clock belongs to the phone too, at the top of the screen.

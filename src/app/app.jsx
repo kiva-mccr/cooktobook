@@ -41,6 +41,7 @@ import { otherVersion, textOf } from './merge.js'
 import { FriendBook, Friends, People, ShareBook } from './friends.jsx'
 import { tidy, tidyToken, tokenOf } from './friends.js'
 import { findLinks, linkedFrom } from './links.js'
+import { marksFor } from '../engine/unsure.js'
 import { recall, remember } from './remember.js'
 import { counted } from './select.jsx'
 import { Share, Shared } from './share.jsx'
@@ -359,7 +360,7 @@ export function App() {
       // Right after a download it takes longer than it will the next time.
       if (step.had) remember('photo times', [...(recall('photo times') ?? []), (Date.now() - since) / 1000].slice(-5))
       vague = blurred
-      const sorted = sortPhoto(lines, more).map(({ of, ...line }) => (of ? { ...line, strip: stripOf(of) } : line))
+      const sorted = sortPhoto(lines, more).map(({ of, ...line }) => (of ? { ...line, strip: stripOf(of), marks: marksFor(line.text, of.flatMap((i) => lines[i].words ?? [])) } : line))
       const now = typing.read('found')
       if (!sorted.some((line) => line.kind !== 'skip')) said = 'No text was found in this photo. Try one that is sharper, or closer to the page.'
       // Reading takes a while, and other things may have been brought in or added.
