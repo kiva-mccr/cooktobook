@@ -233,6 +233,27 @@ test('a squeezed fraction that became a whole number is asked about', () => {
   expect(settle('4 lb chicken').ask).toBe(false)
 })
 
+test.each([
+  ['5 ounces feta, crumbled (about 11/4 cups)', true],
+  ['5 ounces feta, crumbled (about 114 cups)', true],
+  ['8 ounces walnuts, chopped (about 13 cups)', true],
+  ['8 ounces walnuts, chopped (about 1³ cups)', true],
+  ['1 pound squash, diced (about 31 cups)', true],
+  ['Season with 34 teaspoon salt', true],
+  ['Season with / teaspoon salt', true],
+  ['Season with ³ teaspoon salt', true],
+  ['Stir in the other 3 teaspoon sugar', true],
+  ['8 ounces cheese (2 cups grated)', false],
+  ['2 sticks butter (16 tablespoons)', false],
+  ['8 to 10 cups stock', false],
+  ['Season with salt / pepper', false],
+  ['1 cup plus 1/2 cup cream', false],
+  ['1 cup plus 1 1/2 teaspoon oil', false],
+  ['Bring 2.5 cups water to a boil', false],
+  ['Pour it into a 4-cup measure', false],
+  ['Bake for 12 minutes, then add 3 teaspoons sugar', false],
+])('a squeezed fraction further on: %s', (text, ask) => expect(settle(text).ask).toBe(ask))
+
 test('an amount that the reader guessed is asked about', () => {
   const line = (text, top, unsure) => ({ text, box: [0, top, 200, top + 20], tall: 20, words: [{ word: text.split(' ')[0], guessed: unsure }] })
   const lines = sortPhoto([line('3 eggs', 0, true), line('2 cups milk', 30, false), line('1.5 lb beef', 45, true), line('1. Beat the eggs until they are light.', 60, true)], true)

@@ -57,6 +57,12 @@ function valueOf(amount) {
 // "Warm cup of the stock" has lost its amount too.
 const lostInside = /(?<!\b(?:one|two|three|half|third|quarter|each|per|the|another|heaped|level|scant|generous|measuring))\s(?:cup|tsp|tbsp|teaspoon|tablespoon) of\b/i
 
+// Small fractions further on that became something else: "11/4", "114" and "1³"
+// cups were 1¼ and 1¾, "/", "³" and "3" teaspoon were ¾. Plain numbers above 9
+// are asked about too, but for those that recipes do use, as in "16 tablespoons".
+const spoons = '(?:cup|tsp|tbsp|teaspoon|tablespoon)s?\\b'
+const squashed = new RegExp(`[¹²³⁴∛]|(?<![\\d/])\\d{2,}/[2348](?!\\d)|\\s/ ?${spoons}|(?<![\\d/.,])(?:(?!(?:10|15|16|20|24|30|32)\\b)\\d{2,} ?${spoons}|[2-9] (?:cup|teaspoon|tablespoon)\\b)`, 'i')
+
 // "1.5 lb", "1,000 ml" and "12-15" are plain numbers, and "2. Stir" is a step.
 const plain = /^\d+(?:[.,]\d+)+(?![\d/])|^\d{1,2}[.)]\s/
 
@@ -67,7 +73,7 @@ const plain = /^\d+(?:[.,]\d+)+(?![\d/])|^\d{1,2}[.)]\s/
  */
 export function settle(raw, seen) {
   const text = tidy(raw)
-  const later = (rest) => new RegExp(`[${any}%]|(?:^|[^\\d])/\\d|\\d/(?!\\d)|\\bin(?:to)? [48]-inch`).test(rest) || lostInside.test(rest)
+  const later = (rest) => new RegExp(`[${any}%]|(?:^|[^\\d])/\\d|\\d/(?!\\d)|\\bin(?:to)? [48]-inch`).test(rest) || lostInside.test(rest) || squashed.test(rest)
   const number = text.match(plain)?.[0]
   if (number) return { text, ask: later(text.slice(number.length)) }
   const amount = text.match(start)?.[0] ?? ''
