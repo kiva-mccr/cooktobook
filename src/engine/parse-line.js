@@ -132,6 +132,10 @@ const start = String.raw`(?<=^[\s•*·▢☐-]*(?:(?:about|approximately|around
 const loose = /heaping|heaped|scant|generous|rounded|overflowing|good(?!-)/i
 const between = 'heaping|heaped|scant|generous|rounded|overflowing|good|level|full|firmly packed|lightly packed|loosely packed|tightly packed|well-packed|packed|extra-large|large|medium-size|good-size|medium|small|lg\\.?|med\\.?|sm\\.?|thick|thin|big|fat'
 
+// Also "1️⃣", but not "™", which belongs to a brand.
+const emoji = /(?:[\d#*]\ufe0f?\u20e3|(?![©®™])[\p{Extended_Pictographic}\p{Regional_Indicator}✓][\p{Emoji_Modifier}\ufe0f\u200d]*)+/gu
+export const withoutEmoji = (text) => text.replace(emoji, ' ')
+
 // Tidied copy of the line in which every character remembers where it came from.
 function tidy(line) {
   let chars = [...Array(line.length).keys()].map((i) => ({ c: line[i], from: i, to: i + 1 }))
@@ -151,6 +155,7 @@ function tidy(line) {
     chars = [...next, ...chars.slice(last)]
     return spans
   }
+  replace(emoji, () => ' ')
   replace(/[\u00a0\u2009\u202f\t]/g, () => ' ')
   // "1 000 g" is a thousand. "2 400 g cans" are two cans, so only zeros count.
   replace(new RegExp(`(?<=(?<!(?:[\\d¼-¾⅐-⅞-]|–|—|\\b(?:to|or))\\s?|[.,/⁄])\\d{1,3}) (?=000\\s?${measuredWord})`, 'giu'), () => '')
@@ -229,7 +234,7 @@ function amountLast(original, brands) {
     if (read.quantity === null || !read.unit || !read.ingredient || !whole || !(read.also || read.size ? /^\.?(?:\s*\([^)]*\))?$/ : /^\.?$/).test(extra)) continue
     if (unsure && !read.doubts.includes('inexact measure')) read.doubts.push('inexact measure')
     const named = read.marks.find((m) => m.part === 'ingredient')
-    if (!read.doubts.length && !settled.test(`${amount} ${front}`.slice(named.end))) read.doubts.push('more than one ingredient')
+    if (!read.doubts.length && !settled.test(withoutEmoji(`${amount} ${front}`.slice(named.end)))) read.doubts.push('more than one ingredient')
     const move = (m) => {
       const by = isAmount(m) ? at : from - amount.length - 1
       return { ...m, start: m.start + by, end: m.end + by }
@@ -296,7 +301,7 @@ export function parseLine(original, { moved = false, ...brands } = {}) {
   }
 
   if (/^[^\d,]{1,60}:\s*$/.test(text) || /^for the [^\d,]{1,40}$/i.test(text.trim())) {
-    return { ...result, kind: 'section', ingredient: text.trim().replace(/:$/, '') }
+    return { ...result, kind: 'section', ingredient: original.trim().replace(/:$/, '') }
   }
 
   // 1. The amount.

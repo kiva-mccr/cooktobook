@@ -65,5 +65,4 @@ Later, maybe: nutrition, baker's percentages.
 - Thai, Hindi and other alphabets print as empty boxes. Emoji, Chinese, Japanese, Korean, Hebrew and Arabic do print.
 - Amounts are only read in English. So recipes in other languages get no weights, and the ingredient index lists their lines whole.
 - A book with both Chinese and Japanese recipes can show some shared letters in the other language's shape.
-- An emoji in front of an amount (“🧈 1 cup butter”) keeps the line from getting a weight.
 - About 1 in 5 guessed brands is a place or a variety. One tap corrects it.

@@ -20,7 +20,7 @@ beforeAll(async () => {
     fetched.push(url)
     return new Response(await readFile(url.startsWith('/src/') || url.startsWith('/node_modules/') ? `.${url}` : url.replace('/@fs', '')))
   })
-  await makePdf(sampleBook()) // Starting Typst takes seconds.
+  await Promise.all([makePdf(sampleBook()), lettersFor('肉')]) // Starting Typst and listing the pieces take seconds.
 }, 30_000)
 beforeEach(() => (fetched = []))
 
