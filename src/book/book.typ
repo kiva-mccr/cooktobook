@@ -69,6 +69,12 @@
   doc
 } else { doc }
 
+// What was worked out, such as °C, is between two signs (see engine/metric.js).
+#show regex("\u{e000}[^\u{e001}]*\u{e001}"): it => {
+  let made = it.text.slice(3, -3)
+  box(if s.grams == "bold" { strong(made) } else { made }) // never "2.5-" and "cm" on two lines
+}
+
 // What a cook typed, kept apart from the words and numbers around it by invisible
 // signs, and running the way most of its letters do. `body` is how it looks.
 // The signs are tiny to keep them out of the letter beside them, or searching the
