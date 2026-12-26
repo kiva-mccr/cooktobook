@@ -71,6 +71,20 @@ test('picking does not weigh a line with a doubt', () => {
   expect(read('1 heaping tsp salt', choices).status).toBe('flagged')
 })
 
+test('cold or hot rice is offered cooked rice, and raw rice keeps its own weight', () => {
+  for (const typed of ['4 cups cold jasmine rice', '4 cups hot rice', '2 cups jasmine rice, chilled overnight', '2 cups cooked rice, basmati', '1 cup jasmine rice, cold']) {
+    const line = read(typed)
+    const offered = suggest(line, noChoices).map(entryName)
+    expect(offered[0], typed).toBe('rice, cooked')
+    expect(offered, typed).not.toContain('rice')
+    const choices = pick(noChoices, line, 'rice, cooked')
+    expect(read(typed, choices).grams / line.quantity, typed).toBeCloseTo(158)
+    expect(read('1 cup jasmine rice', choices).grams, typed).toBeCloseTo(198)
+  }
+  expect(suggest(read('2 cups warm pearl barley'), noChoices).map(entryName)).not.toContain('pearl barley')
+  expect(suggest(read('1 cup lovely rice'), noChoices).map(entryName)).toContain('rice')
+})
+
 test('salts are offered as table, kosher, sea, and a named kind comes first', () => {
   const names = (typed) => suggest(read(typed), noChoices).slice(0, 4).map((e) => e.names[0])
   expect(names('1 tsp salt')).toEqual(['table salt', 'diamond crystal kosher salt', 'morton kosher salt', 'granulated sea salt'])

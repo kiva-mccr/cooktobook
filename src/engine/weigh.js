@@ -84,6 +84,11 @@ function preparations(text) {
 const grain = /\b(?:rice|barley|millet|quinoa|couscous|bulgur|lentils|chickpeas|beans)$/
 const temperature = /\b(?:hot|warm|cold|cooled|chilled|leftover|steamed)\b(?!\s+(?:tap |running )?water)/i
 
+/** Whether a line is about a grain that was already cooked. */
+export const isCookedGrain = ({ ingredient, original }) => grain.test(ingredient.toLowerCase()) && (temperature.test(original) || /(?<!\bnot )\bcooked\b/i.test(original))
+/** Whether a table entry is a raw grain. */
+export const isRawGrain = (entry) => grain.test(entry.names[0]) && !entry.prep?.includes('cooked')
+
 /** What follows the ingredient, up to an amount at the end: "tahini (1 c)". */
 export function afterIngredient({ original, marks }) {
   const end = marks.findLast((m) => m.part === 'ingredient')?.end ?? original.length
