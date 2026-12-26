@@ -151,11 +151,16 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
     tell(`Disconnected. Your recipes stay on this device, and the spreadsheet stays in your ${service.name}.`)
   }
 
-  const back = useRef(false)
+  // Read while the page is first drawn. Later, clearing the address could undo a tap.
+  const [back] = useState(() => {
+    const answer = backFrom()
+    answer.catch(() => {}) // It is dealt with below, once the recipes are loaded.
+    return { answer, done: false }
+  })
   useEffect(() => {
-    if (!data || back.current) return
-    back.current = true
-    backFrom().then((answer) => {
+    if (!data || back.done) return
+    back.done = true
+    back.answer.then((answer) => {
       if (!answer) return
       if (!answer.pass) return tell('Nothing was changed.')
       otherAccount.current = null

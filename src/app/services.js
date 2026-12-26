@@ -32,9 +32,8 @@ export const nameOf = (id) => known.find((service) => service.id === id)?.name ?
 
 /** What a sign-in that left the page came back with: { service, pass, then }, or null. */
 export async function backFrom() {
-  for (const service of services) {
-    const answer = await service.back?.()
-    if (answer) return { service, ...answer }
-  }
-  return null
+  // All at once, so that the address is clean before anything can be tapped.
+  const answers = await Promise.all(services.map(async (service) => ({ service, answer: await service.back?.() })))
+  const found = answers.find(({ answer }) => answer)
+  return found ? { service: found.service, ...found.answer } : null
 }
