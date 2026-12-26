@@ -6,6 +6,7 @@
 // - The last page stays in sight while the next one is made.
 // - It is shown as an image, so nothing inside the picture can reach the app.
 import { useEffect, useState } from 'preact/hooks'
+import { makePicture } from '../book/background.js'
 import { FontProblem } from '../book/own-fonts.js'
 import { bookOf, sampleRecipe } from '../book/sample.js'
 
@@ -19,7 +20,6 @@ export function Sample({ style, paper, binding, notes, units }) {
     let wanted = true
     async function make() {
       try {
-        const { makePicture } = await import('../book/pdf.js')
         recipe ??= bookOf([sampleRecipe])
         const picture = await makePicture(recipe, JSON.parse(options), (share) => wanted && setState((now) => ({ ...now, share })))
         if (wanted) setState({ url: URL.createObjectURL(new Blob([picture], { type: 'image/svg+xml' })) })

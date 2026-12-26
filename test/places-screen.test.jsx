@@ -13,7 +13,7 @@ import { makeRecipe } from '../src/engine/recipe.js'
 import { makeDropbox } from './data/dropbox.js'
 import { makeGoogle } from './data/google.js'
 
-vi.mock('../src/book/pdf.js', () => ({ makePdf: vi.fn() }))
+vi.mock('../src/book/background.js', () => ({ makePdf: vi.fn(), makePages: vi.fn() }))
 vi.stubEnv('VITE_GOOGLE_CLIENT_ID', 'an-id')
 vi.stubEnv('VITE_DROPBOX_APP_KEY', 'a-key')
 if (!globalThis.crypto.subtle) vi.stubGlobal('crypto', webcrypto)
