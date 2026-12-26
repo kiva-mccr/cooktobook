@@ -10,7 +10,7 @@ import { App } from '../src/app/app.jsx'
 import { load, newRecord, save } from '../src/app/store.js'
 import { makePdf } from '../src/book/pdf.js'
 import { noChoices } from '../src/engine/check.js'
-import { makeRecipe, typedText } from '../src/engine/recipe.js'
+import { checkBook, makeRecipe, typedText } from '../src/engine/recipe.js'
 
 vi.mock('../src/book/pdf.js', () => ({ makePdf: vi.fn() }))
 
@@ -120,6 +120,47 @@ test('a swap being typed outlives a reload, and becomes a tip when its line is g
   await save({ records: [{ ...record, book: makeRecipe({ title: 'Pancakes', ingredients: '3 eggs' }) }] })
   open('#recipe/pancakes')
   expect((await screen.findByLabelText('Note')).value).toBe('2 cups milk')
+})
+
+test('a swap that turns into a note is saved as a plain note', async () => {
+  await add('Pancakes', '2 cups buttermilk')
+  await add('Quick buttermilk')
+  open('#recipe/pancakes')
+  await press('Add a note or swap')
+  await press('Add a note or swap to: 2 cups buttermilk')
+  await user.selectOptions(await screen.findByLabelText('Or make it with a recipe'), 'Quick buttermilk')
+  await user.click(await screen.findByRole('radio', { name: 'Tip' }))
+  await type('Note', 'Shake it.')
+  await press('Save note')
+  await waitFor(async () => {
+    const { book } = (await load()).records.find((r) => r.book.notes.length)
+    expect([book.notes[0].kind, checkBook(book)]).toEqual(['tip', []])
+  })
+})
+
+test('a swap that is deleted while it is open does not block the page', async () => {
+  const record = await add('Pancakes', '2 cups buttermilk\nor 2 cups milk')
+  open('#recipe/pancakes')
+  await press(/^or 2 cups/)
+  await act(cleanup)
+  await save({ records: [{ ...record, book: { ...record.book, ingredients: record.book.ingredients.slice(0, 1) } }] })
+  open('#recipe/pancakes')
+  expect((await screen.findByLabelText('Use instead')).value).toBe('2 cups milk')
+  await press('Cancel')
+  await press('Add a note or swap')
+  await screen.findByRole('button', { name: 'Add a note or swap to: 2 cups buttermilk' })
+})
+
+test('a link that is found while the recipe is edited is no change made elsewhere', async () => {
+  await add('Pancakes', '2 cups buttermilk\nor make quick buttermilk')
+  open('#edit/pancakes')
+  await type(/^Title/, 'Thick pancakes')
+  await act(cleanup)
+  await add('Quick Buttermilk')
+  open('#edit/pancakes')
+  await press('Save recipe')
+  await screen.findByText('Saved on this device.')
+  await screen.findByRole('link', { name: 'Quick Buttermilk' })
 })
 
 test('a linked recipe from another book is offered, and printed only when ticked', async () => {

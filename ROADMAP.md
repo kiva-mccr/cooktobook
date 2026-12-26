@@ -56,6 +56,7 @@ Later, maybe: nutrition, baker's percentages.
 
 ## Known problems
 
+- Deleting an ingredient by hand in the spreadsheet, but not its swaps, gives them to the line above.
 - The book prints emoji, and Chinese, Japanese, Hebrew and Arabic letters, as empty boxes.
 - A line with a second packed amount, such as "8 ounces Gruyère, about 2 loosely packed cups", gets marks that overlap. A recipe with one is refused when a saved copy is opened.
 - About 1 in 5 guessed brands is a place or a variety. One tap corrects it.

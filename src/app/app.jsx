@@ -32,7 +32,7 @@ import { Checker } from './checker.jsx'
 import { Form, isTyped } from './form.jsx'
 import { Recipe } from './recipe.jsx'
 import { ChooseRecipes, NameBook, Recipes } from './recipes.jsx'
-import { otherVersion } from './merge.js'
+import { otherVersion, textOf } from './merge.js'
 import { findLinks, linkedFrom } from './links.js'
 import { recall, remember } from './remember.js'
 import { counted } from './select.jsx'
@@ -179,9 +179,13 @@ export function App() {
   // `from` is what the draft started as, to see later what was changed in it.
   const draftOf = (r) => ({ key: r.key, books: r.books, book: r.book, choices, from: { book: r.book, choices } })
 
+  // A book from a while ago, with its links as they are found now.
+  const asNow = (book, key) => findLinks([{ key, book }, ...records.filter((r) => r.key !== key)])[0].book
+
   // The text in the form belongs to the recipe as it was when typing began. That
   // only matters if its text has changed since.
-  function editOf(r, start) {
+  function editOf(r, old) {
+    const start = asNow(old, r.key)
     const text = (book) => JSON.stringify(typedText(book))
     return text(start) !== text(r.book) ? { ...draftOf(r), book: start, from: { book: start, choices } } : draftOf(r)
   }
@@ -211,9 +215,9 @@ export function App() {
     const picks = addPicks(choices, from.choices, picked)
     const { changed, lines } = picked === from.choices ? { changed: [], lines: 0 } : fillIn(others, picks)
     const moved = old ? notes.filter((n, i) => n.on !== old.book.notes[i].on).length : 0
-    // A link that is found, or a new title behind it, is no change to this recipe.
-    const text = ({ notes: _, ...rest }) => JSON.stringify(rest, (_, value) => (value?.swap === 'make' ? value.link ?? value.original : value))
-    const replaced = old && text(old.book) !== text(from.book)
+    const text = (book) => textOf({ book: { ...book, notes: [] } })
+    // A link that was found meanwhile is no change to this recipe.
+    const replaced = old && text(old.book) !== text(asNow(from.book, key))
     // With online storage, the change is probably from another device.
     const beside = replaced && drive.on && otherVersion(old, [...records.map(idOf), idOf(saved)])
     const place = shelf.find((b) => isIn(saved, b.id))

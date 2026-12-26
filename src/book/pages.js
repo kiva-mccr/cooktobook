@@ -213,7 +213,7 @@ export function bookPages(book, options = {}) {
     const swapOf = ([first, ...more]) => {
       if (first.swap !== 'make') return { lines: [first, ...more].map((row) => (({ id, section, ...line }) => line)(printed(row))) }
       const to = inBook.get(first.to)
-      return { make: first.original, ...(to && { to: to.id, chapter: chapterOf(to) }) }
+      return { make: first.original, ...(to && { to: to.id, ...(chapterOf(to) && { chapter: chapterOf(to) }) }) }
     }
     return withSwaps(rows(book.ingredients, r.id)).map(({ line, swaps }) => ({ ...printed(line), ...(swaps.length > 0 && { swaps: swaps.map(swapOf) }) }))
   }

@@ -27,10 +27,11 @@ function readSize(text) {
 }
 const kinds = { story: 'Story', tip: 'Tip', warning: 'Warning' }
 const Amounts = ({ line }) => <>{line.before}{line.grams && <strong>{line.alone && /^$|\($/.test(line.before) ? '' : ' '}{line.grams}</strong>}{line.after}</>
-/** Text that was being typed. A swap whose line is gone becomes a tip. */
+/** Text that was being typed. A swap that is gone becomes a new one, and without its line a tip. */
 function settled(start, book) {
-  const [note] = settleNotes([start], book)
-  return note.kind === 'swap' && note.on === null ? { ...note, kind: 'tip' } : note
+  const [{ was, ...note }] = settleNotes([start], book)
+  if (note.kind === 'swap' && note.on === null) return { ...note, kind: 'tip' }
+  return was && book.ingredients.some((row) => row.id === was) ? { ...note, was } : note
 }
 
 // Give it a `key` that holds everything the page depends on, so that an outdated
@@ -89,7 +90,9 @@ export function Recipe({ book, look, binder, styles, books, inBooks, onBooks, ot
   async function put(on) {
     if (isEmpty) return
     if (isSwap) return (await onSwap(on, note)) && setNote(null)
-    const next = { ...note, on, text: note.text.trim() }
+    // Without what was chosen while it was still a swap.
+    const { make, was, ...plain } = note
+    const next = { ...plain, on, text: note.text.trim() }
     if (await onNotes(known ? notes.map((n) => (n.id === note.id ? next : n)) : [...notes, next])) setNote(null)
   }
   async function drop() {

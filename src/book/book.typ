@@ -141,7 +141,7 @@
   set text(size: s.noteSize * 1pt)
   if "make" in w {
     let to = w.at("to", default: none)
-    let place = if to == none { none } else if bound [, page #place-of(to)] else if w.chapter != "" [, in #w.chapter]
+    let place = if to == none { none } else if bound [, page #place-of(to)] else if "chapter" in w [, in #w.chapter]
     named("Make it", linked(to, w.make + place))
   } else {
     named("Or", w.lines.map(line-text).join(" + "))

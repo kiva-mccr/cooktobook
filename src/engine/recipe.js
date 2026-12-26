@@ -120,16 +120,22 @@ export function withSwaps(rows) {
 const lines = (value) => value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
 
 // "or 2 cups milk + 2 tbsp lemon juice" is one swap of two rows. A sum such as
-// "1 cup plus 2 tbsp milk" stays whole.
+// "1 cup plus 2 tbsp milk" stays whole. A plus sign is what typedText() puts
+// between the parts, so there they may be anything, such as "juice of 1 lemon".
 function partsOf(text) {
   const isWhole = (part) => {
     const { quantity, ingredient } = parseLine(part)
     return quantity !== null && Boolean(ingredient)
   }
+  const isAmount = (part) => {
+    const { quantity, ingredient } = parseLine(part)
+    return quantity !== null && !ingredient
+  }
   const parts = []
   let from = 0
-  for (const m of text.matchAll(/\s+(?:\+|&|and|plus)\s+(?=[\d¼-¾⅐-⅞])/gi)) {
-    if (!isWhole(text.slice(from, m.index)) || !isWhole(text.slice(m.index + m[0].length))) continue
+  for (const m of text.matchAll(/\s+(?:\+\s+(?=\S)|(?:&|and|plus)\s+(?=[\d¼-¾⅐-⅞]))/gi)) {
+    const [before, after] = [text.slice(from, m.index), text.slice(m.index + m[0].length)]
+    if (m[0].includes('+') ? isAmount(before) : !isWhole(before) || !isWhole(after)) continue
     parts.push(text.slice(from, m.index))
     from = m.index + m[0].length
   }
@@ -164,7 +170,7 @@ function rowOf({ kind, doubts, ...read }, { choices, ...rules }) {
 export function putSwap(book, on, { text = '', make, was }, choices = noChoices) {
   const rules = rulesOf(book.recipes[0])
   const options = { ...rules, choices: withMatches(choices, book.ingredients) }
-  const fresh = [...lines(text).flatMap((line) => partsOf(line.replace(/^(?:or|\+|and|plus)\s+/i, ''))).map((part, i) => ({ ...part, swap: i ? 'and' : 'or' })), ...(make ? [{ swap: 'make', original: make.title }] : [])]
+  const fresh = [...lines(text).flatMap((line) => partsOf(line.replace(/^(?:[-•*+]|or\b|and\b|plus\b)\s*(?=\S)|\s*:$/gi, ''))).map((part, i) => ({ ...part, swap: i ? 'and' : 'or' })), ...(make ? [{ swap: 'make', original: make.title }] : [])]
   const rows = withSwaps(book.ingredients).flatMap(({ line, swaps }) => {
     if (line.id !== on) return [line, ...swaps.flat()]
     const at = swaps.findIndex(([first]) => first.id === was)

@@ -13,6 +13,8 @@
 // - `readAs` is the measures (and "drink") and text a line's parts and weight were made from.
 //   When it differs from the line, someone edited the line by hand, and it is
 //   read again. So write it from what was read, never by itself.
+// - A swap belongs to the line above it. When someone deletes that line and leaves
+//   the swap, it goes to the line before.
 // - Columns that people add are carried along with their row.
 // - A cell in Excel holds 32,767 characters, fewer than in Google Sheets, and people
 //   may move from one to the other. Long settings go on in the next cells.
@@ -113,7 +115,9 @@ const readAsOf = ({ measures, drink }, text) => `${measures}${drink ? ' drink' :
 const textRead = (readAs) => /^\w+(?: drink)?: (.*)$/s.exec(readAs ?? '')?.[1]
 function readLine(line, readAs, { choices, ...rules }) {
   const original = line.original.replace(/\s*\n\s*/g, ' ').trim()
-  if (readAs === readAsOf(rules, line.original)) {
+  // Someone made a linked recipe an ingredient, or the other way round.
+  const turned = (line.reason === 'a recipe') !== (line.swap === 'make')
+  if (!turned && readAs === readAsOf(rules, line.original)) {
     // A weight that was typed in, or emptied, by hand.
     const weighed = ['weighed', 'given'].includes(line.status)
     if (weighed && line.grams === null) return leaveOut(line)
@@ -121,7 +125,7 @@ function readLine(line, readAs, { choices, ...rules }) {
   }
   const text = textRead(readAs)
   // Only the size of the cups, or food or drink, was changed.
-  if (text === line.original) return fixed.includes(line.reason) ? line : reweigh(line, { ...rules, choices })
+  if (!turned && text === line.original) return fixed.includes(line.reason) ? line : reweigh(line, { ...rules, choices })
   // A linked recipe with another title typed over it is found again by that.
   return { ...readRow({ ...line, original }, { ...rules, choices }), id: line.id, recipeId: line.recipeId, order: line.order, section: line.section }
 }
@@ -197,7 +201,7 @@ export function readSheet(values) {
       }))
       const recipe = decode('recipes', { ...cells, id, title, measures: cells.measures || 'us' })
       const steps = placed(rows.Steps.map((row) => decode('steps', row)))
-      const typed = rows.Ingredients.map((row) => decode('ingredients', row))
+      const typed = rows.Ingredients.map((row) => decode('ingredients', { ...row, swap: String(row.swap ?? '').trim().toLowerCase() }))
       const options = { ...rulesOf(recipe), choices: withSalts(choices, typed.filter((line, i) => line.match && line.marks.length && textRead(rows.Ingredients[i].readAs) === line.original)) }
       const ingredients = placed(typed.map((line, i) => readLine(line, rows.Ingredients[i].readAs, options)))
       const notes = settleNotes(rows.Notes.map((row) => decode('notes', { ...row, kind: row.kind || 'tip' })), { ingredients, steps })

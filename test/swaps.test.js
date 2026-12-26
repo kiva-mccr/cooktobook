@@ -64,6 +64,16 @@ test('a line and a swap that read the same are never mixed up', () => {
   expect(next.ingredients.map((l) => l.id)).toEqual([2, 0, 1].map((i) => book.ingredients[i].id))
 })
 
+test('parts of any kind keep their rows when something else is edited', () => {
+  const start = recipe('Test', '2 cups buttermilk\n1 egg')
+  for (const text of ['2 cups milk\njuice of 1 lemon', 'margarine\n1 pinch salt', '- 2 cups milk\n- lemon juice', '1/2 cup milk\n.5 tbsp vinegar', '1 cup + 2 tbsp milk\nhalf a lemon, juiced', 'For the glaze:']) {
+    const book = putSwap(start, start.ingredients[0].id, { text })
+    const next = reviseRecipe(book, { ...typedText(book), title: 'Other' })
+    expect(next.ingredients.map(({ recipeId, ...l }) => l)).toEqual(book.ingredients.map(({ recipeId, ...l }) => l))
+    expect(withSwaps(next.ingredients)[0].swaps[0].length).toBe(text.split('\n').length)
+  }
+})
+
 test('putting, changing and removing a swap', () => {
   const book = recipe('Test', '2 cups buttermilk\n1 egg')
   const [milk, egg] = book.ingredients
@@ -96,6 +106,12 @@ test('linked recipes are found by way of others, also in a circle', () => {
   const all = findLinks([record('a', 'A', '1 egg\nor make B'), record('b', 'B', '1 egg\nor make C'), record('c', 'C', '1 egg\nor make A'), record('d', 'D')])
   expect(linkedFrom([all[0]], all).map((r) => r.key)).toEqual(['b', 'c'])
   expect(linkedFrom([all[3]], all)).toEqual([])
+})
+
+test('without chapters, a linked recipe that joins the binder changes no other sheet', () => {
+  const look = { style: 'kitchen-legible', paper: 'us-letter', notes: [] }
+  const all = findLinks([record('p', 'Pancakes', pancakes), record('b', 'Quick buttermilk')])
+  expect(binderChanges(wholeBinder([all[0]], look), all).print.map((item) => item.title)).toEqual(['Quick buttermilk'])
 })
 
 const lines = (records, options) => bookPages(wholeBook(records), options).chapters.flatMap((c) => c.recipes).find((r) => r.title === 'Pancakes').ingredients
@@ -143,6 +159,9 @@ test('a backup and a spreadsheet bring swaps back as they were', () => {
   const [p] = readSheet(tabs).records
   expect(typedText(p.book).ingredients).toBe('2 cups buttermilk\nor 2 cups milk + 1 tbsp vinegar\nor make Slow buttermilk\n2 large eggs')
   expect(p.book.ingredients[3].link).toBe(undefined)
+  row('Slow buttermilk')[at('original')] = '1 cup milk'
+  tabs.Ingredients.find((r) => r[at('swap')] === 'make')[at('swap')] = 'Or '
+  expect(readSheet(tabs).records[0].book.ingredients[3]).toMatchObject({ swap: 'or', match: 'milk' })
 })
 
 test('a shared recipe has its swaps, and only the title of a linked recipe', async () => {
