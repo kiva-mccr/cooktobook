@@ -113,7 +113,18 @@ export function Found({ recipes, have, onChange, onAdd, onCancel }) {
   )
 }
 
-const Typed = ({ line, onType }) => <input type="text" value={line.text} aria-label="What was read" onInput={(e) => onType(e.target.value)} />
+// A tap shows it at full size, which small print on a phone needs.
+function Strip({ line }) {
+  const [large, setLarge] = useState(false)
+  return (
+    <button class={`strip${large ? ' large' : ''}`} aria-expanded={large} title={large ? 'Make smaller' : 'Make larger'} onClick={() => setLarge(!large)}>
+      <img src={line.strip} alt="This line in your photo" />
+    </button>
+  )
+}
+
+// Grows with its text. Browsers that can't do that go by the number of rows.
+const Typed = ({ line, onType }) => <textarea class="typed" rows={Math.ceil(line.text.length / 40) || 1} value={line.text} aria-label="What was read" onInput={(e) => onType(e.target.value.replace(/\s*\n\s*/g, ' '))} />
 
 const Kind = ({ line, onChange }) => (
   <select value={line.kind} aria-label={`What is “${line.text}”?`} onChange={(e) => onChange(e.target.value)}>
@@ -149,7 +160,13 @@ export function SortLines({ recipe, only, first, onChange, onNext, onPhoto }) {
   const patch = (i, change) => onChange(lines.with(i, { ...lines[i], ...change }))
   const all = lines.map((line, i) => ({ line, i }))
   const doubted = all.filter(({ line }) => 'ask' in line && ['ingredient', 'step'].includes(line.kind))
-  const shown = all.filter((one) => one.line.strip && (doubted.includes(one) || one.line.kind === 'ingredient'))
+  // Every line from a photo stands beside its strip, so that it can be compared.
+  const rest = all.filter((one) => one.line.strip && !doubted.includes(one))
+  const parts = [
+    ['Ingredients read without trouble', rest.filter(({ line }) => line.kind === 'ingredient')],
+    ['The rest of the recipe', rest.filter(({ line }) => !['ingredient', 'skip'].includes(line.kind))],
+    ['Left out', rest.filter(({ line }) => line.kind === 'skip')],
+  ]
   const left = doubted.filter(({ line }) => line.ask).length
   const hint = titles > 1 ? 'A second title makes a second recipe.' : titles === 0 && (first ? 'Choose which line is the title.' : 'Without a title, these lines join the recipe above.')
   return (
@@ -157,13 +174,13 @@ export function SortLines({ recipe, only, first, onChange, onNext, onPhoto }) {
       <div class="title">
         <h1>{only ? 'Is this right?' : nameOf(recipe)}</h1>
         {doubted.length > 0 && <p class="narrow" role="status">{left ? <><strong>{left === 1 ? '1 amount needs' : `${left} amounts need`} your eyes.</strong> Tap what the photo shows.</> : 'All amounts are answered. Look over the rest.'}</p>}
-        <p class="narrow">Each line has been sorted. Change any that is wrong. <strong role="status">{hint}</strong></p>
+        <p class="narrow">Each line has been sorted. Change any that is wrong. {rest.length > 0 && 'Tap a piece of the photo to make it larger. '}<strong role="status">{hint}</strong></p>
       </div>
       {doubted.length > 0 && (
         <ul class="asks">
           {doubted.map(({ line, i }) => (
             <li key={i} class={line.ask ? '' : 'done'}>
-              <img class="strip" src={line.strip} alt="This line in your photo" />
+              <Strip line={line} />
               <div class="choices" role="group" aria-label="Which fraction does the photo show?">
                 {canTap(line.text) && fractions.map((sign) => (
                   <label key={sign}>
@@ -179,13 +196,13 @@ export function SortLines({ recipe, only, first, onChange, onNext, onPhoto }) {
           ))}
         </ul>
       )}
-      {shown.length > doubted.length && (
-        <section>
-          <h2>Ingredients read without trouble</h2>
+      {parts.map(([name, some]) => some.length > 0 && (
+        <section key={name}>
+          <h2>{name}</h2>
           <ul class="lined">
-            {shown.filter((one) => !doubted.includes(one)).map(({ line, i }) => (
-              <li key={i}>
-                <img class="strip" src={line.strip} alt="This line in your photo" />
+            {some.map(({ line, i }) => (
+              <li key={i} class={line.text.length > 100 ? 'long' : ''}>
+                <Strip line={line} />
                 <div class="row">
                   <Typed line={line} onType={(text) => patch(i, { text })} />
                   <Kind line={line} onChange={(kind) => patch(i, { kind })} />
@@ -194,9 +211,9 @@ export function SortLines({ recipe, only, first, onChange, onNext, onPhoto }) {
             ))}
           </ul>
         </section>
-      )}
+      ))}
       <ul class="tagged">
-        {all.filter((one) => !shown.includes(one)).map(({ line, i }) => (
+        {all.filter(({ line }) => !line.strip).map(({ line, i }) => (
           <li key={i}>
             <Kind line={line} onChange={(kind) => patch(i, { kind })} />
             <span class={line.kind}>{line.text}</span>

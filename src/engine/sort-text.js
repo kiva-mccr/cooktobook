@@ -239,7 +239,7 @@ export function sortText(raw) {
   return regroup(
     recipes.map((all) => {
       const top = all.filter((l) => ['title', 'chapter'].includes(l.kind))
-      const named = top.map(({ kind, text }) => ({ kind, text: kind === 'title' ? text.replace(/^\d{1,2}[.)]\s+(?=\p{L})/u, '').replace(/\s*:$/, '') : text }))
+      const named = top.map(({ kind, text, of }) => ({ kind, text: kind === 'title' ? text.replace(/^\d{1,2}[.)]\s+(?=\p{L})/u, '').replace(/\s*:$/, '') : text, ...(of && { of }) }))
       const rest = all.filter((l) => !top.includes(l))
       return { lines: [...named, ...sortLines(rest).map((l, i) => (rest[i].of ? { ...l, of: rest[i].of } : l))] }
     }),

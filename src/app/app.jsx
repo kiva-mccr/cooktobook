@@ -349,7 +349,7 @@ export function App() {
       const { lines, blurred, stripOf } = await readPhoto(file, mine.signal)
       if (mine.signal.aborted) return
       vague = blurred
-      const sorted = sortPhoto(lines, more).map(({ of, ...line }) => (of && (line.ask || line.kind === 'ingredient') ? { ...line, strip: stripOf(of) } : line))
+      const sorted = sortPhoto(lines, more).map(({ of, ...line }) => (of ? { ...line, strip: stripOf(of) } : line))
       const now = typing.read('found')
       if (!sorted.some((line) => line.kind !== 'skip')) said = 'No text was found in this photo. Try one that is sharper, or closer to the page.'
       // Reading takes a while, and other things may have been brought in or added.
