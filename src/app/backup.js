@@ -10,13 +10,15 @@
 // - Everyone's first book has the same id, so a copy from someone else must not
 //   rename yours.
 // - Version 1 had one book, with its binder in `binder`. It must still open.
+// - Version 3 added brands. Raise the version when an older app would lose or
+//   refuse something new.
 // - The file comes from outside, so it is checked before anything is saved.
 import * as v from 'valibot'
 import { Binder } from './binder.js'
 import { all, first, usualName } from './books.js'
 import { checkBook, freeId } from '../engine/recipe.js'
 
-const version = 2
+const version = 3
 const filled = v.pipe(v.string(), v.nonEmpty())
 const Copy = v.object({
   app: v.literal('CookToBook'),
@@ -27,6 +29,7 @@ const Copy = v.object({
   binders: v.fallback(v.optional(v.record(v.string(), v.fallback(v.optional(Binder), undefined)), {}), {}),
   choices: v.strictObject({
     picks: v.record(v.string(), v.string()),
+    brands: v.fallback(v.optional(v.record(v.string(), v.boolean())), undefined),
     own: v.array(v.strictObject({ names: v.tuple([filled]), grams: v.pipe(v.number(), v.finite(), v.gtValue(0)), amount: v.literal(1), unit: v.literal('cup'), liquid: v.literal(true) })),
   }),
 })
@@ -101,7 +104,7 @@ export function mergeCopy(copy, { records, choices, books, binders = {} }) {
     records: changes,
     ...(newShelf && { books: shelf }),
     ...(newer.length && { binders: Object.fromEntries(newer) }),
-    choices: { picks: { ...copy.choices.picks, ...choices.picks }, own: [...choices.own, ...copy.choices.own.filter((entry) => !names.has(entry.names[0]))] },
+    choices: { ...((copy.choices.brands ?? choices.brands) && { brands: { ...copy.choices.brands, ...choices.brands } }), picks: { ...copy.choices.picks, ...choices.picks }, own: [...choices.own, ...copy.choices.own.filter((entry) => !names.has(entry.names[0]))] },
     count,
   }
 }

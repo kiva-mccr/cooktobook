@@ -13,8 +13,8 @@
 // - What is being typed is kept in localStorage until it is saved, because
 //   phones close pages in the background.
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { addPicks, noChoices, pickFor, reweigh } from '../engine/check.js'
-import { freeId, makeRecipe, reviseRecipe, settleNotes, typedText } from '../engine/recipe.js'
+import { addPicks, learnBrands, noChoices, pickFor, reweigh } from '../engine/check.js'
+import { freeId, makeRecipe, reviseRecipe, rulesOf, settleNotes, typedText } from '../engine/recipe.js'
 import { makeCopy, mergeCopy, readCopy, rename } from './backup.js'
 import { wholeBinder } from './binder.js'
 import { all, isIn, shelfOf, withBook } from './books.js'
@@ -71,11 +71,11 @@ function fillIn(records, choices) {
   let lines = 0
   const changed = []
   for (const record of records) {
-    const { measures } = record.book.recipes[0]
+    const rules = rulesOf(record.book.recipes[0])
     let some = false
     const ingredients = record.book.ingredients.map((line) => {
       if (line.status !== 'flagged' || !pickFor(line, choices)) return line
-      const next = reweigh(line, { measures, choices })
+      const next = reweigh(line, { ...rules, choices })
       if (next.status !== 'weighed') return line
       some = true
       lines++
@@ -180,7 +180,8 @@ export function App() {
     setDraft({ ...base, books: placeOf(slotOf(key)), book, typed: true })
     go('check')
   }
-  async function saveChecked({ key, books: into, book, choices: picked, from, typed }) {
+  async function saveChecked({ key, books: into, book, choices: chosen, from, typed, branded = [] }) {
+    const picked = branded.length ? learnBrands(chosen, book.ingredients.filter((line) => branded.includes(line.id))) : chosen
     const old = records.find((r) => r.key === key)
     // Notes are never changed in a draft, so the saved ones count.
     const notes = settleNotes(old ? old.book.notes : book.notes, book)
@@ -226,13 +227,13 @@ export function App() {
       for (const key of keys) typing.write(key, null)
       setDraft((now) => (keys.includes(now?.key) ? null : now))
       go('recipes')
-      main.current.focus({ preventScroll: true }) // The button is gone.
+      main.current?.focus({ preventScroll: true }) // The button is gone.
       return true
     })
   async function takeOut(keys) {
     const what = keys.length === 1 ? `“${records.find((r) => r.key === keys[0]).book.recipes[0].title}”` : counted(keys.length)
     if (!(await sortRecipes(keys.map((key) => [key, false]), here.id, `Took ${what} out of ${here.name}. Still under All recipes.`))) return false
-    main.current.focus({ preventScroll: true })
+    main.current?.focus({ preventScroll: true })
     return true
   }
   function openBook(id) {
@@ -269,11 +270,11 @@ export function App() {
     const back = async () => {
       if (!(await keepBooks((list) => list.toSpliced(at, 0, here), 'Put back.', { binders: { [here.id]: binder } }))) return
       openBook(here.id)
-      main.current.focus({ preventScroll: true })
+      main.current?.focus({ preventScroll: true })
     }
     if (!(await keepBooks((list) => list.filter((b) => b.id !== here.id), `Deleted the book “${here.name}”, but not its recipes.`, { binders: { [here.id]: null }, undo: back }))) return
     openBook(all.id)
-    main.current.focus({ preventScroll: true }) // The button is gone.
+    main.current?.focus({ preventScroll: true }) // The button is gone.
   }
   async function chooseRecipes(moves) {
     if (!moves.length || (await sortRecipes(moves, here.id, 'Saved on this device.'))) go('recipes')

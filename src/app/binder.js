@@ -13,21 +13,22 @@
 // - Making a PDF only sets `made`. It becomes `now` when the user says that the
 //   sheets are in the binder, because a site cannot see the printer.
 import * as v from 'valibot'
-import { bookPages, byName, measuring, sectionKinds } from '../book/pages.js'
+import { bookPages, byName, measuring, sectionKinds, Units } from '../book/pages.js'
+import { isDrink } from '../engine/recipe.js'
 import { measureNames } from '../engine/weigh.js'
 import { wholeBook } from './store.js'
 
 const Pages = v.strictObject({
-  look: v.strictObject({ style: v.picklist(['kitchen-legible', 'editorial']), paper: v.picklist(['us-letter', 'a4']), notes: v.array(v.picklist(['story', 'tip', 'warning'])), sections: v.optional(v.picklist(sectionKinds), 'none') }),
+  look: v.strictObject({ style: v.picklist(['kitchen-legible', 'editorial']), paper: v.picklist(['us-letter', 'a4']), notes: v.array(v.picklist(['story', 'tip', 'warning'])), sections: v.optional(v.picklist(sectionKinds), 'none'), units: v.optional(Units) }),
   // One for each recipe, by the key of its record.
-  sheets: v.record(v.string(), v.strictObject({ title: v.string(), chapter: v.string(), measures: v.picklist(measureNames), print: v.string() })),
+  sheets: v.record(v.string(), v.strictObject({ title: v.string(), chapter: v.string(), measures: v.picklist(measureNames), kind: v.optional(v.picklist(['food', 'drink'])), print: v.string() })),
   contents: v.boolean(), // false: printed before there was a contents sheet for each chapter
   indexes: v.boolean(), // whether they are up to date
 })
 export const Binder = v.strictObject({ now: v.nullable(Pages), made: v.nullable(Pages), changed: v.pipe(v.string(), v.isoTimestamp()) })
 
 const idOf = (record) => record.book.recipes[0].id
-const lookOf = ({ style, paper, notes, sections = 'none' }) => ({ style, paper, notes, sections })
+const lookOf = ({ style, paper, notes, sections = 'none', units }) => ({ style, paper, notes, sections, ...(units && { units }) })
 
 function sheetsOf(records, look) {
   if (!records.length) return {}
@@ -40,7 +41,7 @@ function sheetsOf(records, look) {
         const plain = (rows) => rows.map(({ id, ...row }) => row)
         const sheet = { chapter: name, ...rest, ingredients: plain(ingredients), steps: plain(steps), notes: notes.map((n) => ({ ...n, on: place.get(n.on) ?? null })) }
         const { key, book } = recordOf.get(id)
-        return [key, { title: rest.title, chapter: name, measures: book.recipes[0].measures, print: JSON.stringify(sheet) }]
+        return [key, { title: rest.title, chapter: name, measures: book.recipes[0].measures, ...(isDrink(book.recipes[0]) && { kind: 'drink' }), print: JSON.stringify(sheet) }]
       }),
     ),
   )
@@ -55,7 +56,7 @@ function contentsOf(sheets) {
   return new Map([...chapters].map(([name, titles]) => [name, titles.sort(byName)]))
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
-const measuresOf = (sheets) => Object.values(sheets).map(({ title, measures }) => ({ title, measures })).sort((a, b) => byName(a.title, b.title))
+const measuresOf = (sheets) => Object.values(sheets).map(({ title, measures, kind }) => ({ title, measures, ...(kind && { kind }) })).sort((a, b) => byName(a.title, b.title))
 
 /**
  * What to print and take out so that the binder `now` holds these recipes. `off`
@@ -95,7 +96,7 @@ export function binderChanges(now, records, { off = [], indexes = false } = {}) 
   const inFront = (name) => kind !== 'list' || !name
   const sections = { none: [], name: [...lists.keys()].filter((name) => name && !had.has(name)), list: changedLists.map((c) => c.name).filter(Boolean) }[kind]
   const sectionsOut = { none: [], name: [...had.keys()].filter((name) => name && !lists.has(name)), list: listsOut.filter(Boolean) }[kind]
-  const measures = same(measuring(measuresOf(now.sheets)), measuring(measuresOf(after))) ? [] : measuresOf(after)
+  const measures = same(measuring(measuresOf(now.sheets), now.look.units), measuring(measuresOf(after), now.look.units)) ? [] : measuresOf(after)
 
   const chosen = print.filter((item) => item.on)
   const idFor = new Map(records.map((record) => [record.key, idOf(record)]))

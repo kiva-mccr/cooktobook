@@ -10,18 +10,21 @@
 // - Salt is the exception: the same word can mean another grain size in the next
 //   recipe. So a pick for salt counts in its own recipe only. It is never saved
 //   with the picks, but read back from the recipe's lines by withSalts().
+// - A brand is part of what a pick is remembered under, so "King Arthur flour" is
+//   asked about once and "flour" never. `brands` holds which words the user said
+//   are a brand (true) or are not (false).
 // - The user's own weights are only ever used through a pick, so their names are
 //   marked and never equal one in the table. They count as liquids, so "8 oz" of
 //   them is asked about and never taken for a weight.
-import { parseLine } from './parse-line.js'
-import { afterIngredient, entryName, weigh } from './weigh.js'
+import { cutOut, parseLine, saidAs } from './parse-line.js'
+import { afterIngredient, entryName, plainEntry, weigh, withoutBrand } from './weigh.js'
 import table from './weights.json' with { type: 'json' }
 
-export const partNames = ['quantity', 'unit', 'ingredient', 'preparation']
+export const partNames = ['quantity', 'unit', 'brand', 'ingredient', 'preparation']
 export const noChoices = { picks: {}, own: [] }
 
 // Reasons that picking a match can settle.
-const unmatched = ['not in the table', 'which salt?', 'no figure for this kind', 'no figure for this preparation']
+const unmatched = ['not in the table', 'which salt?', 'no figure for this kind', 'no figure for this preparation', 'new brand']
 export const canMatch = (line) => unmatched.includes(line.reason) || line.match !== null
 
 const amountDoubts = ['inexact measure', 'two amounts', 'two readings of the number', 'each or in total']
@@ -31,7 +34,6 @@ const said = (line, test) =>
     .filter(test)
     .map((m) => line.original.slice(m.start, m.end))
     .join(' ')
-const saidAs = (line, part) => said(line, (m) => m.part === part)
 const amountOf = (line) => said(line, (m) => ['quantity', 'unit'].includes(m.part))
 
 // What may follow an ingredient without changing what a cup of it weighs.
@@ -68,9 +70,12 @@ export const withoutSalts = ({ salts, ...choices }) => choices
 
 /** Everything unsettled about a line, given which parts it now has. */
 export function doubtsOf(line) {
-  const fresh = parseLine(line.original)
+  const brand = saidAs(line, 'brand')
+  const inPlace = parseLine(line.original, { brand })
+  const fresh = inPlace.brand === brand ? inPlace : parseLine(withoutBrand(line).original, { brand: '' })
+  const oneSpace = (text) => text.replace(/\s+/g, ' ')
   const sameAmount = amountOf(line) === amountOf(fresh)
-  const doubts = fresh.doubts.filter((doubt) => doubt === 'inexact measure' || (amountDoubts.includes(doubt) ? sameAmount : line.ingredient === fresh.ingredient))
+  const doubts = fresh.doubts.filter((doubt) => doubt === 'inexact measure' || (amountDoubts.includes(doubt) ? sameAmount : oneSpace(line.ingredient) === oneSpace(fresh.ingredient)))
   if (!sameAmount) {
     if (['quantity', 'unit'].some((part) => line.marks.filter((m) => m.part === part).length > 1)) doubts.push('two amounts')
     const amount = parseAmount(line)
@@ -84,9 +89,9 @@ export function doubtsOf(line) {
 const parseAmount = (line) => parseLine(`${saidAs(line, 'quantity')} ${saidAs(line, 'unit')} x`)
 
 /** Weighs a saved or corrected line again. */
-export const reweigh = (line, { measures, choices = noChoices }) => ({
+export const reweigh = (line, { measures, drink, choices = noChoices }) => ({
   ...line,
-  ...weigh({ ...line, kind: 'ingredient', doubts: doubtsOf(line) }, { measures, extra: choices.own, pick: pickFor(line, choices) }),
+  ...weigh({ ...line, kind: 'ingredient', doubts: doubtsOf(line) }, { measures, drink, extra: choices.own, pick: pickFor(line, choices) }),
 })
 
 /** Says that the text from start to end is this part, or 'none'. */
@@ -96,7 +101,7 @@ export function setPart(line, start, end, part, options) {
     const text = original.slice(m.start, m.end)
     return { ...m, start: m.start + text.length - text.trimStart().length, end: m.end - text.length + text.trimEnd().length }
   }
-  const pieces = line.marks.flatMap((m) => (m.end <= start || m.start >= end ? [m] : [{ ...m, end: Math.max(m.start, start) }, { ...m, start: Math.min(m.end, end) }]))
+  const pieces = cutOut(original, line.marks, { start, end })
   if (part !== 'none') pieces.push({ part, start, end })
   const marks = []
   for (const m of pieces.map(trimmed).filter((m) => m.end > m.start).sort((a, b) => a.start - b.start)) {
@@ -105,6 +110,7 @@ export function setPart(line, start, end, part, options) {
     else marks.push({ ...m })
   }
   const next = { ...line, marks }
+  next.brand = saidAs(next, 'brand')
   next.ingredient = saidAs(next, 'ingredient')
   next.preparation = saidAs(next, 'preparation')
   if (amountOf(next) !== amountOf(line)) {
@@ -134,18 +140,33 @@ export function addOwn(choices, line, grams) {
 export const ownMark = ' (my own weight)'
 const isOwnSalt = (entry) => saltWord.test(entry.names[0])
 
+/** Remembers which words are a brand, from lines whose brand the user changed. */
+export function learnBrands(choices, lines) {
+  const brands = { ...choices.brands }
+  for (const { original, brand } of lines) {
+    const guess = parseLine(original, { known: brands }).brand
+    if (guess === brand) continue
+    if (guess) brands[guess] = false
+    if (brand) brands[brand] = true
+  }
+  return { ...choices, brands }
+}
+
 /** Adds the picks made between `before` and `after` to the latest choices. */
 export function addPicks(latest, before, after) {
   const picks = Object.entries(after.picks).filter(([key, name]) => before.picks[key] !== name)
   const own = after.own.filter((entry) => !before.own.includes(entry))
   const names = own.map((entry) => entry.names[0])
-  return { picks: { ...latest.picks, ...Object.fromEntries(picks) }, own: [...latest.own.filter((entry) => !names.includes(entry.names[0])), ...own] }
+  const brands = Object.entries(after.brands ?? {}).filter(([name, is]) => before.brands?.[name] !== is)
+  return { brands: { ...latest.brands, ...Object.fromEntries(brands) }, picks: { ...latest.picks, ...Object.fromEntries(picks) }, own: [...latest.own.filter((entry) => !names.includes(entry.names[0])), ...own] }
 }
 
 const words = (text) => (text.toLowerCase().match(/\p{L}{3,}/gu) ?? []).map((word) => word.replace(/(?<=[^s])s$/, ''))
 
 /** Table entries whose name has the ingredient's main word, best first. */
 export function suggest(line, { own }) {
+  const plain = line.reason === 'new brand' && plainEntry(line, own)
+  if (plain) return [plain, ...suggest({ ...withoutBrand(line), reason: '' }, { own }).filter((entry) => entry !== plain)]
   const main = words(line.ingredient).at(-1)
   const wanted = new Set(words(pickKey(line)))
   return [...own, ...table]

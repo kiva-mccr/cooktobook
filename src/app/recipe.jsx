@@ -6,11 +6,12 @@
 import { useState } from 'preact/hooks'
 import { batchLine, batchName, batchNote, batchYield, withFractions } from '../book/pages.js'
 import { parseLine } from '../engine/parse-line.js'
-import { newId, settleNotes } from '../engine/recipe.js'
+import { isDrink, newId, settleNotes } from '../engine/recipe.js'
 import { linkTo } from './app.jsx'
 import { remembered } from './book.jsx'
 import { Choice } from './choice.jsx'
 import { fileName, MakeButton, useMaker } from './maker.jsx'
+import { keepUnits, myUnits, UnitChoice } from './units.jsx'
 
 // The x keeps them in this order: an object puts plain numbers first.
 const sizes = { 'x0.5': '½×', x1: 'As written', 'x1.5': '1½×', x2: '2×', x3: '3×', other: 'Other' }
@@ -23,12 +24,12 @@ const kinds = { story: 'Story', tip: 'Tip', warning: 'Warning' }
 
 // Give it a `key` that holds everything the page depends on, so that an outdated
 // PDF is never offered.
-function Print({ book, batch, disabled, look }) {
+function Print({ book, batch, disabled, look, units }) {
   const maker = useMaker()
   const name = batch === 1 ? '' : batchName(batch).toLowerCase()
   const make = () => {
     const { style, paper, notes } = remembered(look)
-    return maker.make(book, { style, paper, notes, binding: 'binder', batch })
+    return maker.make(book, { style, paper, notes, units, binding: 'binder', batch })
   }
   return (
     <div class="field" role="status">
@@ -52,12 +53,13 @@ export function Recipe({ book, look, books, inBooks, onBooks, start, onType, onN
   const [typedSize, setTypedSize] = useState('')
   const own = readSize(typedSize)
   const batch = size === 'other' ? own ?? 1 : Number(size.slice(1))
+  const [units, setUnits] = useState(myUnits)
   const [adding, setAdding] = useState(false)
   // The note being written. It outlives a reload, but not the line it is on.
   const [note, show] = useState(() => start && settleNotes([start], book)[0])
   const setNote = (next) => (show(next), onType(next))
   const inOrder = (rows) => [...rows].sort((a, b) => a.order - b.order)
-  const lines = inOrder(book.ingredients).map((line) => ({ ...batchLine(line, batch, recipe.measures), original: line.original }))
+  const lines = inOrder(book.ingredients).map((line) => ({ ...batchLine(line, batch, { units, measures: recipe.measures }), original: line.original }))
   const waiting = book.ingredients.filter((i) => i.status === 'flagged').length
 
   async function put(e) {
@@ -127,8 +129,13 @@ export function Recipe({ book, look, books, inBooks, onBooks, start, onType, onN
         </div>
         {size === 'other' && own === null && <p class={typedSize.trim() ? 'wrong' : 'soft'}>Type a number from 0.1 to 20, such as 1.25 or 1 1/4.</p>}
         {batch !== 1 && <p class="soft">{batchNote} Your saved recipe stays the same.</p>}
-        <Print key={JSON.stringify([batch, book, look])} book={book} look={look} batch={batch} disabled={size === 'other' && own === null} />
+        <Print key={JSON.stringify([batch, book, look, units])} book={book} look={look} units={units} batch={batch} disabled={size === 'other' && own === null} />
       </section>
+      {lines.length > 0 && (
+        <UnitChoice kinds={[isDrink(recipe) ? 'drink' : 'food']} units={units} onChange={(next) => (setUnits(next), keepUnits(next))}>
+          <small>For every recipe on this device. The recipe stays as you typed it.</small>
+        </UnitChoice>
+      )}
       {books && (
         <div class="field">
           In these books
@@ -145,7 +152,7 @@ export function Recipe({ book, look, books, inBooks, onBooks, start, onType, onN
                 {heading(lines, i)}
                 <li key={line.id}>
                   <div class="line-row">
-                    <span>{line.before}{line.grams && <strong> {line.grams}</strong>}{line.after}</span>
+                    <span>{line.before}{line.grams && <strong>{line.alone && /^$|\($/.test(line.before) ? '' : ' '}{line.grams}</strong>}{line.after}</span>
                     {plus(line.id, line.original)}
                   </div>
                   {line.flag && <p class="flag check">{line.flag}</p>}

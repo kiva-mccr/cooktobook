@@ -28,6 +28,7 @@ const Recipe = v.strictObject({
   cookTime: text,
   source: text,
   measures: v.picklist(measureNames),
+  kind: v.optional(v.picklist(['food', 'drink'])), // missing in recipes from before there were drinks
   photo: text, // reserved
 })
 
@@ -42,13 +43,14 @@ const Ingredient = v.strictObject({
   unit: v.nullable(filled),
   size: measure,
   also: measure,
+  brand: v.optional(text), // missing in lines from before there were brands
   ingredient: text,
   preparation: text,
-  marks: v.array(v.strictObject({ part: v.picklist(['quantity', 'unit', 'ingredient', 'preparation']), start: v.pipe(v.number(), v.integer()), end: v.pipe(v.number(), v.integer()) })),
+  marks: v.array(v.strictObject({ part: v.picklist(['quantity', 'unit', 'brand', 'ingredient', 'preparation']), start: v.pipe(v.number(), v.integer()), end: v.pipe(v.number(), v.integer()) })),
   match: v.nullable(filled), // the table entry it was weighed with
   grams: amount,
   gramsMax: amount,
-  status: v.picklist(['weighed', 'given', 'skipped', 'flagged']),
+  status: v.picklist(['weighed', 'given', 'poured', 'skipped', 'flagged']), // poured: in a drink, has millilitres and no weight
   reason: text, // why there is no weight
 })
 
@@ -63,6 +65,10 @@ const Note = v.strictObject({
 })
 
 const Book = v.strictObject({ recipes: v.array(Recipe), ingredients: v.array(Ingredient), steps: v.array(Step), notes: v.array(Note) })
+
+export const isDrink = (recipe) => recipe.kind === 'drink'
+/** What weigh() has to know about a recipe. */
+export const rulesOf = (recipe) => ({ measures: recipe.measures, drink: isDrink(recipe) })
 
 export const newId = () => crypto.randomUUID().slice(0, 8)
 const slug = (title) =>
@@ -87,19 +93,19 @@ const lines = (value) => value.split(/\r?\n/).map((line) => line.trim()).filter(
  */
 export function makeRecipe({ title, ingredients = '', steps = '', ...details }, { taken = [], choices = noChoices } = {}) {
   const id = freeId(slug(title), taken)
-  const recipe = { id, title, intro: '', category: '', yield: '', prepTime: '', cookTime: '', source: '', measures: 'us', photo: '', ...details }
+  const recipe = { id, title, intro: '', category: '', yield: '', prepTime: '', cookTime: '', source: '', measures: 'us', kind: 'food', photo: '', ...details }
   if (!measureNames.includes(recipe.measures)) throw new Error(`Unknown measures "${recipe.measures}". Use one of: ${measureNames.join(', ')}.`)
   const rows = []
   let section = ''
-  const typed = lines(ingredients).map((line) => parseLine(line))
+  const typed = lines(ingredients).map((line) => parseLine(line, { known: choices.brands }))
   typed.forEach(({ kind, doubts, ...parts }, i) => {
     if (kind === 'section') {
       const next = typed[i + 1]
       if (next && next.kind !== 'section') return (section = parts.ingredient)
       // A heading with nothing under it is kept as a line of its own.
-      Object.assign(parts, { ingredient: '', preparation: '', marks: [] })
+      Object.assign(parts, { brand: '', ingredient: '', preparation: '', marks: [] })
     }
-    rows.push({ id: newId(), recipeId: recipe.id, order: rows.length + 1, section, ...parts, ...weigh({ kind, doubts, ...parts }, { measures: recipe.measures, extra: choices.own, pick: pickFor(parts, choices) }) })
+    rows.push({ id: newId(), recipeId: recipe.id, order: rows.length + 1, section, ...parts, ...weigh({ kind, doubts, ...parts }, { ...rulesOf(recipe), extra: choices.own, pick: pickFor(parts, choices) }) })
   })
   return {
     recipes: [recipe],
@@ -164,8 +170,8 @@ export function reviseRecipe(old, typed, { choices = noChoices, ...rest } = {}) 
     if (!before) return { ...line, recipeId: was.id }
     if (before.original !== line.original) return { ...line, recipeId: was.id, id: before.id }
     const kept = { ...before, order: line.order, section: line.section }
-    const sameCups = recipe.measures === was.measures || ['left as written', 'heading'].includes(kept.reason)
-    return sameCups ? kept : reweigh(kept, { measures: recipe.measures, choices: options.choices })
+    const sameCups = (recipe.measures === was.measures && isDrink(recipe) === isDrink(was)) || ['left as written', 'heading'].includes(kept.reason)
+    return sameCups ? kept : reweigh(kept, { ...rulesOf(recipe), choices: options.choices })
   })
   const steps = next.steps.map((step) => ({ ...step, recipeId: was.id, id: stepOf.get(step)?.id ?? step.id, section: stepOf.get(step)?.section ?? '' }))
   return { recipes: [recipe], ingredients, steps, notes: settleNotes(old.notes, { ingredients, steps }) }

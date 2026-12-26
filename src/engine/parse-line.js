@@ -1,5 +1,5 @@
 // Purpose: reads one typed ingredient line and says which part is which:
-// quantity, unit, ingredient, preparation. No weights here.
+// quantity, unit, brand, ingredient, preparation. No weights here.
 //
 // Numbers, units and ranges come from the parse-ingredient library. This file
 // adds what it lacks: preparation, where each part sits, sums such as
@@ -13,8 +13,11 @@
 // - An amount at the end, "tahini (1 c)", is read by moving it to the front, so
 //   that every rule and doubt applies to it as well. Then the quantity and unit
 //   marks come after the ingredient: do not assume the amount comes first.
+// - The brand is taken out last. It can be in front of the ingredient, inside it
+//   or after it, so an ingredient can have two marks.
 // - Order matters in the word lists: longer phrases come before shorter ones.
 import { convertUnit, extractMeasurements, parseIngredient, unitsOfMeasure } from 'parse-ingredient'
+import { findBrand } from './brands.js'
 
 const count = (short, plural, alternates = []) => ({ short, plural, alternates, type: 'count' })
 
@@ -26,16 +29,22 @@ const extraUnits = {
   teaspoon: { ...unitsOfMeasure.teaspoon, alternates: [...unitsOfMeasure.teaspoon.alternates, 't.', 'tsps', 'tsps.'] },
   gram: { ...unitsOfMeasure.gram, alternates: [...unitsOfMeasure.gram.alternates, 'gr', 'gr.', 'gm', 'gms'] },
   liter: { ...unitsOfMeasure.liter, alternates: [...unitsOfMeasure.liter.alternates, 'litre', 'litres'] },
+  barspoon: count('barspoon', 'barspoons', ['bar spoon', 'bar spoons', 'bar-spoon', 'bar-spoons', 'bsp', 'bsp.']),
   bottle: count('bottle', 'bottles'),
+  centiliter: { short: 'cl', plural: 'centiliters', alternates: ['cL', 'cl.', 'centilitre', 'centilitres'], type: 'volume', conversionFactor: 10 },
   envelope: count('envelope', 'envelopes'),
   fillet: count('fillet', 'fillets'),
   handful: count('handful', 'handfuls'),
   jar: count('jar', 'jars'),
+  jigger: count('jigger', 'jiggers'),
   loaf: count('loaf', 'loaves'),
   packet: count('packet', 'packets'),
+  part: count('part', 'parts'),
   rib: count('rib', 'ribs'),
   sheet: count('sheet', 'sheets'),
+  shot: count('shot', 'shots'),
   slice: count('slice', 'slices'),
+  splash: count('splash', 'splashes'),
   stalk: count('stalk', 'stalks'),
   strip: count('strip', 'strips'),
   tin: count('tin', 'tins'),
@@ -131,7 +140,7 @@ const startsAmount = new RegExp(`^(?:(?:about|approximately|around) )?(?:[\\d.¼
 
 // "tahini (1 c)" or "flour, 2 cups", read as "1 c tahini" and "2 cups flour".
 // Null when the end of the line is not an amount and nothing else.
-function amountLast(original) {
+function amountLast(original, brands) {
   const from = original.match(/^[\s•*·▢☐-]*/)[0].length
   for (const cut of original.matchAll(/\s*(?:(\()|(?<!\d),|,(?=\s)|\s[–—-](?=\s))\s*/g)) {
     const at = cut.index + cut[0].length
@@ -140,7 +149,7 @@ function amountLast(original) {
     if (!front || original.length - at > 40 || !startsAmount.test(original.slice(at))) continue
     const [, amount, unsure] = original.slice(at).match(cut[1] ? /^(.*?)\s*(\?)?\s*\)[\s.]*$/ : /^(.*?)\s*(\?)?\s*$/) ?? []
     if (!amount) continue
-    const read = parseLine(`${amount} ${front}`, { moved: true })
+    const read = parseLine(`${amount} ${front}`, { moved: true, ...brands })
     const isAmount = (m) => m.start < amount.length
     // The amount holds nothing but numbers and units, and maybe the writer's own
     // second measure: "2 cups (240 g)", not "1 cup (brown)".
@@ -159,7 +168,29 @@ function amountLast(original) {
   return null
 }
 
-export function parseLine(original, { moved = false } = {}) {
+/** The text a line has marked as this part. */
+export const saidAs = ({ original, marks }, part) =>
+  marks
+    .filter((m) => m.part === part)
+    .sort((a, b) => a.start - b.start)
+    .map((m) => original.slice(m.start, m.end))
+    .join(' ')
+
+/** The marks without the text from start to end, and without loose punctuation. */
+export function cutOut(original, marks, { start, end }) {
+  const trimmed = (m) => {
+    let { start: from, end: to } = m
+    while (from < to && /[\s,;)]/.test(original[from])) from++
+    while (to > from && /[\s,;(]/.test(original[to - 1])) to--
+    return { ...m, start: from, end: to }
+  }
+  return marks
+    .flatMap((m) => (m.end <= start || m.start >= end ? [m] : [trimmed({ ...m, end: Math.max(m.start, start) }), trimmed({ ...m, start: Math.min(m.end, end) })]))
+    .filter((m) => m.end > m.start)
+}
+
+/** `known` and `brand` are explained at findBrand(). */
+export function parseLine(original, { moved = false, ...brands } = {}) {
   const { text, chars, between: loosened } = tidy(original)
   const result = {
     original,
@@ -169,6 +200,7 @@ export function parseLine(original, { moved = false } = {}) {
     unit: null,
     size: null, // what one container holds: { quantity, unit }
     also: null, // the writer's own second measure: { quantity, unit }
+    brand: '',
     ingredient: '',
     preparation: '',
     marks: [],
@@ -249,7 +281,7 @@ export function parseLine(original, { moved = false } = {}) {
     at += fromSome[0].length
   }
   if (result.quantity === null && !result.unit) {
-    const last = !moved && amountLast(original)
+    const last = !moved && amountLast(original, brands)
     if (last) return last
     if (unplaced.test(text)) doubt('number left over')
   }
@@ -326,6 +358,16 @@ export function parseLine(original, { moved = false } = {}) {
   if (end < text.length) {
     const from = skip(end, /^[\s,;–—-]+/)
     result.preparation = [result.preparation, mark('preparation', from, text.length)].filter(Boolean).join(', ')
+  }
+
+  const named = result.marks.find((m) => m.part === 'ingredient')
+  const brand = named && findBrand(original, named.start, named.end, brands)
+  if (brand) {
+    result.marks = cutOut(original, result.marks, brand)
+    result.marks.push({ part: 'brand', ...brand })
+    result.brand = original.slice(brand.start, brand.end)
+    result.ingredient = saidAs(result, 'ingredient')
+    result.preparation = saidAs(result, 'preparation')
   }
 
   // "2 cups flour (300 g)": the writer's own weight, after the name.
