@@ -1,0 +1,195 @@
+// @vitest-environment jsdom
+// Purpose: connects to Dropbox, moves and follows the way a person does, with
+// stand-ins for both services. Dropbox's sign-in page is skipped: the test comes
+// back from it with a code.
+import 'fake-indexeddb/auto'
+import { act, cleanup, configure, render, screen, waitFor } from '@testing-library/preact'
+import userEvent from '@testing-library/user-event'
+import { webcrypto } from 'node:crypto'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { load, newRecord, save } from '../src/app/store.js'
+import { makeRecipe } from '../src/engine/recipe.js'
+import { makeDropbox } from './data/dropbox.js'
+import { makeGoogle } from './data/google.js'
+
+vi.mock('../src/book/pdf.js', () => ({ makePdf: vi.fn() }))
+vi.stubEnv('VITE_GOOGLE_CLIENT_ID', 'an-id')
+vi.stubEnv('VITE_DROPBOX_APP_KEY', 'a-key')
+if (!globalThis.crypto.subtle) vi.stubGlobal('crypto', webcrypto)
+const { App } = await import('../src/app/app.jsx')
+const { dropbox: ours } = await import('../src/app/dropbox.js')
+
+configure({ asyncUtilTimeout: 5000 }) // Packing and unpacking Excel files takes a while.
+const user = userEvent.setup()
+const press = async (name) => user.click(await screen.findByRole('button', { name }))
+const follow = async (name) => user.click(await screen.findByRole('link', { name }))
+const add = (title) => save({ records: [newRecord(makeRecipe({ title, ingredients: '1 cup milk' }))] })
+const open = (address = '/') => {
+  cleanup()
+  history.replaceState(null, '', address)
+  render(<App />)
+}
+let google
+let dropbox
+let went // where the page was sent
+
+beforeEach(async () => {
+  vi.stubGlobal('scrollTo', () => {})
+  localStorage.clear()
+  sessionStorage.clear()
+  google = makeGoogle()
+  dropbox = makeDropbox()
+  went = null
+  ours.go = (url) => (went = new URL(url))
+  vi.stubGlobal('fetch', (url, ...rest) => (new URL(url).hostname.endsWith('dropboxapi.com') ? dropbox : google).fetch(url, ...rest))
+  vi.stubGlobal('google', { accounts: { oauth2: { initTokenClient: (config) => ({ requestAccessToken: () => config.callback({ access_token: 'pass', expires_in: 3599, scope: config.scope }) }), hasGrantedAllScopes: () => true } } })
+  await save({ gone: (await load()).records.map((r) => r.key), drive: null })
+  await add('Soup')
+})
+afterEach(() => act(cleanup))
+
+/** Allows it on Dropbox's page and comes back. */
+async function allow(scope) {
+  await waitFor(() => expect(went).toBeTruthy())
+  const query = went.searchParams
+  dropbox.codes.good = { scope: scope ?? query.get('scope') }
+  open(`/?code=good&state=${query.get('state')}`)
+  went = null
+}
+async function connect() {
+  open()
+  await follow('Keep them in more places')
+  await press('Connect Dropbox')
+  await allow()
+  await screen.findByText(/^Connected\. Your recipes are in your Dropbox\./)
+}
+
+test('connecting to Dropbox asks for our own folder only, and stays connected', async () => {
+  open()
+  await follow('Keep them in more places')
+  await press('Connect Dropbox')
+  await waitFor(() => expect(went).toBeTruthy())
+  expect(went.origin + went.pathname).toBe('https://dropbox.com/oauth2/authorize')
+  expect(Object.fromEntries(went.searchParams)).toMatchObject({ client_id: 'a-key', response_type: 'code', token_access_type: 'offline', code_challenge_method: 'S256', redirect_uri: `${location.origin}${import.meta.env.BASE_URL}` })
+  expect(dropbox.calls).toEqual([])
+  await allow()
+  await screen.findByText(/^Connected\. Your recipes are in your Dropbox\./)
+  expect(location.search).toBe('')
+  expect(dropbox.tab('Recipes').flat()).toContain('Soup')
+  // Another day, in another tab.
+  sessionStorage.clear()
+  await add('Tea')
+  open()
+  await waitFor(() => expect(dropbox.tab('Recipes').flat()).toContain('Tea'), { timeout: 10000 })
+  await screen.findByRole('button', { name: 'Synced' })
+  expect(google.calls).toEqual([])
+}, 20000)
+
+test('refusing, a code from elsewhere, and too little permission change nothing', async () => {
+  open()
+  await follow('Keep them in more places')
+  await press('Connect Dropbox')
+  await waitFor(() => expect(went).toBeTruthy())
+  dropbox.codes.good = { scope: '' }
+  open('/?code=good&state=not-ours')
+  await screen.findByText(/on this device only/)
+  expect(dropbox.calls).toEqual([])
+
+  await follow('Keep them in more places')
+  await press('Connect Dropbox')
+  await waitFor(() => expect(went).toBeTruthy())
+  open(`/?error=access_denied&state=${went.searchParams.get('state')}`)
+  await screen.findByText('Nothing was changed.')
+  went = null
+
+  await follow('Keep them in more places')
+  await press('Connect Dropbox')
+  await allow('account_info.read')
+  await screen.findByText(/did not give CookToBook permission/)
+  expect([(await load()).drive, dropbox.files]).toEqual([undefined, []])
+})
+
+test('moving from Google Drive to Dropbox, and back again', async () => {
+  open()
+  await follow('Keep them in more places')
+  await press('Connect Google Drive')
+  await screen.findByText(/^Connected\. Your recipes are in your Google Drive/)
+  await follow('Change')
+  await press('Move to Dropbox')
+  await screen.findByText(/your other devices will ask to connect there too/)
+  await press('Cancel')
+  await press('Move to Dropbox')
+  await press('Move')
+  await allow()
+  await screen.findByText(/^Moved\. Your recipes are in your Dropbox\./)
+  expect((await load()).drive.service).toBe('dropbox')
+  expect(google.tab('Settings').find((row) => row[0] === 'moved')).toBeTruthy()
+
+  await follow('Change')
+  await press('Move to Google Drive')
+  await press('Move')
+  await screen.findByText(/^Moved\. Your recipes are in your Google Drive\./)
+  expect(google.files).toHaveLength(1)
+  expect(google.tab('Settings').find((row) => row[0] === 'moved')).toBe(undefined)
+  // It cannot let us in any more.
+  await waitFor(() => expect(dropbox.revoked).toEqual(['pass']))
+  expect(localStorage.getItem('dropbox pass')).toBe(null)
+})
+
+// The other device, as this one sees it.
+async function movedElsewhere() {
+  await connect()
+  const settings = dropbox.tab('Settings')
+  const copy = structuredClone(dropbox.files[0].tabs)
+  settings.push(['moved', JSON.stringify({ service: 'google', seen: {} })])
+  google.files.push({ id: 'file1', appProperties: { cooktobook: 'recipes' }, tabs: copy.map(({ title, cells }, sheetId) => ({ title, cells, sheetId, rowCount: 1000, columnCount: 40 })) })
+  google.tab('Settings').push(['from', JSON.stringify([dropbox.files[0].id])])
+  google.edit('Recipes', ['Soup'], 'intro', 'From the laptop')
+  await add('Tea')
+  open()
+  await screen.findByText('Another device moved your recipes to Google Drive.', undefined, { timeout: 10000 })
+  expect(screen.queryByRole('button', { name: /Sync/ })).toBe(null)
+  expect(dropbox.tab('Recipes').flat()).not.toContain('Tea')
+}
+
+test('when another device moved them, one tap follows', async () => {
+  await movedElsewhere()
+  await press('Connect Google Drive')
+  await screen.findByText(/^Connected\. From your Google Drive: 1 updated\./)
+  expect(google.tab('Recipes').flat()).toContain('Tea')
+  await screen.findByRole('button', { name: 'Synced' })
+}, 20000)
+
+test('or this device stays where it is', async () => {
+  await movedElsewhere()
+  await follow('Choose where')
+  await press('Keep using Dropbox here')
+  await screen.findByRole('button', { name: 'Synced' })
+  expect(dropbox.tab('Recipes').flat()).toContain('Tea')
+  expect(screen.queryByText(/Another device moved/)).toBe(null)
+  expect(google.calls).toEqual([])
+}, 20000)
+
+test('when Dropbox was ended from outside, one tap signs in again', async () => {
+  await connect()
+  dropbox.revoked.push('pass')
+  await press('Synced')
+  await screen.findByText(/^Dropbox ended the connection/)
+  await add('Tea')
+  dropbox.revoked.length = 0
+  await press(/^Sync now/)
+  await allow()
+  await waitFor(() => expect(dropbox.tab('Recipes').flat()).toContain('Tea'))
+  expect((await load()).drive.service).toBe('dropbox')
+}, 20000)
+
+test('disconnecting ends the permission and keeps the recipes', async () => {
+  await connect()
+  await follow('Change')
+  await press('Disconnect')
+  await screen.findByText(/^Disconnected\./)
+  await waitFor(() => expect(dropbox.revoked).toEqual(['pass']))
+  expect((await load()).records).toHaveLength(1)
+  expect(dropbox.tab('Recipes').flat()).toContain('Soup')
+  expect(localStorage.getItem('dropbox pass')).toBe(null)
+})

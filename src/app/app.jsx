@@ -27,7 +27,6 @@ import { Book } from './book.jsx'
 import { BringBox, Found, Paste, SortLines } from './bring.jsx'
 import { Changes } from './changes.jsx'
 import { Checker } from './checker.jsx'
-import { clientId } from './drive.js'
 import { Form, isTyped } from './form.jsx'
 import { Recipe } from './recipe.jsx'
 import { ChooseRecipes, NameBook, Recipes } from './recipes.jsx'
@@ -37,7 +36,8 @@ import { counted } from './select.jsx'
 import { Share, Shared } from './share.jsx'
 import { unpack } from './share.js'
 import { changedRecord, load, newRecord, onOtherTab, save, wholeBook } from './store.js'
-import { Connect, ManyGone, SyncButton, useDrive } from './sync.jsx'
+import { services } from './services.js'
+import { ManyGone, Places, SyncButton, useDrive } from './sync.jsx'
 import { readFile, Unreadable } from './word.js'
 
 // One slot for each recipe being typed, so they never replace each other. This
@@ -204,7 +204,7 @@ export function App() {
     const moved = old ? notes.filter((n, i) => n.on !== old.book.notes[i].on).length : 0
     const text = ({ notes: _, ...rest }) => JSON.stringify(rest)
     const replaced = old && text(old.book) !== text(from.book)
-    // With Google Drive, the change is probably from another device.
+    // With online storage, the change is probably from another device.
     const beside = replaced && drive.on && otherVersion(old, [...records.map(idOf), idOf(saved)])
     const place = shelf.find((b) => isIn(saved, b.id))
     const said = ['Saved on this device.', !old && !isIn(saved, here.id) && `It is in “${place.name}”.`, replaced && (beside ? 'It was changed elsewhere in the meantime, so both versions are kept.' : 'This replaced a change made in the meantime.'), lines > 0 && `${plural(lines, 'line', 'lines')} in other recipes got a weight too.`, moved > 0 && `${plural(moved, 'note', 'notes')} moved to the end, because the line is gone.`]
@@ -478,11 +478,11 @@ export function App() {
     }
     if (at.screen === 'book' && mine.length) return <Book key={here.id} id={here.id} name={here.id === all.id ? undefined : here.name} onName={here.id === all.id ? undefined : nameBook} book={wholeBook(mine)} binder={binder} keyOf={(id) => mine.find((r) => idOf(r) === id)?.key} inBinder={mine.filter((r) => binder?.now?.sheets[r.key]).map(idOf)} onMade={(ids, look) => madePdf(wholeBinder(byId(ids), look))} onFiled={filed} onHave={(ids, look) => filed({ ...wholeBinder(byId(ids), look), contents: false })} />
     if (at.screen === 'changes' && binder?.now) return <Changes key={here.id} records={mine} binder={binder} onMade={madePdf} onFiled={filed} />
-    if (at.screen === 'connect' && clientId && !drive.on) return <Connect drive={drive} onDone={() => go('recipes')} />
+    if (at.screen === 'places' && services.length) return <Places drive={drive} onDone={() => go('recipes')} />
     if (at.screen === 'new') return <NameBook key="new" onName={startBook} />
     if (at.screen === 'rename' && here.id !== all.id) return <NameBook key={here.id} was={here.name} onName={async (name) => (await nameBook(name, `This book is now called “${name}”.`)) && go('recipes')} />
     if (at.screen === 'choose' && here.id !== all.id && records.length) return <ChooseRecipes key={here.id} here={here} everything={records} onSave={chooseRecipes} />
-    return <Recipes drive={clientId ? drive : undefined} shelf={shelf} here={here} everything={records} onOpen={openBook} onDeleteBook={deleteBook} records={mine} binder={binder} onFiled={() => filed(binder.made)} onForget={() => setBinder({ made: null })} onSaveCopy={saveCopy} onOpenCopy={openCopy} onTakeOut={takeOut} onDelete={remove} />
+    return <Recipes drive={services.length ? drive : undefined} shelf={shelf} here={here} everything={records} onOpen={openBook} onDeleteBook={deleteBook} records={mine} binder={binder} onFiled={() => filed(binder.made)} onForget={() => setBinder({ made: null })} onSaveCopy={saveCopy} onOpenCopy={openCopy} onTakeOut={takeOut} onDelete={remove} />
   }
 
   // Where Back goes from a screen: its name and address.
@@ -499,7 +499,7 @@ export function App() {
   const shown = screen()
   // An address that leads nowhere shows the list, so ask what is shown.
   const [name, up] = shown && shown.type !== Recipes ? above() : []
-  const synced = clientId && drive.on && !up
+  const synced = drive.on && !drive.moved && !up
   return (
     <>
       <header class={up && 'stay'}>

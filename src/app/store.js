@@ -10,8 +10,8 @@
 // - `settings` holds the picked matches ("choices"), the list of books ("books":
 //   { id, name, changed }) and what is in each book's printed binder (see
 //   binder.js). The first book's binder is "binder", another's is "binder <id>".
-//   All are missing until there is something to keep. "drive" is what sync.js
-//   remembers, and is gone when Google Drive is not connected.
+//   All are missing until there is something to keep. "drive" is what
+//   exchange.js remembers, and is gone when no online storage is connected.
 // - A save that depends on what is saved goes through update(), which reads and
 //   writes in one transaction.
 // - Raise the version number of openDB when the shape changes, and convert what

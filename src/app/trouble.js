@@ -1,0 +1,12 @@
+// Purpose: what can go wrong between this device and an online storage service.
+
+/** Something the user can understand and mend. `passes`: it may end by itself. */
+export class Trouble extends Error {}
+/** The service no longer lets us in. The message is its id. */
+export class SignedOut extends Error {}
+/** The file was changed since we read it, so nothing was written. */
+export class Overtaken extends Error {}
+
+const passing = (text) => Object.assign(new Trouble(text), { passes: true })
+export const offline = (name) => passing(`${name} cannot be reached. Your changes are safe on this device. Sync again when you are online.`)
+export const busy = (name) => passing(`${name} is busy. Your changes are safe on this device. Try again in a minute.`)

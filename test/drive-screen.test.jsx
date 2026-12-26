@@ -41,8 +41,8 @@ afterEach(() => act(cleanup))
 
 async function connect() {
   open()
-  await user.click(await screen.findByRole('link', { name: 'Connect Google Drive' }))
-  await press('Continue with Google')
+  await user.click(await screen.findByRole('link', { name: 'Keep them in more places' }))
+  await press('Connect Google Drive')
   await screen.findByText(/^Connected\./)
 }
 
@@ -54,8 +54,11 @@ test('connecting puts the recipes in the spreadsheet, and later changes follow b
   expect(google.tab('Recipes').flat()).toContain('Soup')
   expect(asked[0]).toMatchObject({ prompt: 'select_account', scope: 'https://www.googleapis.com/auth/drive.file' })
   await screen.findByRole('button', { name: 'Synced' })
-  await screen.findByText(/in your Google Drive \(cook@example.com\)\. Up to date\./)
+  await screen.findByText(/on this device and in your Google Drive\. Up to date\./)
+  await user.click(await screen.findByRole('link', { name: 'Change' }))
+  await screen.findByText(/^Your recipes are here \(cook@example.com\)\. Up to date\./)
   expect((await screen.findByRole('link', { name: 'Open the spreadsheet' })).href).toBe('https://docs.google.com/spreadsheets/d/file1/edit')
+  await user.click(screen.getByRole('link', { name: /^Back to/ }))
 
   await user.click(await screen.findByRole('link', { name: 'Soup' }))
   await user.click(await screen.findByRole('link', { name: 'Edit' }))
@@ -80,21 +83,23 @@ test('when the hour is over, the button counts what waits, and one tap syncs', a
 test('closing Google’s window, or refusing, changes nothing', async () => {
   window_ = (config) => config.error_callback({ type: 'popup_closed' })
   open()
-  await user.click(await screen.findByRole('link', { name: 'Connect Google Drive' }))
-  await press('Continue with Google')
+  await user.click(await screen.findByRole('link', { name: 'Keep them in more places' }))
+  await press('Connect Google Drive')
   await screen.findByText('Nothing was changed.')
   window_ = (config) => config.error_callback({ type: 'popup_failed_to_open' })
-  await press('Continue with Google')
+  await press('Connect Google Drive')
   await screen.findByText(/blocked Google’s window/)
   window_ = (config) => config.callback({ access_token: 'pass', expires_in: 3599, scope: 'email' })
-  await press('Continue with Google')
+  await press('Connect Google Drive')
   await screen.findByText(/needs your permission/)
   expect([google.calls, (await load()).drive]).toEqual([[], undefined])
 })
 
 test('disconnecting keeps the recipes here and the spreadsheet there', async () => {
   await connect()
+  await user.click(await screen.findByRole('link', { name: 'Change' }))
   await press('Disconnect')
+  await user.click(screen.getByRole('link', { name: /^Back to/ }))
   await screen.findByText(/on this device only/)
   expect((await load()).records).toHaveLength(1)
   expect(google.tab('Recipes').flat()).toContain('Soup')
@@ -153,6 +158,8 @@ test('one failed save does not stop the next', async () => {
   await screen.findByText(/^Syncing did not work/, undefined, { timeout: 15000 })
   IDBObjectStore.prototype.put = put
   await user.click(await screen.findByRole('button', { name: 'Close' }))
+  await user.click(await screen.findByRole('link', { name: 'Change' }))
   await press('Disconnect')
+  await user.click(screen.getByRole('link', { name: /^Back to/ }))
   await screen.findByText(/on this device only/)
 }, 25000)

@@ -17,7 +17,7 @@ Each step should leave something usable on its own.
 - [x] **Removing several recipes** from the list, out of one book or out of all.
 - [x] **Simpler screens:** the recipe before its settings, a book's actions under its name, the usual print choices first, and a weight check that asks its questions first.
 - [x] **Brands and drinks:** a brand on any ingredient, drinks in ounces or millilitres, and everyone picks the units they see and print.
-- [ ] **Google Drive sync,** optional, for your own devices. Built and tested against a stand-in for Google; it stays hidden until the site has a Google id and a real account has been tried.
+- [ ] **Sync through your own online storage,** optional, for your own devices. Google Drive and Dropbox, and moving between them, are built and tested against stand-ins. Each stays hidden until the site has its id and a real account has been tried. Next: OneDrive.
 - [x] **Importers, text:** paste recipes or open a Word file, one or many at once.
 - [ ] **Importers, photos** of printed pages.
 - [x] **Sharing a recipe by link.** The recipe is inside the link, so there is no server.

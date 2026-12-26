@@ -18,7 +18,7 @@
 import { fields, freeId, inOrder, newId } from '../engine/recipe.js'
 import { rename } from './backup.js'
 import { all, booksOf, first, idOf, titleOf, usualName } from './books.js'
-import { Trouble } from './sheet.js'
+import { Trouble } from './trouble.js'
 
 const empty = (value) => value === undefined || value === null || value === '' || (Array.isArray(value) && !value.length)
 const round = (_, value) => (typeof value === 'number' ? Number(value.toPrecision(12)) : value)
