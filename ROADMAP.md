@@ -18,8 +18,9 @@ Each step should leave something usable on its own.
 - [x] **Simpler screens:** the recipe before its settings, a book's actions under its name, the usual print choices first, and a weight check that asks its questions first.
 - [x] **Brands and drinks:** a brand on any ingredient, drinks in ounces or millilitres, and everyone picks the units they see and print.
 - [x] **Your own book style:** lettering or your own font, size, layout, one color and units, by hand or with the help of any AI, by copy and paste.
-- [x] **Swaps and linked recipes:** what can be used instead of an ingredient, with its own weights, and a link to the recipe that makes it. Added with the + or typed as an “or” line.
+- [x] **Swaps and linked recipes:** what can be used instead of an ingredient, with its own weights, and a link to the recipe that makes it. Added to its line or typed as an “or” line.
 - [x] **Suggested swaps:** a short list with named sources, offered while adding a swap.
+- [x] **One way to edit:** the Edit button, then a tap on any line for its words, weight, swaps and notes. Everything as text is still there too.
 - [x] **Your own pages before printing:** the title, contents, a chapter page, a recipe and the index beside the print choices, and the PDF is made in the background.
 - [x] **Light or dark:** the app follows the device, and the sun or moon at the end of the list flips it.
 - [ ] **Sync through your own online storage,** optional, for your own devices. Google Drive, Dropbox and OneDrive, and moving between them, are built and tested against stand-ins. Dropbox can be tried now. Google Drive and OneDrive stay hidden until the site has their ids. Next: real accounts.

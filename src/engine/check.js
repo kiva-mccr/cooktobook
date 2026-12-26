@@ -168,6 +168,20 @@ export function addPicks(latest, before, after) {
   return { brands: { ...latest.brands, ...Object.fromEntries(brands) }, picks: { ...latest.picks, ...Object.fromEntries(picks) }, own: [...latest.own.filter((entry) => !names.includes(entry.names[0])), ...own] }
 }
 
+/** Takes back from the latest choices what was picked between `before` and `after`. Own weights may stay. */
+export function dropPicks(latest, before, after) {
+  const back = (list) => {
+    const now = { ...latest[list] }
+    for (const [key, value] of Object.entries(after[list] ?? {})) {
+      if (before[list]?.[key] === value || now[key] !== value) continue
+      if (before[list] && Object.hasOwn(before[list], key)) now[key] = before[list][key]
+      else delete now[key]
+    }
+    return now
+  }
+  return { ...latest, picks: back('picks'), brands: back('brands') }
+}
+
 const words = (text) => (text.toLowerCase().match(/\p{L}{3,}/gu) ?? []).map((word) => word.replace(/(?<=[^s])s$/, ''))
 
 /** Table entries whose name has the ingredient's main word, best first. */

@@ -56,7 +56,7 @@ header, main { max-width: 912px; margin: auto; padding: 14px 16px; }
 header { display: flex; gap: 12px; justify-content: space-between; align-items: center; min-height: 72px; }
 main { display: grid; gap: 28px; padding-bottom: 72px; }
 header .brand { display: inline-flex; align-items: center; gap: 10px; font: 600 22px var(--serif); text-decoration: none; padding: 8px 0; }
-.brand svg { width: 34px; height: 34px; flex: none; border-radius: 7px; }
+header .brand svg { width: 34px; height: 34px; flex: none; border-radius: 7px; }
 header .btn { flex: none; }
 /* Away from the list, the way back stays in sight */
 .stay { position: sticky; top: 0; z-index: 2; background: var(--bg); }
@@ -103,8 +103,8 @@ textarea { line-height: 1.6; resize: vertical; display: block; }
 .btn.stop { border-color: var(--stop); color: var(--stop); }
 .btn.sure { background: var(--stop); color: var(--on-stop); font-weight: 600; }
 
-/* The message must not cover the question */
-body:has(.act) .toast { bottom: auto; top: 12px; }
+/* The message must not cover the question, or the Save button of a line */
+body:has(.act, .editing) .toast { bottom: auto; top: 12px; }
 
 /* Switching books */
 .switch { position: relative; }
@@ -127,17 +127,11 @@ body:has(.act) .toast { bottom: auto; top: 12px; }
 .two ol > li { counter-increment: step; padding-left: 32px; position: relative; }
 .two ol > li::before { content: counter(step); position: absolute; left: 0; font-weight: 600; }
 .two .heading { padding: 0; }
-.adding li:not(.heading) { min-height: 56px; }
-.line-row { display: flex; gap: 8px; justify-content: space-between; align-items: start; white-space: pre-wrap; }
-.plus { flex: none; width: 44px; height: 44px; margin: -9px 0; border: 1px solid var(--go); color: var(--go); border-radius: 8px; background: var(--card); cursor: pointer; font-weight: 600; }
-.note { display: block; width: 100%; text-align: start; border: 0; background: none; padding: 4px 0; margin-top: 2px; font-size: 16px; line-height: 1.45; cursor: pointer; white-space: pre-wrap; }
-.note:disabled { cursor: default; }
+.note { display: block; padding: 4px 0; margin-top: 2px; font-size: 16px; line-height: 1.45; white-space: pre-wrap; }
+.said-line { white-space: pre-wrap; }
 .note.story { font-style: italic; color: var(--soft); }
 .note.warning { border: 1.5px solid var(--ink); padding: 8px 10px; margin-top: 6px; border-radius: 2px; }
 .whole { margin-top: 18px; }
-.tops .line-row, .whole .line-row { min-height: 56px; padding-top: 12px; }
-.editor { display: grid; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin: 8px 0; }
-
 .choices { display: flex; flex-wrap: wrap; gap: 8px; }
 .choices label { position: relative; cursor: pointer; }
 .choices input { position: absolute; opacity: 0; pointer-events: none; }
@@ -147,15 +141,48 @@ body:has(.act) .toast { bottom: auto; top: 12px; }
 
 /* What can be used instead of an ingredient */
 .swap, .made { width: 100%; padding: 4px 0 4px 18px; font-size: 16px; line-height: 1.45; }
-.swap { display: block; text-align: start; border: 0; background: none; cursor: pointer; white-space: pre-wrap; }
-.swap:disabled { cursor: default; }
+.swap { white-space: pre-wrap; }
 .swap b, .made b { font-weight: 600; color: var(--soft); }
 .made { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .made a { display: inline-block; padding: 8px 0; margin-block: -4px; color: var(--go); font-weight: 600; text-underline-offset: 3px; }
-.editor .field { font-size: 16px; }
 .ideas { display: grid; gap: 6px; }
 .ideas .btn { justify-content: start; text-align: start; font-weight: 400; }
 .ideas .btn small { display: block; }
+
+/* Editing a recipe: every part of it is a row to tap, and opens in place */
+.editing { display: grid; gap: 28px; }
+.editing .two li { padding: 0; }
+.editing .two ol > li { padding-left: 32px; }
+.editing .two ol > li::before { top: 11px; }
+.tap { display: flex; width: 100%; gap: 10px; justify-content: space-between; align-items: center; min-height: 48px; padding: 8px 0; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: start; cursor: pointer; white-space: pre-wrap; }
+.tap > span { flex: 1; }
+/* The title stays a heading, with the button over all of it */
+.over { position: relative; padding-bottom: 8px; padding-right: 28px; }
+.over .tap { position: absolute; inset: 0; }
+.over .tap:hover { background: none; }
+.tap > svg { width: 18px; height: 18px; flex: none; color: var(--go); }
+.tap h3 { margin: 6px 0 0; }
+@media (hover: hover) { .tap:hover { background: var(--ingredient-bg); } }
+.tap .under { display: block; font-size: 16px; padding-left: 18px; }
+.tap .note { padding-left: 0; }
+.tap .warning { padding-left: 10px; }
+.tap u { padding-bottom: 1px; }
+.tap .flag { display: inline-block; margin-left: 6px; }
+.add { width: 100%; min-height: 48px; border: 0; background: none; color: var(--go); font-weight: 600; text-align: start; padding: 8px 0; cursor: pointer; }
+.panel { display: grid; gap: 14px; background: var(--card); border: 1.5px solid var(--go); border-radius: 10px; padding: 14px; margin: 8px 0; }
+.panel:focus { outline: 0; }
+.panel .field { font-size: 16px; }
+.panel .choices { font-weight: 400; }
+.panel .three { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+.panel .start { justify-self: start; }
+.panel .end { border-top: 1px solid var(--line); padding-top: 14px; }
+.editing .two ol > li > .panel { margin-left: -32px; }
+.editing .two ol > li:has(> .panel)::before { visibility: hidden; }
+/* The reading of the line, without a box of its own */
+.panel .line { grid-template-columns: minmax(0, 1fr); font-weight: 400; }
+.panel .line:not(.need) { border: 0; padding: 0; }
+.panel .line .text { font: 17px/1.6 var(--sans); }
+.panel .quiet button span { font: inherit; }
 
 /* The batch size of a recipe */
 .batch { display: grid; gap: 12px; border-block: 1px solid var(--edge); padding-block: 16px; }
