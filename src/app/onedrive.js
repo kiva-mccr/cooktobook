@@ -47,14 +47,17 @@ const send = (url, options) => fetch(url, { ...options, cache: 'no-store' }).cat
   throw offline('OneDrive')
 })
 
+// The clock of this device may be wrong, and what is checked against it is only a name.
+const lenient = (oauth) => ({ ...client, [oauth.clockTolerance]: day / 1000 })
+
 let access // { refresh, token, until }
 async function tokenFor({ refresh }) {
   if (access?.refresh === refresh && access.until > Date.now()) return access.token
   const oauth = await library()
   const answer = await oauth.refreshTokenGrantRequest(server, client, oauth.None(), refresh, { [oauth.customFetch]: send })
   if (answer.status === 429 || answer.status >= 500) throw busy('OneDrive')
-  const { access_token: token, expires_in: seconds = 0 } = await oauth.processRefreshTokenResponse(server, client, answer).catch(() => {
-    throw new SignedOut('onedrive')
+  const { access_token: token, expires_in: seconds = 0 } = await oauth.processRefreshTokenResponse(server, lenient(oauth), answer).catch((error) => {
+    throw error instanceof oauth.ResponseBodyError ? new SignedOut('onedrive') : offline('OneDrive') // Or it broke off halfway.
   })
   access = { refresh, token, until: Date.now() + (seconds - 60) * 1000 }
   return token
@@ -115,9 +118,8 @@ export const onedrive = {
     if (asked.refused) return { pass: null, then: asked.then }
     const oauth = await library()
     const until = Date.now() + day - 60000
-    const lenient = { ...client, [oauth.clockTolerance]: 86400 } // The clock of this device may be wrong.
     const answer = await oauth.authorizationCodeGrantRequest(server, client, oauth.None(), oauth.validateAuthResponse(server, client, query, asked.state), home(), asked.verifier, { [oauth.customFetch]: send })
-    const result = await oauth.processAuthorizationCodeResponse(server, lenient, answer, { requireIdToken: true }).catch(() => {
+    const result = await oauth.processAuthorizationCodeResponse(server, lenient(oauth), answer, { requireIdToken: true }).catch(() => {
       throw new Trouble('Microsoft did not sign you in. Try again.')
     })
     if (!result.refresh_token || !result.scope?.includes(permission)) throw new Trouble('Microsoft did not give CookToBook permission to keep its file. Try again.')

@@ -26,4 +26,4 @@ Edit [weights.json](src/engine/weights.json): one ingredient per line, with its 
 
 ## Online storage
 
-Each service only shows up when the site is built with its id: `VITE_DROPBOX_APP_KEY` (a Dropbox app key), `VITE_GOOGLE_CLIENT_ID` (a Google OAuth client id) or `VITE_ONEDRIVE_CLIENT_ID` (a Microsoft application id). These are public, so they can be in a `.env` file. Never add a secret. To add a service, start with `src/app/services.js`.
+Each service only shows up when the site is built with its id: `VITE_DROPBOX_APP_KEY` (a Dropbox app key), `VITE_GOOGLE_CLIENT_ID` (a Google OAuth client id) or `VITE_ONEDRIVE_CLIENT_ID` (a Microsoft application id). These are public, so they are in `.env.production`, which the tests do not read. Never add a secret. To add a service, start with `src/app/services.js`.

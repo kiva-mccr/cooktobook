@@ -162,3 +162,25 @@ test('a download address at Microsoft Graph gets the key it needs', async () => 
   await press('Synced')
   await screen.findByText('Synced. Everything is up to date.')
 })
+
+test.each([-7200, 7200])('a device whose clock is wrong can connect (%i)', async (seconds) => {
+  cloud.clock = seconds
+  await connect()
+})
+
+test('an answer that breaks off halfway does not end the connection', async () => {
+  await ask()
+  cloud.fail = (path) => cloud.calls.length > 1 && path.endsWith('/token') && 'halfway'
+  await allow({ refresh_token: 'another' }) // Or what an earlier test was given would do.
+  await screen.findByText(/^OneDrive cannot be reached/)
+  expect(localStorage.getItem('onedrive pass')).toBeTruthy()
+})
+
+test('a tab that wakes after a day waits for a tap, without an error', async () => {
+  await connect()
+  const now = Date.now()
+  vi.spyOn(Date, 'now').mockImplementation(() => now + 24 * 60 * 60 * 1000)
+  document.dispatchEvent(new Event('visibilitychange'))
+  await screen.findByRole('button', { name: 'Sync now' })
+  expect(screen.queryByText(/did not work/)).toBe(null)
+})

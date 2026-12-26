@@ -1,7 +1,7 @@
 // Purpose: a stand-in for OneDrive, with the few calls the app makes. It keeps the
 // rows of the Excel files, so tests can look at and change them, and behaves as
 // Microsoft's documentation says. `locks`: whether an upload looks at If-Match,
-// which the documentation leaves open.
+// which the documentation leaves open. `clock`: seconds that theirs is ahead of ours.
 //
 // Rules and pitfalls:
 // - It is not OneDrive. Only a real account shows that sign-in fits.
@@ -12,7 +12,7 @@ const part = (value) => btoa(JSON.stringify(value)).replaceAll('=', '').replaceA
 
 export function makeOneDrive({ account = 'cook@example.com', locks = true } = {}) {
   const files = []
-  const cloud = { files, account, calls: [], fail: null, before: null, after: null, revoked: [], codes: {}, sent: [] }
+  const cloud = { files, account, calls: [], fail: null, before: null, after: null, revoked: [], codes: {}, sent: [], clock: 0 }
   const reply = (body, status = 200) => {
     const file = body instanceof Uint8Array
     // jsdom has a Blob of its own.
@@ -40,14 +40,16 @@ export function makeOneDrive({ account = 'cook@example.com', locks = true } = {}
     cloud.sent.push({ hostname, authorization, cache })
     const failing = cloud.fail?.(pathname, upload)
     if (failing === 'offline') throw new TypeError('Failed to fetch')
+    if (failing === 'halfway') return new Response('{"access', { headers: { 'Content-Type': 'application/json' } })
     if (failing) return refuse('someReason', failing)
     if (hostname === 'login.microsoftonline.com') {
       const form = new URLSearchParams(body)
-      const tokens = { token_type: 'Bearer', access_token: 'short', expires_in: 3600, refresh_token: 'pass', scope: 'openid profile https://graph.microsoft.com/Files.ReadWrite.AppFolder' }
+      const now = Math.floor(Date.now() / 1000) + cloud.clock
+      const about = `${part({ alg: 'RS256', typ: 'JWT' })}.${part({ iss: issuer, aud: form.get('client_id'), sub: 'x', iat: now, nbf: now, exp: now + 3600, preferred_username: cloud.account })}.${part('signature')}`
+      const tokens = { id_token: about, token_type: 'Bearer', access_token: 'short', expires_in: 3600, refresh_token: 'pass', scope: 'openid profile https://graph.microsoft.com/Files.ReadWrite.AppFolder' }
       if (form.get('grant_type') === 'authorization_code') {
         const code = cloud.codes[form.get('code')]
-        const now = Math.floor(Date.now() / 1000)
-        return code && form.get('code_verifier') ? reply({ ...tokens, ...code, id_token: `${part({ alg: 'RS256', typ: 'JWT' })}.${part({ iss: issuer, aud: form.get('client_id'), sub: 'x', iat: now, exp: now + 3600, preferred_username: cloud.account })}.${part('signature')}` }) : reply({ error: 'invalid_grant' }, 400)
+        return code && form.get('code_verifier') ? reply({ ...tokens, ...code }) : reply({ error: 'invalid_grant' }, 400)
       }
       return form.get('refresh_token') === 'pass' && !cloud.revoked.length ? reply(tokens) : reply({ error: 'invalid_grant' }, 400)
     }
