@@ -8,6 +8,7 @@ import userEvent from '@testing-library/user-event'
 import { webcrypto } from 'node:crypto'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { load, newRecord, save } from '../src/app/store.js'
+import { makeCopy } from '../src/app/backup.js'
 import { makeRecipe } from '../src/engine/recipe.js'
 import { makeDropbox } from './data/dropbox.js'
 import { makeGoogle } from './data/google.js'
@@ -95,6 +96,33 @@ test('Sync in the top bar leads to the services until one is connected', async (
   await screen.findByRole('button', { name: 'Synced' })
   expect(screen.queryByRole('link', { name: 'Sync' })).toBe(null)
 }, 20000)
+
+test('while syncing, a backup is restored: deleted recipes come back everywhere, newer ones stay', async () => {
+  await add('Tea')
+  open()
+  await screen.findByText('Open a backup')
+  await connect()
+  open()
+  await screen.findByRole('button', { name: 'Synced' })
+  const before = await load()
+  const backup = new File([makeCopy(before)], 'b.json', { type: 'application/json' })
+  const [soup, tea] = ['Soup', 'Tea'].map((title) => before.records.find((r) => r.book.recipes[0].title === title))
+  const newer = { ...soup, changed: new Date(Date.now() + 1000).toISOString(), book: { ...soup.book, recipes: [{ ...soup.book.recipes[0], title: 'Better soup' }] } }
+  await act(() => save({ records: [newer], gone: [tea.key] }))
+  open()
+  await waitFor(() => {
+    expect(dropbox.tab('Recipes').flat()).toContain('Better soup')
+    expect(dropbox.tab('Recipes').flat()).not.toContain('Tea')
+  }, { timeout: 10000 })
+  await screen.findByRole('button', { name: 'Synced' })
+  await user.upload(await screen.findByLabelText('Restore a backup'), backup)
+  await screen.findByText('Backup restored: 1 added, 1 left alone because yours is newer.')
+  // By itself it would wait until ten seconds after the last sync.
+  await press('Sync now, 1 waiting')
+  await waitFor(() => expect(dropbox.tab('Recipes').flat()).toContain('Tea'))
+  await screen.findByRole('button', { name: 'Synced' })
+  expect((await load()).records.map((r) => r.book.recipes[0].title).sort()).toEqual(['Better soup', 'Tea'])
+}, 40000)
 
 test('refusing, a code from elsewhere, and too little permission change nothing', async () => {
   open()
