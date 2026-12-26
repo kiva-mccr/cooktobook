@@ -57,6 +57,7 @@ test('a font that is missing, broken or mixed is explained', async () => {
   const font = { name: 'x', family: 'X', files: ['0'.repeat(64)], for: 'all' }
   await expect(makePdf(bookOf([sampleRecipe]), options(own({ font })))).rejects.toThrow('not on this device')
   await expect(familyOf([new Uint8Array(500)])).rejects.toThrow('.ttf or .otf')
+  await expect(familyOf([await fontFile('IBMPlexSans-400')])).rejects.toThrow('already uses')
   await expect(familyOf([await fontFile('CourierPrime-400'), await fontFile('Figtree-400')])).rejects.toThrow('different fonts')
 })
 
@@ -80,6 +81,14 @@ test('a pale color gets dark enough to read, and a dark one stays', () => {
   const dark = readable('#ffff00')
   expect(dark).toMatch(/^#[0-9a-f]{6}$/)
   expect(parseInt(dark.slice(1, 3), 16)).toBeLessThan(140)
+})
+
+test('an added font takes the place of ours with the same name', () => {
+  const font = { name: 'x', family: 'Source Serif 4', files: ['0'.repeat(64)], for: 'titles' }
+  const { files } = settingsOf(own({ letters: 'sturdy', font }))
+  expect(files.filter((name) => name.startsWith('SourceSerif4'))).toEqual([])
+  expect(files).toContain('SourceSans3-400')
+  expect(files).toContain('0'.repeat(64))
 })
 
 test('the choices closest to a ready style give the same settings', () => {

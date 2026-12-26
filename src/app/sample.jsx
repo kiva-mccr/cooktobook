@@ -12,7 +12,9 @@ import { bookOf, sampleRecipe } from '../book/sample.js'
 let recipe
 export function Sample({ style, paper, binding, notes, units }) {
   const [state, setState] = useState({}) // { url, share, trouble }
-  const options = JSON.stringify({ style, paper, binding, notes, units, batch: 1 })
+  // The name does not show, and may be empty while it is typed.
+  const look = { ...style, id: 'sample', name: 'sample', changed: '2026-01-01T00:00:00.000Z' }
+  const options = JSON.stringify({ style: look, paper, binding, notes, units, batch: 1 })
   useEffect(() => {
     let wanted = true
     async function make() {

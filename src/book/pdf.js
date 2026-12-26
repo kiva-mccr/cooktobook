@@ -71,6 +71,7 @@ async function typeset(book, options, onProgress, format) {
   compilers[key] ??= start(style.files)
   compilers[key].catch(() => delete compilers[key])
   const compiler = await compilers[key]
+  onProgress?.(1) // Someone else may have been told about the download.
   const { result, diagnostics } = await inTurn(() => {
     compiler.mapShadow('/book.json', new TextEncoder().encode(JSON.stringify({ ...pages, style })))
     return compiler.compile({ mainFilePath: '/book.typ', format, diagnostics: 'full' })
@@ -114,5 +115,6 @@ export async function familyOf(files, onProgress) {
     families.add(info[0].family)
   }
   if (families.size > 1) throw new FontProblem(`These are different fonts: ${[...families].join(', ')}. Add the files of one font.`)
+  if (families.has('IBM Plex Sans')) throw new FontProblem('Every book already uses IBM Plex Sans for some signs, so it cannot be added.')
   return [...families][0]
 }

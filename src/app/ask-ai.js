@@ -32,7 +32,7 @@ export function readAnswer(answer) {
     // An AI may add "- ", "**" or quotes around the parts.
     const [, key, raw] = line.match(/^[\s*\-`"]*(\w+)[*`"]*\s*:[\s*`"]*(.*?)[\s*`",.]*$/) ?? []
     const part = key?.toLowerCase().replace('colour', 'color')
-    const value = raw?.toLowerCase()
+    const value = raw?.toLowerCase().replace(/\s*\(.*$/, '') // "old (old book, light)"
     if (part === 'name') name = raw.slice(0, 40)
     else if (part === 'color') {
       const color = value.match(/#[0-9a-f]{6}(?![0-9a-f])/)?.[0]

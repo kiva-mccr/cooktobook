@@ -10,7 +10,9 @@
 // - Everyone's first book has the same id, so a copy from someone else must not
 //   rename yours.
 // - Version 1 had one book, with its binder in `binder`. It must still open.
-// - Version 3 added brands, version 4 book styles with their fonts (as base64). Raise the version when an older app would lose or
+// - Version 3 added brands, and version 4 notes at the top of a recipe.
+//   Version 5 added book styles with their fonts (as base64). Raise the version
+//   when an older app would lose or
 //   refuse something new.
 // - The file comes from outside, so it is checked before anything is saved.
 import * as v from 'valibot'
@@ -19,7 +21,7 @@ import { all, first, idOf, usualName } from './books.js'
 import { OwnStyle } from '../book/style.js'
 import { checkBook, freeId } from '../engine/recipe.js'
 
-const version = 4
+const version = 5
 const filled = v.pipe(v.string(), v.nonEmpty())
 const Copy = v.object({
   app: v.literal('CookToBook'),

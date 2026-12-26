@@ -17,7 +17,7 @@
 import * as v from 'valibot'
 import { bookPages, byName, measuring, sectionKinds, Units } from '../book/pages.js'
 import { Style } from '../book/style.js'
-import { isDrink } from '../engine/recipe.js'
+import { isDrink, isWhole } from '../engine/recipe.js'
 import { measureNames } from '../engine/weigh.js'
 import { idOf } from './books.js'
 import { wholeBook } from './store.js'
@@ -42,7 +42,7 @@ function sheetsOf(records, look) {
       recipes.map(({ id, print, notes, ingredients, steps, ...rest }) => {
         const place = new Map([...ingredients, ...steps].map((row, i) => [row.id, i]))
         const plain = (rows) => rows.map(({ id, ...row }) => row)
-        const sheet = { chapter: name, ...rest, ingredients: plain(ingredients), steps: plain(steps), notes: notes.map((n) => ({ ...n, on: place.get(n.on) ?? null })) }
+        const sheet = { chapter: name, ...rest, ingredients: plain(ingredients), steps: plain(steps), notes: notes.map((n) => ({ ...n, on: isWhole(n) ? n.on : place.get(n.on) })) }
         const { key, book } = recordOf.get(id)
         return [key, { title: rest.title, chapter: name, measures: book.recipes[0].measures, ...(isDrink(book.recipes[0]) && { kind: 'drink' }), print: JSON.stringify(sheet) }]
       }),

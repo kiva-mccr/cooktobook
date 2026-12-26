@@ -5,8 +5,8 @@
 //   app here to ask an AI, and phones close pages in the background.
 // - A font file is kept on the device as soon as it is added. App removes the
 //   ones no style uses when a style is saved.
-import { useRef, useState } from 'preact/hooks'
-import { addFont, FontProblem } from '../book/own-fonts.js'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { addFont, FontProblem, isVariable } from '../book/own-fonts.js'
 import { black, readable } from '../book/style.js'
 import { readAnswer, request } from './ask-ai.js'
 import { Choice } from './choice.jsx'
@@ -64,22 +64,24 @@ function AskAi({ onFound }) {
   )
 }
 
-function OwnFont({ font, onChange }) {
+function OwnFont({ font, onChange, onBusy }) {
   const [state, setState] = useState('') // what is wrong, or that it is being read
   async function add(e) {
     const files = [...e.target.files]
     e.target.value = ''
     if (!files.length) return
     setState('Reading the font…')
+    onBusy(true)
     try {
       const { familyOf } = await import('../book/pdf.js')
       const bytes = await Promise.all(files.map(async (file) => new Uint8Array(await file.arrayBuffer())))
       const family = await familyOf(bytes)
       onChange({ name: family, family, files: await Promise.all(bytes.map(addFont)), for: font?.for ?? 'titles' })
-      setState('')
+      setState(bytes.length === 1 && isVariable(bytes[0]) ? 'This file holds several weights, and the book uses only its first. For real bold, add the separate files, often in a folder called “static”.' : '')
     } catch (error) {
       setState(error instanceof FontProblem ? error.message : 'The font could not be added. The device may be full or offline. Try again.')
     }
+    onBusy(false)
   }
   return (
     <div class="field">
@@ -99,8 +101,12 @@ function OwnFont({ font, onChange }) {
 export function StyleMaker({ start, was, kinds, page, onType, onSave, onDelete }) {
   const [style, setStyle] = useState(start)
   const [said, setSaid] = useState('')
+  const [busy, setBusy] = useState(false)
   const latest = useRef(start)
+  const open = useRef(true)
+  useEffect(() => () => (open.current = false), [])
   function change(parts) {
+    if (!open.current) return // A font was still being read.
     const next = { ...latest.current, ...parts }
     if (!next.font) delete next.font
     latest.current = next
@@ -128,7 +134,7 @@ export function StyleMaker({ start, was, kinds, page, onType, onSave, onDelete }
           <label class="field">Name<input type="text" maxLength={40} value={style.name} onInput={(e) => change({ name: e.target.value })} /></label>
           {Object.entries(rows).flatMap(([part, [label, options]]) => [
             <div class="field" key={part}>{label}<Choice label={label} options={options} value={style[part]} onChange={(value) => change({ [part]: value })} /></div>,
-            part === 'letters' && <OwnFont key="font" font={style.font} onChange={(font) => change({ font })} />,
+            part === 'letters' && <OwnFont key="font" font={style.font} onChange={(font) => change({ font })} onBusy={setBusy} />,
           ])}
           <div class="field">
             Color of titles and lines
@@ -149,7 +155,7 @@ export function StyleMaker({ start, was, kinds, page, onType, onSave, onDelete }
         </figure>
       </div>
       <div class="bar row">
-        <button class="btn go" onClick={() => onSave(latest.current)}>Save style</button>
+        <button class="btn go" disabled={busy} onClick={() => onSave(latest.current)}>Save style</button>
         {was && <small>A binder you already printed stays in its old style until you print it all again.</small>}
       </div>
     </>

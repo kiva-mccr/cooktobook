@@ -26,6 +26,12 @@ export async function addFont(bytes) {
 }
 export const readFont = async (hash) => (await open()).get('fonts', hash)
 
+/** Whether one file holds several weights: it then has a table called "fvar". */
+export function isVariable(bytes) {
+  const count = (bytes[4] << 8) | bytes[5]
+  return Array.from({ length: count }, (_, i) => String.fromCharCode(...bytes.subarray(12 + i * 16, 16 + i * 16))).includes('fvar')
+}
+
 /** All files as base64, by hash, for a backup. */
 export async function fontsAsText() {
   const db = await open()

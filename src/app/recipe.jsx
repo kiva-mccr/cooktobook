@@ -7,7 +7,7 @@
 import { useState } from 'preact/hooks'
 import { batchLine, batchName, batchNote, batchYield, withFractions } from '../book/pages.js'
 import { parseLine } from '../engine/parse-line.js'
-import { inOrder, isDrink, newId, settleNotes } from '../engine/recipe.js'
+import { inOrder, isDrink, isWhole, newId, settleNotes } from '../engine/recipe.js'
 import { linkTo } from './app.jsx'
 import { remembered, styleOf } from './book.jsx'
 import { Choice } from './choice.jsx'
@@ -69,24 +69,28 @@ export function Recipe({ book, look, binder, styles, books, inBooks, onBooks, st
   const lines = inOrder(book.ingredients).map((line) => ({ ...batchLine(line, batch, { units, measures: recipe.measures }), original: line.original }))
   const waiting = book.ingredients.filter((i) => i.status === 'flagged').length
 
-  async function put(e) {
-    e.preventDefault()
-    const text = note.text.trim()
-    if (!text) return
-    const known = notes.some((n) => n.id === note.id)
-    if (await onNotes(known ? notes.map((n) => (n.id === note.id ? { ...note, text } : n)) : [...notes, { ...note, text }])) setNote(null)
+  const known = notes.find((n) => n.id === note?.id)
+  // It may have been moved elsewhere while its text was being changed here.
+  const place = (known ?? note)?.on
+  async function put(on) {
+    const next = { ...note, on, text: note.text.trim() }
+    if (!next.text) return
+    if (await onNotes(known ? notes.map((n) => (n.id === note.id ? next : n)) : [...notes, next])) setNote(null)
   }
   async function drop() {
     if (await onNotes(notes.filter((n) => n.id !== note.id), 'Note removed.')) setNote(null)
   }
   const editor = () => (
-    <form class="editor" onSubmit={put} key={note.id}>
+    <form class="editor" onSubmit={(e) => (e.preventDefault(), put(place))} key={note.id}>
       <Choice label="Kind of note" options={kinds} value={note.kind} onChange={(kind) => setNote({ ...note, kind })} />
       <textarea rows={3} aria-label="Note" ref={(el) => el && !el.dataset.ready && ((el.dataset.ready = 'yes'), el.focus())} value={note.text} onInput={(e) => setNote({ ...note, text: e.target.value })} />
       <div class="row">
         <button class="btn go" disabled={!note.text.trim()}>Save note</button>
         <button type="button" class="btn plain" onClick={() => setNote(null)}>Cancel</button>
-        {notes.some((n) => n.id === note.id) && <button type="button" class="btn plain" onClick={drop}>Remove</button>}
+        {known && <button type="button" class="btn plain" onClick={drop}>Remove</button>}
+        {known && isWhole(known) && (
+          <button type="button" class="btn plain" disabled={!note.text.trim()} onClick={() => put(place ? null : 'top')}>Move to the {place ? 'end' : 'top'}</button>
+        )}
       </div>
     </form>
   )
@@ -100,7 +104,7 @@ export function Recipe({ book, look, binder, styles, books, inBooks, onBooks, st
           </button>
         ),
       )}
-      {note?.on === on && !notes.some((n) => n.id === note.id) && editor()}
+      {note?.on === on && !known && editor()}
     </>
   )
   const plus = (on, what) =>
@@ -109,6 +113,14 @@ export function Recipe({ book, look, binder, styles, books, inBooks, onBooks, st
         +
       </button>
     )
+  const spot = (on, name) =>
+    adding && !note && (
+      <div class="line-row">
+        <span>{name}</span>
+        {plus(on, name.toLowerCase())}
+      </div>
+    )
+  const hasNotes = (on) => adding || (note && place === on) || notes.some((n) => n.on === on)
   const heading = (rows, i) => rows[i].section && rows[i].section !== rows[i - 1]?.section && <li class="heading"><h3>{rows[i].section}</h3></li>
   const steps = inOrder(book.steps)
   return (
@@ -127,7 +139,13 @@ export function Recipe({ book, look, binder, styles, books, inBooks, onBooks, st
         {lines.length > 0 && <a class="btn" href={linkTo('check', recipe.id)}>Check weights {waiting > 0 && <span class="flag">{waiting}</span>}</a>}
         <button class={`btn ${adding ? 'go' : ''}`} onClick={() => setAdding(!adding)}>{adding ? 'Done adding notes' : 'Add a note'}</button>
       </Print>}
-      {adding && <p class="soft">Tap + beside the line the note belongs to.</p>}
+      {adding && <p class="soft">Tap + where the note belongs.</p>}
+      {hasNotes('top') && (
+        <div class="tops">
+          {notesOn('top')}
+          {spot('top', 'At the top of the recipe')}
+        </div>
+      )}
       <div class={`two ${adding ? 'adding' : ''}`}>
         <section>
           <h2>Ingredients{batch !== 1 && `: ${batchName(batch).toLowerCase()}`}</h2>
@@ -160,13 +178,11 @@ export function Recipe({ book, look, binder, styles, books, inBooks, onBooks, st
               </li>
             ))}
           </ol>
-          {(adding || note?.on === null || notes.some((n) => n.on === null)) && (
+          {hasNotes(null) && (
             <div class="whole">
-              <div class="line-row">
-                <h2>About the whole recipe</h2>
-                {plus(null, 'the whole recipe')}
-              </div>
+              <h2>Notes</h2>
               {notesOn(null)}
+              {spot(null, 'At the end of the recipe')}
             </div>
           )}
         </section>

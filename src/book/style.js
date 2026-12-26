@@ -10,6 +10,8 @@
 //   of its settings.
 // - A font of someone's own is named by the hashes of its files (own-fonts.js).
 //   `family` is what Typst calls it, `name` is what people see.
+// - Typst goes by the family name, so an added font takes the place of files of
+//   ours with the same one. IBM Plex Sans, which is in every style, cannot be added.
 // - The color must be dark enough to read on paper: pass it through `readable`.
 import * as v from 'valibot'
 import kitchenLegible from './styles/kitchen-legible.json'
@@ -59,7 +61,7 @@ export function settingsOf(style) {
   const { family, files = [], for: where } = style.font ?? {}
   return {
     ...base,
-    files: [...base.files, ...files],
+    files: [...base.files.filter((name) => !family || !name.startsWith(`${family.replaceAll(' ', '')}-`)), ...files],
     titleFont: family ?? base.body,
     ...(where === 'all' && { body: family, label: family }),
     size: base.size + more,

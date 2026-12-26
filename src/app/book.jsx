@@ -99,14 +99,16 @@ export function Book({ id = first, styles: mine = [], onStyle, name, onName, boo
     keepLook(next)
   }
   function keepLook(now) {
-    const next = { ...now, style: now.style.id ?? now.style }
+    // A style that only the binder has is kept whole, or it would be lost.
+    const whole = styleOf(now.style, styles)
+    const next = { ...now, style: mine.includes(whole) ? whole.id : whole }
     remember(slot(id), next)
     const { title, subtitle, units, ...choices } = next
     remember('last look', choices)
   }
   const leaveOut = (ids) => (setWithout(ids), remember(`without ${id}`, ids.length ? ids.map(keyOf) : null), again())
   const field = (part) => ({ value: look[part], onInput: (e) => (change({ [part]: e.target.value }), part === 'title' && rename(e.target.value.trim())) })
-  const units = look.units ?? myUnits()
+  const units = look.units ?? style.units ?? myUnits()
   const title = look.title.trim() || name || usual.title
 
   const recipes = [...book.recipes].sort((a, b) => !a.category.trim() - !b.category.trim() || byName(a.category.trim(), b.category.trim()) || byName(a.title, b.title))
@@ -187,7 +189,7 @@ export function Book({ id = first, styles: mine = [], onStyle, name, onName, boo
           </div>
         </div>
         <figure>
-          {style.id ? <Sample style={style} paper={look.paper} binding={look.binding} notes={look.notes} units={units} /> : <div class="page" role="img" aria-label="A sample page in this style" style={{ aspectRatio: look.paper === 'a4' ? '210 / 297' : '8.5 / 11', backgroundImage: `url(${pictures[`./previews/${look.style}-${look.paper}-${look.binding}.webp`]})`, backgroundPosition: `0 ${(page / 7) * 100}%` }} />}
+          {style.id ? <Sample style={style} paper={look.paper} binding={look.binding} notes={look.notes} units={units} /> : <div class="page" role="img" aria-label="A sample page in this style" style={{ aspectRatio: look.paper === 'a4' ? '210 / 297' : '8.5 / 11', backgroundImage: `url(${pictures[`./previews/${style}-${look.paper}-${look.binding}.webp`]})`, backgroundPosition: `0 ${(page / 7) * 100}%` }} />}
           <figcaption class="soft">A sample page in this style.</figcaption>
         </figure>
       </div>
