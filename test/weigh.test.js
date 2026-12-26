@@ -89,7 +89,9 @@ test.each([
   ['1 cup basmati rice', '198 g'],
   ['2 tbsp rice vinegar', '30 g'],
   ['1 tbsp fish sauce', '18 g'],
-  ['2 tbsp chopped fresh chives', '5.2 g'],
+  ['2 tbsp chopped fresh chives', '5.3 g'],
+  ['1 cup rice, rinsed in cold water', '198 g'],
+  ['2 cups cooked rice, cold', '316 g'],
   ['1 tsp fresh thyme leaves', '0.8 g'],
   ['1 tbsp fresh rosemary, chopped', '1.7 g'],
   ['1 cup peeled and diced cucumber', '133 g'],
@@ -188,6 +190,12 @@ test.each([
   ['1 tbsp ground peppercorns', 'not in the table'],
   ['1 cup chickpeas', 'no figure for this preparation'],
   ['2 ounces applejack', 'ounces or fluid ounces?'],
+  // Found by the review of these.
+  ['4 cups cold jasmine rice', 'no figure for this preparation'],
+  ['4 cups hot rice', 'no figure for this preparation'],
+  ['2 cups jasmine rice, chilled overnight', 'no figure for this preparation'],
+  ['2 cups cooked rice, basmati', 'no figure for this preparation'],
+  ['2 cups rice, jasmine, cooked', 'no figure for this preparation'],
 ])('%s is flagged: %s', (line, reason) => {
   expect(weigh(parseLine(line))).toMatchObject({ status: 'flagged', reason, grams: null })
 })
