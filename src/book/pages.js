@@ -16,6 +16,8 @@
 // - With the usual units a page must stay exactly the same, key by key: binder.js
 //   compares it with what was printed. So `alone` is only there when it is true.
 //   The same goes for `rtl`, for a recipe that is mostly in Hebrew or Arabic.
+// - Temperatures and sizes in the ingredients, method, notes and intro go through
+//   `wordsOf`, which also puts signs around what it worked out (engine/metric.js).
 // - The index uses the cook's own words, because one table entry covers several
 //   foods: "active dry yeast" is weighed as "instant yeast".
 // - `only` prints a few sheets of a binder (see src/app/binder.js). Its contents
@@ -32,6 +34,7 @@
 //   holds scaled recipes, and nothing about batches may show in what a book
 //   prints: binder.js would take every sheet for changed.
 import * as v from 'valibot'
+import { scaleOf, withMetric } from '../engine/metric.js'
 import { formatMl, formatOz, isMetricPour, isPourUnit, toMl } from '../engine/pour.js'
 import { inOrder, isDrink, withSwaps } from '../engine/recipe.js'
 import { formatNumber, scaleLine, spoonFlags } from '../engine/scale.js'
@@ -80,6 +83,20 @@ export const withFractions = (line) =>
     .replace(/(?<![\d/⁄.,])(\d)[/⁄](\d)(?![\d/⁄]|[.,]\d)/g, signed)
     .replace(/(?<![\d/⁄.,-])(\d\d?)-(?=[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞])/g, '$1')
     .replace(/(?<![\d/⁄.,-])(\d\d?)[ \t]+(?=[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞](?!\s*-|\s*(?:oz|ounces?|lbs?|pounds?|inch|inches|in|cm|["”″])(?![a-z])))/gi, '$1')
+
+/**
+ * How the words of one recipe are shown. `rows` are all of its lines, steps and notes.
+ * The intro and the facts use `measured`, because they keep "1/2" as typed.
+ */
+export function wordsOf(recipe, rows, { oven } = usualUnits) {
+  const scale = scaleOf([recipe.intro, ...rows.map((row) => row.original ?? row.text)])
+  // Drinks have no choice for it on their page.
+  const measured = (text) => withMetric(text, isDrink(recipe) ? undefined : oven, scale)
+  const words = (text) => withFractions(measured(text))
+  /** The same for a line from batchLine(). */
+  const inLine = (line) => ({ ...line, before: words(line.before), after: words(line.after) })
+  return { measured, words, inLine }
+}
 
 export const { compare: byName } = new Intl.Collator('en', { sensitivity: 'base', numeric: true })
 
@@ -219,8 +236,8 @@ export function bookPages(book, options = {}) {
   const names = [...new Set(book.recipes.map(chapterOf))]
   const rows = (list, id) => inOrder(list.filter((row) => row.recipeId === id))
   const inBook = new Map(book.recipes.map((r) => [r.id, r]))
-  const linesOf = (r) => {
-    const printed = (line) => batchLine(line, batch ?? 1, { units: settings.units, measures: r.measures })
+  const linesOf = (r, inLine) => {
+    const printed = (line) => inLine(batchLine(line, batch ?? 1, { units: settings.units, measures: r.measures }))
     const swapOf = ([first, ...more]) => {
       if (first.swap !== 'make') return { lines: [first, ...more].map((row) => (({ id, section, ...line }) => line)(printed(row))) }
       const to = inBook.get(first.to)
@@ -234,18 +251,22 @@ export function bookPages(book, options = {}) {
     recipes: book.recipes
       .filter((r) => chapterOf(r) === name)
       .sort((a, b) => byName(a.title, b.title))
-      .map((r) => ({
-        id: r.id,
-        print: !only || only.recipes.includes(r.id),
-        title: r.title,
-        ...(turned(r) && { rtl: true }),
-        intro: r.intro,
-        source: r.source,
-        facts: [['Makes', batchYield(r.yield, batch ?? 1)], ['Prep', r.prepTime], ['Cook', r.cookTime]].filter(([, value]) => value),
-        ingredients: linesOf(r),
-        steps: rows(book.steps, r.id).map(({ id, section, text }) => ({ id, section, text: withFractions(text) })),
-        notes: book.notes.filter((n) => n.recipeId === r.id && kinds.includes(n.kind)).map(({ on, kind, text }) => ({ on, kind, text: withFractions(text) })),
-      })),
+      .map((r) => {
+        const ownNotes = book.notes.filter((n) => n.recipeId === r.id)
+        const { measured, words, inLine } = wordsOf(r, [...rows(book.ingredients, r.id), ...rows(book.steps, r.id), ...ownNotes], settings.units)
+        return {
+          id: r.id,
+          print: !only || only.recipes.includes(r.id),
+          title: r.title,
+          ...(turned(r) && { rtl: true }),
+          intro: measured(r.intro),
+          source: r.source,
+          facts: [['Makes', batchYield(r.yield, batch ?? 1)], ['Prep', r.prepTime], ['Cook', r.cookTime]].filter(([, value]) => value).map(([name, value]) => [name, measured(value)]),
+          ingredients: linesOf(r, inLine),
+          steps: rows(book.steps, r.id).map(({ id, section, text }) => ({ id, section, text: words(text) })),
+          notes: ownNotes.filter((n) => kinds.includes(n.kind)).map(({ on, kind, text }) => ({ on, kind, text: words(text) })),
+        }
+      }),
   }))
   const lists = only ? only.contents.map(({ name, titles }) => ({ name, recipes: titles.map((title) => ({ id: null, title })) })) : chapters.map(({ name, recipes }) => ({ name, recipes: recipes.map(({ id, title }) => ({ id, title })) }))
   const openerOf = (name) => {

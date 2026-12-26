@@ -18,6 +18,7 @@ Each step should leave something usable on its own.
 - [x] **Simpler screens:** the recipe before its settings, a book's actions under its name, the usual print choices first, and a weight check that asks its questions first.
 - [x] **Brands and drinks:** a brand on any ingredient, drinks in ounces or millilitres, and everyone picks the units they see and print.
 - [x] **More units:** other spellings, dessertspoon, gill, and names such as square and knob when typing. Weights in grams or ounces.
+- [x] **°C and centimeters:** oven temperatures and pan sizes as written, in °C and cm, or both. “Bake at 350” always shows and prints as 350°F.
 - [x] **Your own book style:** lettering or your own font, size, layout, one color and units, by hand or with the help of any AI, by copy and paste.
 - [x] **Swaps and linked recipes:** what can be used instead of an ingredient, with its own weights, and a link to the recipe that makes it. Added to its line or typed as an “or” line.
 - [x] **Suggested swaps:** a short list with named sources, offered while adding a swap.
@@ -39,7 +40,6 @@ Later, maybe: nutrition, baker's percentages.
 ## Ideas, not approved yet
 
 - Google Drive and OneDrive carry your own styles, but not their fonts yet. Dropbox carries both.
-- Oven temperatures in °C and pan sizes in centimeters, for people who read in those units.
 
 ## Not yet verified
 
