@@ -179,7 +179,24 @@ async function lookAgain(read, photo, lines) {
 
 /** A piece of the photo with these lines, small enough to keep. */
 function stripOf(photo, lines) {
-  const pieces = lines.map((line) => cut(photo, line.corners, 40, { room: 0.2, longest: 900 }))
+  // The lines of a paragraph stay together, as they are on the page.
+  const [left, top, right, bottom] = [Math.min, Math.min, Math.max, Math.max].map((most, i) => most(...lines.map(({ box }) => box[i])))
+  if (lines.length > 1 && bottom - top < lines.reduce((all, { box }) => all + box[3] - box[1], 0) * 1.8) {
+    const edge = lines[0].tall * 0.2
+    const [x, y, wide, high] = [left - edge, top - edge, right - left + 2 * edge, bottom - top + 2 * edge]
+    const part = Math.min(1, 40 / lines[0].tall, 1000 / wide)
+    const out = canvas(wide * part, high * part)
+    const ink = inkOf(out)
+    ink.fillStyle = '#fff'
+    ink.fillRect(0, 0, out.width, out.height)
+    ink.imageSmoothingQuality = 'high'
+    ink.drawImage(photo, x, y, wide, high, 0, 0, out.width, out.height)
+    return out.toDataURL('image/jpeg', 0.75)
+  }
+  // A long line is drawn smaller, not cut off.
+  const far = ([a, b]) => Math.hypot(a[0] - b[0], a[1] - b[1])
+  const tall = Math.min(40, ...lines.map(({ corners: [a, b, , d] }) => (980 * far([a, d])) / far([a, b])))
+  const pieces = lines.map((line) => cut(photo, line.corners, tall, { room: 0.2, longest: 1000 }))
   const out = canvas(Math.max(...pieces.map((p) => p.width)), pieces.reduce((all, p) => all + p.height, 0))
   const ink = inkOf(out)
   ink.fillStyle = '#fff'

@@ -266,7 +266,7 @@ export function sortPhoto(found, more = false) {
   while (from >= 0 && all[to] && all[to].text.split(' ').length <= 8 && !label.test(all[to].text) && !/^(?:makes|serves|yield)\b/i.test(all[to].text) && all[to].tall > biggest * 0.8 && !maybeAmount(all[to].text) && all[to].box[1] - all[to - 1].box[3] < height(all[to])) to++
   const title = all.slice(Math.max(from, 0), to).map((line) => line.text).join(' ')
   const above = all.slice(0, Math.max(from, 0)).map(({ text, of }) => ({ kind: maybeAmount(text) && !/^\d{1,2}[.)]\s/.test(text) ? 'ingredient' : 'skip', text, of }))
-  const raw = [{ text: title || 'x', level: 1, list: '', gap: false }, ...all.slice(to).map(({ text, of }) => ({ text, of, level: 0, list: '', gap: false }))]
+  const raw = [{ text: title || 'x', of: title ? all.slice(from, to).flatMap((line) => line.of) : [], level: 1, list: '', gap: false }, ...all.slice(to).map(({ text, of }) => ({ text, of, level: 0, list: '', gap: false }))]
   const sorted = sortText(raw).flatMap((recipe) => recipe.lines).map((line, i) => (i > 0 && ['title', 'chapter'].includes(line.kind) ? { ...line, kind: 'heading' } : line))
   // Below "Nutrition" come only figures, until the end of that column.
   const food = new Set(columns.flatMap((column) => column.slice(column.findIndex((line) => figures.test(line.text)) >>> 0).flatMap((line) => line.of)))

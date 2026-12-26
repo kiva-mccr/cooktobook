@@ -39,7 +39,7 @@ test('a photo: answer the doubtful amount, correct a line, check, save', async (
   await pick()
   await screen.findByText('1 amount needs your eyes.')
   expect(screen.getByRole('button', { name: 'Next: check the weights' }).disabled).toBe(true)
-  expect(screen.getAllByAltText('This line in your photo')).toHaveLength(2)
+  expect(screen.getAllByAltText('This line in your photo')).toHaveLength(4)
   await user.click(screen.getByLabelText('⅔'))
   await screen.findByDisplayValue('⅔ cup beans')
   fireEvent.input(screen.getByDisplayValue('2 carrots'), { target: { value: '3 carrots' } })
@@ -59,9 +59,9 @@ test('what was read can be right after all, and another photo adds to the recipe
   await screen.findByText(/All amounts are answered/)
   reader.next = answer([at(0, '2. Serve the soup with bread and butter.')])
   await pick('Add another photo of this recipe')
-  await screen.findByText('Serve the soup with bread and butter.')
+  await screen.findByDisplayValue('Serve the soup with bread and butter.')
   expect(screen.getByDisplayValue('½ cup beans')).toBeTruthy()
-  expect(screen.getByText('Bean Soup')).toBeTruthy()
+  expect(screen.getByDisplayValue('Bean Soup')).toBeTruthy()
 })
 
 test('a photo that cannot be read says why', async () => {
@@ -142,7 +142,7 @@ test('a second photo does not end up in another recipe', async () => {
   reader.next = answer(page)
   open()
   await pick()
-  await screen.findByText('Bean Soup')
+  await screen.findByDisplayValue('Bean Soup')
   let done
   reader.next = () => new Promise((resolve) => (done = resolve))
   await pick('Add another photo of this recipe')
@@ -160,6 +160,25 @@ test('says so when a photo was hard to read', async () => {
   reader.next = async () => ({ ...(await answer(page)()), blurred: true })
   open()
   await pick()
-  await screen.findByText('Bean Soup')
+  await screen.findByDisplayValue('Bean Soup')
   await screen.findByText(/^This photo was hard to read/)
+})
+
+test('every line stands beside its piece of the photo, and can be corrected', async () => {
+  reader.next = answer(page)
+  open()
+  await pick()
+  await screen.findByDisplayValue('Bean Soup')
+  expect(screen.getAllByAltText('This line in your photo')).toHaveLength(page.length)
+  fireEvent.input(screen.getByDisplayValue('Cook the beans until they are soft.'), { target: { value: 'Cook it\nslowly.' } })
+  await screen.findByDisplayValue('Cook it slowly.')
+})
+
+test('a tap makes the piece of the photo larger', async () => {
+  reader.next = answer(page)
+  open()
+  await pick()
+  const [strip] = await screen.findAllByRole('button', { name: 'This line in your photo' })
+  await user.click(strip)
+  expect(strip.getAttribute('aria-expanded')).toBe('true')
 })
