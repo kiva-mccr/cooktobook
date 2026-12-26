@@ -6,7 +6,8 @@
 //   user typed must still be there.
 // - Back always goes one level up, to the page named beside the arrow. It is not
 //   the browser's own back, which may lead out of the app. A recipe opened from
-//   another one goes back to that: "#recipe/buttermilk/pancakes".
+//   another one goes back to that: "#recipe/buttermilk/pancakes/brunch" is
+//   buttermilk, opened from pancakes, opened from brunch.
 // - Which book is open is not in the address. `mine` are its recipes, `records`
 //   all of them: ids and names must be unique in all books.
 // - Two tabs may be open. A draft is saved onto the latest records, keeping the
@@ -61,15 +62,15 @@ function typingStore() {
 const slotOf = (key) => key ?? 'new'
 
 const place = () => {
-  const [screen, id = '', from = ''] = location.hash.slice(1).split('/')
+  const [screen, id = '', ...from] = location.hash.slice(1).split('/')
   try {
-    return { screen: screen || 'recipes', id: decodeURIComponent(id), from: decodeURIComponent(from) }
+    return { screen: screen || 'recipes', id: decodeURIComponent(id), from: from.map(decodeURIComponent) }
   } catch {
-    return { screen: 'recipes', id: '', from: '' }
+    return { screen: 'recipes', id: '', from: [] }
   }
 }
-/** `from` is the recipe that Back returns to. */
-export const linkTo = (screen, id, from) => `#${[screen, id, from].filter(Boolean).map(encodeURIComponent).join('/')}`
+/** `from` is the recipes that Back returns to, the nearest first. */
+export const linkTo = (screen, id, from = []) => `#${[screen, id, ...from].filter(Boolean).map(encodeURIComponent).join('/')}`
 const go = (screen, id) => {
   location.hash = linkTo(screen, id)
 }
@@ -527,7 +528,7 @@ export function App() {
         const flip = books.find((b) => isIn(record, b.id) !== ids.includes(b.id))
         return sortRecipes([[record.key, ids.includes(flip.id)]], flip.id)
       }
-      return <Recipe key={record.key} book={record.book} look={here.id} binder={binder} styles={styles} books={shelf.length > 1 && books.length > 0 ? Object.fromEntries(books.map((b) => [b.id, b.name])) : undefined} inBooks={books.filter((b) => isIn(record, b.id)).map((b) => b.id)} onBooks={setBooks} start={typing.read(slot)} others={records.filter((r) => r !== record).map((r) => ({ key: r.key, id: idOf(r), title: titleOf(r) }))} onType={(note) => typing.write(slot, note)} onNotes={(notes, said) => change({ ...record.book, notes }, said)} onSwap={(line, swap, said) => change(putSwap(record.book, line, swap, choices), said)} />
+      return <Recipe key={record.key} from={at.from} book={record.book} look={here.id} binder={binder} styles={styles} books={shelf.length > 1 && books.length > 0 ? Object.fromEntries(books.map((b) => [b.id, b.name])) : undefined} inBooks={books.filter((b) => isIn(record, b.id)).map((b) => b.id)} onBooks={setBooks} start={typing.read(slot)} others={records.filter((r) => r !== record).map((r) => ({ key: r.key, id: idOf(r), title: titleOf(r) }))} onType={(note) => typing.write(slot, note)} onNotes={(notes, said) => change({ ...record.book, notes }, said)} onSwap={(line, swap, said) => change(putSwap(record.book, line, swap, choices), said)} />
     }
     if (at.screen === 'book' && mine.length) return <Book key={here.id} id={here.id} styles={styles} onStyle={(id) => go('style', id)} name={here.id === all.id ? undefined : here.name} onName={here.id === all.id ? undefined : nameBook} book={wholeBook([...mine, ...linked])} linked={linked.map(idOf)} binder={binder} keyOf={(id) => records.find((r) => idOf(r) === id)?.key} inBinder={[...mine.filter((r) => binder?.now?.sheets[r.key]), ...alongIn(binder?.now)].map(idOf)} onMade={(ids, look) => madePdf(wholeBinder(byId(ids), look))} onFiled={filed} onHave={(ids, look) => filed({ ...wholeBinder(byId(ids), look), contents: false })} />
     if (at.screen === 'style' && mine.length && (!at.id || styles.some((s) => s.id === at.id) || typing.read(styleSlot))) {
@@ -549,8 +550,10 @@ export function App() {
     if (at.screen === 'check' && !at.id) return draft.key ? ['Edit recipe', linkTo('edit', idOf(draft))] : ['Add a recipe', '#add']
     if (at.screen === 'paste') return ['Add a recipe', '#add']
     if (at.screen === 'found') return found.length > 1 && at.id ? ['Recipes found', '#found'] : ['Add a recipe', '#add']
-    const from = at.screen === 'recipe' && records.find((r) => idOf(r) === at.from)
-    if (from) return [titleOf(from), linkTo('recipe', at.from)]
+    if (at.screen === 'recipe') {
+      const step = at.from.findIndex((id) => records.some((r) => idOf(r) === id))
+      if (step >= 0) return [titleOf(records.find((r) => idOf(r) === at.from[step])), linkTo('recipe', at.from[step], at.from.slice(step + 1))]
+    }
     if (['edit', 'check', 'share'].includes(at.screen)) return [titleOf(record), linkTo('recipe', at.id)]
     if (at.screen === 'style') return ['Print this book', '#book']
     return [here.name, '#recipes']

@@ -67,8 +67,9 @@ function Print({ book, batch, disabled, look, binder, styles, units, children })
 // id, and `inBooks` the ids of those this recipe is in. `others` are the recipes it can link to, as
 // { key, id, title }. With `children` it can only be read, and they take the
 // place of its buttons.
-export function Recipe({ book, look, binder, styles, books, inBooks, onBooks, others = [], start, onType, onNotes, onSwap, children }) {
+export function Recipe({ book, from = [], look, binder, styles, books, inBooks, onBooks, others = [], start, onType, onNotes, onSwap, children }) {
   const { recipes: [recipe], notes } = book
+  const trail = [recipe.id, ...from]
   const [size, setSize] = useState('x1')
   const [typedSize, setTypedSize] = useState('')
   const own = readSize(typedSize)
@@ -152,7 +153,7 @@ export function Recipe({ book, look, binder, styles, books, inBooks, onBooks, ot
       const to = !children && others.find((r) => r.key === first.link)
       return (
         <p key={first.id} class="made">
-          <span><b>make it:</b> {to ? <a href={linkTo('recipe', to.id, recipe.id)}>{to.title}</a> : first.original}</span>
+          <span><b>make it:</b> {to ? <a href={linkTo('recipe', to.id, trail.slice(trail.indexOf(to.id) + 1))}>{to.title}</a> : first.original}</span>
           {adding && !note && <button class="btn plain small" aria-label={`Change the link to ${first.original}`} onClick={() => change(id, swap)}>Change</button>}
         </p>
       )

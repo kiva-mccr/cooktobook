@@ -74,6 +74,15 @@ test('parts of any kind keep their rows when something else is edited', () => {
   }
 })
 
+test('a note on an old “or” line moves to the line above it', () => {
+  const now = recipe('Test', '2 cups buttermilk\nor 2 cups milk\n1 egg')
+  const [line, swap, egg] = now.ingredients
+  const { swap: _, ...plain } = swap
+  const old = { ...now, ingredients: [line, { ...plain, original: 'or 2 cups milk', marks: [] }, egg], notes: [{ id: 'n', recipeId: line.recipeId, on: swap.id, kind: 'tip', text: 'Whole milk is best.' }] }
+  const next = reviseRecipe(old, { ...typedText(old), title: 'Other' })
+  expect([next.ingredients.map((l) => l.swap), next.notes[0].on]).toEqual([[undefined, 'or', undefined], line.id])
+})
+
 test('putting, changing and removing a swap', () => {
   const book = recipe('Test', '2 cups buttermilk\n1 egg')
   const [milk, egg] = book.ingredients

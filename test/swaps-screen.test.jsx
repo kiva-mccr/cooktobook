@@ -80,6 +80,22 @@ test('a linked recipe opens, and Back returns to where it was opened', async () 
   await screen.findByRole('link', { name: 'Pancakes' })
 })
 
+test('Back goes through every linked recipe, and never round in a circle', async () => {
+  await add('Brunch', '1 batch pancakes\nor make Pancakes')
+  await add('Pancakes', '2 cups buttermilk\nor make Quick buttermilk')
+  await add('Quick buttermilk', '1 cup milk\nor make Pancakes')
+  open('#recipe/brunch')
+  await follow('Pancakes')
+  await follow('Quick buttermilk')
+  await follow('Pancakes')
+  await follow('Back to Brunch')
+  await follow('Pancakes')
+  await follow('Quick buttermilk')
+  await follow('Back to Pancakes')
+  await follow('Back to Brunch')
+  await screen.findByRole('heading', { name: 'Brunch' })
+})
+
 test('a deleted recipe leaves its name behind', async () => {
   await add('Pancakes', '2 cups buttermilk\nor make Quick buttermilk')
   const { key } = await add('Quick buttermilk')

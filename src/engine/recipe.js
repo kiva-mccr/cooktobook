@@ -262,6 +262,15 @@ export function settleNotes(notes, { ingredients, steps }) {
   return notes.map((note) => (isWhole(note) || ids.has(note.on) ? note : { ...note, on: null }))
 }
 
+// In recipes from before there were swaps, "or 2 cups milk" was a line that could
+// have notes. A swap cannot, so they go to the line that it belongs to.
+function lineBefore(id, old, rows) {
+  const said = old.find((row) => row.id === id && !row.swap)?.original.match(/^or\s+(.*)$/i)?.[1]
+  if (!said || rows.some((row) => row.id === id)) return undefined
+  const at = rows.findIndex((row) => row.swap && row.original === swapsIn(`or ${said}`)[0]?.original)
+  return rows.slice(0, Math.max(at, 0)).findLast((row) => !row.swap)?.id
+}
+
 /**
  * The recipe after its text was edited. Lines that read the same keep their
  * parts and weight. Edited lines keep their id, so their notes stay with them;
@@ -283,7 +292,8 @@ export function reviseRecipe(old, typed, { choices = noChoices, ...rest } = {}) 
     return sameCups ? kept : reweigh(kept, { ...rulesOf(recipe), choices: options.choices })
   })
   const steps = next.steps.map((step) => ({ ...step, recipeId: was.id, id: stepOf.get(step)?.id ?? step.id, section: stepOf.get(step)?.section ?? '' }))
-  return { recipes: [recipe], ingredients, steps, notes: settleNotes(old.notes, { ingredients, steps }) }
+  const notes = old.notes.map((note) => ({ ...note, on: lineBefore(note.on, old.ingredients, ingredients) ?? note.on }))
+  return { recipes: [recipe], ingredients, steps, notes: settleNotes(notes, { ingredients, steps }) }
 }
 
 /** Lists everything wrong with a book in plain words. Empty means it is fine. */
