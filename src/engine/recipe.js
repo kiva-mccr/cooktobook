@@ -180,10 +180,17 @@ export function putSwap(book, on, { text = '', make, was, rows: read = [] }, cho
     const at = swaps.findIndex(([first]) => first.id === was)
     // What reads the same keeps its row, with the weight someone chose for it.
     const old = [...read, ...(at < 0 ? [] : swaps[at])]
-    const added = fresh.map((part) => {
+    // The first row keeps its id, so that a swap can be found again after Undo.
+    const taken = new Set(book.ingredients.filter((row) => !swaps[at]?.includes(row)).map((row) => row.id))
+    const idFor = (...ids) => {
+      const id = ids.find((one) => one && !taken.has(one)) ?? newId()
+      taken.add(id)
+      return id
+    }
+    const added = fresh.map((part, i) => {
       const same = old.find((row) => row.original === part.original && (row.swap === 'make') === (part.swap === 'make'))
       if (same) old.splice(old.indexOf(same), 1)
-      return { id: newId(), ...readRow(part, options), ...same, swap: part.swap, ...(part.swap === 'make' && { link: make.link || undefined }), recipeId: line.recipeId, section: line.section }
+      return { ...readRow(part, options), ...same, id: i ? idFor(same?.id) : idFor(was, same?.id), swap: part.swap, ...(part.swap === 'make' && { link: make.link || undefined }), recipeId: line.recipeId, section: line.section }
     })
     return [line, ...swaps.toSpliced(at < 0 ? swaps.length : at, at < 0 ? 0 : 1, added).flat()]
   })
@@ -223,19 +230,23 @@ export function putLine(book, { list, id, text = '', row, swaps = [], notes = []
     const groups = withSwaps(book.ingredients)
     const at = groups.findIndex(({ line }) => line.id === id)
     const last = at < 0 ? groups.at(-1)?.line : groups[at].line
-    // A heading that got its first line is no longer a line itself.
-    const opens = at < 0 && last && isTitle(last)
-    const section = opens ? parseLine(last.original).ingredient : last?.section ?? ''
     const { measures, kind } = recipe
-    const typed = (some) => (some.length ? makeRecipe({ title: 'x', measures, kind, ingredients: some.join('\n') }, { choices: matched }).ingredients : [])
-    const added = typed(at < 0 ? lines(text) : more).map((r) => ({ ...r, recipeId: recipe.id, section: r.section || section }))
+    // Under a line of its own, or "or 1 cup milk" would not be read as a swap of the line above.
+    const typed = (some) => (some.length ? makeRecipe({ title: 'x', measures, kind, ingredients: ['x', ...some].join('\n') }, { choices: matched }).ingredients.slice(1) : [])
+    const fresh = typed(at < 0 ? lines(text) : more)
+    // A heading that got its first line is no longer a line itself.
+    const opens = at < 0 && last && isTitle(last) && fresh.length > 0 && !fresh[0].section && !isTitle(fresh[0])
+    const section = opens ? parseLine(last.original).ingredient : last?.section ?? ''
+    // Without a line above, "or" is only how the line starts.
+    const lone = !last || opens ? fresh.findIndex((r) => !r.swap) : 0
+    const added = fresh.map(({ swap, ...r }, i) => ({ ...r, ...(swap && lone >= 0 && i >= lone && { swap }), recipeId: recipe.id, section: r.section || section }))
     const read = (original) => (row?.original === original ? row : readRow({ original }, { ...rulesOf(recipe), choices: matched }))
     if (at < 0) {
       if (added[0] && row?.original === added[0].original) added[0] = { ...row, id: added[0].id, recipeId: recipe.id, section: added[0].section }
-      on = added[0]?.id
+      on = added.find((r) => !r.swap)?.id ?? (added.length ? last.id : undefined)
     } else if (first && (row || first !== last.original)) groups[at] = { ...groups[at], line: { ...read(first), id, recipeId: recipe.id, section: last.section } }
     const rows = ({ line, swaps }) => [line, ...swaps.flat()]
-    const all = at < 0 ? [...groups.slice(0, opens && added.length ? -1 : undefined).flatMap(rows), ...added] : [...groups.slice(0, at + 1).flatMap(rows), ...added, ...groups.slice(at + 1).flatMap(rows)]
+    const all = at < 0 ? [...groups.slice(0, opens ? -1 : undefined).flatMap(rows), ...added] : [...groups.slice(0, at + 1).flatMap(rows), ...added, ...groups.slice(at + 1).flatMap(rows)]
     next = { ...book, ingredients: numbered(all) }
     if (on) for (const swap of swaps) next = putSwap(next, on, swap, matched)
   }
@@ -263,7 +274,7 @@ export function putHeading(book, id, name) {
   const at = rows.findIndex((row) => row.id === id)
   if (at < 0) return book
   const end = rows.findIndex((row, i) => i > at && row.section !== rows[at].section)
-  const section = name.trim().replace(/\s*:$/, '')
+  const section = name.trim().replace(/\s+/g, ' ').replace(/\s*:$/, '')
   return { ...book, ingredients: rows.map((row, i) => (i >= at && (end < 0 || i < end) ? { ...row, section } : row)) }
 }
 

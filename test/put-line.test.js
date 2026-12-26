@@ -53,3 +53,18 @@ test('a heading is renamed or removed for all its lines', () => {
   expect(said(putHeading(book, id, ' For the base: '))).toBe('For the base:\n1 cup flour\n1 cup milk\nFor the top:\n2 eggs')
   expect(said(putHeading(book, id, ''))).toBe('1 cup flour\n1 cup milk\nFor the top:\n2 eggs')
 })
+
+test('two headings in a row both stay', () => {
+  let book = recipe('1 cup flour')
+  for (const text of ['Dough:', 'Filling:', '1 cup sugar']) book = putLine(book, { list: 'ingredients', text })
+  expect(said(book)).toBe('1 cup flour\nDough:\nFilling:\n1 cup sugar')
+})
+
+test('an “or” line belongs to the line above it', () => {
+  const book = recipe('1 cup flour\n2 eggs')
+  const more = putLine(book, { list: 'ingredients', id: book.ingredients[0].id, text: '1 cup flour\nor 1 cup rye flour' })
+  expect(more.ingredients.map((r) => r.swap)).toEqual([undefined, 'or', undefined])
+  expect(said(putLine(book, { list: 'ingredients', text: 'or 1 cup applesauce' }))).toBe('1 cup flour\n2 eggs\nor 1 cup applesauce')
+  expect(putLine(book, { list: 'ingredients', text: 'or 1 cup applesauce' }).ingredients[2].swap).toBe('or')
+  expect(checkBook(putLine(recipe(''), { list: 'ingredients', text: 'or 1 cup applesauce' }))).toEqual([])
+})

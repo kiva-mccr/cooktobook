@@ -16,7 +16,7 @@ import { linkTo } from './app.jsx'
 import { amountOf, Line, Reading, Underlined } from './checker.jsx'
 import { Choice } from './choice.jsx'
 import { Facts, Kind, Short } from './form.jsx'
-import { blankNote, blankSwap, choicesFor, openLine, readLine, readSwap } from './line-edit.js'
+import { blankNote, blankSwap, choicesFor, isBlank, isShort, openLine, readLine, readSwap } from './line-edit.js'
 import { Heading, NoteText } from './recipe.jsx'
 
 const kinds = { story: 'Story', tip: 'Tip', warning: 'Warning' }
@@ -28,7 +28,7 @@ const tall = (text, least) => Math.max(least, text.split('\n').reduce((n, line) 
 // `known` are the choices to read what is typed with. They also hold every match in
 // this recipe, so they cannot tell what the user picked. `choices` can.
 function Swap({ swap, book, rules, known, choices, others, onPick, onOwn, change, line }) {
-  const ideas = !swap.was && !swap.make && !swap.text.trim() ? suggestSwaps(line, rules) : []
+  const ideas = line && !swap.was && !swap.make && !swap.text.trim() ? suggestSwaps(line, rules) : []
   const write = (text) => change({ text, rows: readSwap(book, text, swap.rows, known) })
   const linkOf = (key) => {
     const to = others.find((r) => r.key === key)
@@ -88,13 +88,14 @@ function Note({ note, whole, change }) {
   )
 }
 
-function Panel({ form, setForm, book, choices, others, categories, onSave, onCancel, onRemove }) {
+// `missing` says that someone tried to go on without the words that it needs.
+function Panel({ form, setForm, missing, saving, book, choices, others, categories, onSave, onCancel, onRemove }) {
   const { list, text = '', swaps = [], notes = [] } = form
   const [recipe] = book.recipes
   const rules = rulesOf(recipe)
   const self = useRef()
   const reading = useRef()
-  const change = (parts) => setForm({ ...form, touched: true, ...parts })
+  const change = (parts) => setForm({ ...form, touched: true, rules, ...parts })
   const isLine = list === 'ingredients' || list === 'steps'
   const saved = list === 'ingredients' ? withSwaps(book.ingredients).find(({ line }) => line.id === form.id)?.line : undefined
   const known = choicesFor(book, form, choices)
@@ -117,16 +118,16 @@ function Panel({ form, setForm, book, choices, others, categories, onSave, onCan
   const onOwn = (line, grams, put) => picked(addOwn(from, line, grams), line, put)
   const here = (next) => ({ row: next, said: true })
   const changeOne = (name, all, i) => (parts) => ({ [name]: all.with(i, { ...all[i], ...parts, touched: true }) })
-  const isShort = (isLine && !text.trim()) || form.info?.title?.trim() === ''
+  const short = isShort(form)
   const info = list === 'info' && { kind: 'food', ...typedText(book), ...form.info }
   const field = (name) => ({ name, value: info[name], onInput: (e) => change({ info: { ...form.info, [name]: e.target.value } }) })
   const words = { ingredients: 'Ingredient', steps: 'Step', heading: 'Heading' }[list]
   return (
-    <form ref={self} tabIndex={-1} class="panel" onSubmit={(e) => (e.preventDefault(), isShort || onSave())} noValidate>
+    <form ref={self} tabIndex={-1} inert={saving} aria-label={`Change ${info ? 'the title and the facts' : list === 'whole' ? 'the notes' : text || `a new ${words.toLowerCase()}`}`} class="panel" onSubmit={(e) => (e.preventDefault(), short || onSave())} noValidate>
       {info && (
         <>
           <Short field={field} name="title" label="Title" />
-          {isShort && <small class="wrong">Give the recipe a title.</small>}
+          {short && <small class="wrong">Give the recipe a title.</small>}
           <Short field={field} name="intro" label="A line about it" />
           <Kind {...{ text: info, field }} />
           <Facts {...{ field, categories }} />
@@ -139,8 +140,9 @@ function Panel({ form, setForm, book, choices, others, categories, onSave, onCan
             rows={tall(text, list === 'steps' ? 3 : 1)}
             value={text}
             onInput={(e) => change({ text: e.target.value, said: true, row: undefined })}
-            onKeyDown={(e) => list !== 'steps' && e.key === 'Enter' && !e.shiftKey && !e.isComposing && (e.preventDefault(), isShort || onSave())}
+            onKeyDown={(e) => list !== 'steps' && e.key === 'Enter' && !e.shiftKey && !e.isComposing && (e.preventDefault(), short || onSave())}
           />
+          {missing && short && <small class="wrong" role="alert">Write the {words.toLowerCase()} here first, or tap Cancel.</small>}
         </label>
       )}
       {row && <Reading key={row.original} self={reading} line={row} rules={rules} choices={from} onLine={(next, brand) => change({ ...here(next), ...learn(brand && next.original) })} onPick={(l, name) => onPick(l, name, here)} onOwn={(l, grams) => onOwn(l, grams, here)} />}
@@ -156,7 +158,7 @@ function Panel({ form, setForm, book, choices, others, categories, onSave, onCan
         </div>
       )}
       <div class="row end">
-        <button class="btn go" disabled={isShort}>Save</button>
+        <button class="btn go" disabled={short}>Save</button>
         <button type="button" class="btn plain" onClick={onCancel}>Cancel</button>
         {isLine && form.id && <button type="button" class="btn plain" onClick={onRemove}>Remove {list === 'steps' ? 'step' : 'line'}</button>}
       </div>
@@ -164,61 +166,70 @@ function Panel({ form, setForm, book, choices, others, categories, onSave, onCan
   )
 }
 
-// `onSave` and `onRemove` return whether it worked. `start` is what was being typed.
+// `onSave` returns the saved recipe and `onRemove` whether it worked; nothing when it failed. `start` is what was being typed.
 export function Lines({ book, choices, others, categories, start, onType, onSave, onRemove, onText }) {
   const [recipe] = book.recipes
   const { notes } = book
   const rules = rulesOf(recipe)
   const [form, show] = useState(start)
-  const latest = useRef(start)
-  const setForm = (next) => ((latest.current = next), show(next), onType(next))
+  const [missing, setMissing] = useState(false)
+  const setForm = (next) => (show(next), onType(next), setMissing(false))
+  const [saving, setSaving] = useState(false)
+  // What waited here from before is now typed in this tab.
+  useEffect(() => void (start && onType(start)), [])
   const main = useRef()
   const busy = useRef(false)
-  // Two taps at once must not save the same new line twice.
+  // Two taps at once, or typing on while it is saved, must not save a new line twice.
   const once = async (work) => {
     if (busy.current) return false
     busy.current = true
+    setSaving(true)
     try {
       return await work()
     } finally {
       busy.current = false
+      setSaving(false)
     }
   }
-  /** Saves what is open, if it was changed, and then shows `next`. */
-  const move = (next) =>
+  /** Saves what is open, if it was changed, and then opens another line, if one is given. */
+  const move = (...next) =>
     once(async () => {
-      if (form?.touched) {
-        if (!(await onSave(form))) return false
-        // Something was typed while it was being saved: that is not saved yet.
-        if (latest.current !== form) return false
+      let now = book
+      if (form && !isBlank(form)) {
+        if (isShort(form)) return setMissing(true), false
+        now = await onSave(form)
+        if (!now) return false
       }
-      setForm(next)
-      if (!next && form) back(form)
+      setForm(next.length ? openLine(now, ...next) : null)
+      if (!next.length && form) back(form)
       return true
     })
   // The panel is about to go away; keep the keyboard where it was.
   const back = (form) => setTimeout(() => main.current?.querySelector(`[data-line="${keyOf(form)}"]`)?.focus({ preventScroll: true }))
   const cancel = () => (setForm(null), back(form))
   const isOpen = (list, id) => form && form.list === list && form.id === id
-  const panel = () => <Panel key={keyOf(form)} {...{ form, setForm, book, choices, others, categories }} onSave={() => move(null)} onCancel={cancel} onRemove={() => once(async () => (await onRemove(form)) && setForm(null))} />
+  const panel = () => <Panel key={keyOf(form)} {...{ form, setForm, missing, saving, book, choices, others, categories }} onSave={() => move()} onCancel={cancel} onRemove={() => once(async () => (await onRemove(form)) && (setForm(null), back({ list: form.list })))} />
   const row = (list, id, children, name) =>
     isOpen(list, id) ? panel() : (
-      <button class="tap" data-line={keyOf({ list, id })} aria-label={name} onClick={() => move(openLine(book, list, id))}>
+      <button class="tap" data-line={keyOf({ list, id })} aria-label={name} onClick={() => move(list, id)}>
         <span>{children}</span>
         <Pen />
       </button>
     )
   const add = (list, name) =>
-    isOpen(list, undefined) ? panel() : <button class="add" data-line={keyOf({ list })} onClick={() => move(openLine(book, list))}>+ {name}</button>
+    isOpen(list, undefined) ? panel() : <button class="add" data-line={keyOf({ list })} onClick={() => move(list)}>+ {name}</button>
   const under = (on) => notes.filter((n) => n.on === on).map((n) => <span key={n.id} class={`under note ${n.kind}`}><NoteText note={n} /></span>)
   const lines = withSwaps(book.ingredients)
-  const isGone = form && ['ingredients', 'steps', 'heading'].includes(form.list) && form.id && ![...book.ingredients, ...book.steps].some((r) => r.id === form.id)
+  const isGone = form && ['ingredients', 'steps'].includes(form.list) && form.id && ![...book.ingredients, ...book.steps].some((r) => r.id === form.id)
   const top = notes.some((n) => n.on === 'top') || isOpen('whole', 'top')
   return (
     <div class="editing" ref={main}>
-      {row('info', undefined, (
-        <span class="title"><Heading recipe={recipe} /></span>
-      ), 'Change the title and the facts')}
+      {isOpen('info', undefined) ? panel() : (
+        <div class="title over">
+          <Heading recipe={recipe} />
+          {row('info', undefined, '', 'Change the title and the facts')}
+        </div>
+      )}
       <p class="soft">Tap anything to change it.</p>
       {isGone && (
         <div>
@@ -264,8 +275,8 @@ export function Lines({ book, choices, others, categories, start, onType, onSave
         </section>
       </div>
       <div class="bar row">
-        <button class="btn go" onClick={async () => (await move(null)) && (location.hash = linkTo('recipe', recipe.id))}>Done</button>
-        <button class="btn plain" onClick={async () => (await move(null)) && onText()}>Edit as text</button>
+        <button class="btn go" onClick={async () => (await move()) && (location.hash = linkTo('recipe', recipe.id))}>Done</button>
+        <button class="btn plain" onClick={async () => (await move()) && onText()}>Edit as text</button>
       </div>
     </div>
   )

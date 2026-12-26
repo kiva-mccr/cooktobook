@@ -156,6 +156,10 @@ body:has(.act, .editing) .toast { bottom: auto; top: 12px; }
 .editing .two ol > li::before { top: 11px; }
 .tap { display: flex; width: 100%; gap: 10px; justify-content: space-between; align-items: center; min-height: 48px; padding: 8px 0; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: start; cursor: pointer; white-space: pre-wrap; }
 .tap > span { flex: 1; }
+/* The title stays a heading, with the button over all of it */
+.over { position: relative; padding-bottom: 8px; padding-right: 28px; }
+.over .tap { position: absolute; inset: 0; }
+.over .tap:hover { background: none; }
 .tap > svg { width: 18px; height: 18px; flex: none; color: var(--go); }
 .tap h3 { margin: 6px 0 0; }
 @media (hover: hover) { .tap:hover { background: var(--ingredient-bg); } }

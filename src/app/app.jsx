@@ -19,7 +19,7 @@
 // - What is being typed is kept in localStorage until it is saved, because
 //   phones close pages in the background.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { addPicks, learnBrands, noChoices, pickFor, reweigh, withSalts } from '../engine/check.js'
+import { addPicks, dropPicks, learnBrands, noChoices, pickFor, reweigh, withSalts } from '../engine/check.js'
 import { dropLine, freeId, isDrink, makeRecipe, newId, reviseRecipe, rulesOf, settleNotes, slug, typedText } from '../engine/recipe.js'
 import { isOn, linesOf, regroup, sortText, titleOf as foundTitle, typedOf } from '../engine/sort-text.js'
 import { addFontText, fontsAsText, keepFonts } from '../book/own-fonts.js'
@@ -31,7 +31,7 @@ import { BringBox, Found, Paste, SortLines } from './bring.jsx'
 import { Changes } from './changes.jsx'
 import { Checker } from './checker.jsx'
 import { Form, isTyped } from './form.jsx'
-import { applyEdit, rowsOf } from './line-edit.js'
+import { applyEdit, carryOver, isBlank, isShort, rowsOf } from './line-edit.js'
 import { Lines } from './lines.jsx'
 import { Recipe } from './recipe.jsx'
 import { ChooseRecipes, NameBook, Recipes } from './recipes.jsx'
@@ -54,6 +54,8 @@ import { readFile, Unreadable } from './word.js'
 function typingStore() {
   const mine = {}
   return {
+    /** Only what was typed in this tab. */
+    here: (slot) => mine[slot],
     read(slot) {
       return mine[slot] || recall(`typing ${slot}`)
     },
@@ -128,9 +130,13 @@ export function App() {
   // Recipes of other books that these link to can be printed along.
   const linked = useMemo(() => linkedFrom(mine, records), [records, here.id])
   const alongIn = (pages) => linked.filter((r) => pages?.sheets[r.key])
-  // A recipe deleted in another tab can still be saved from the form open here.
+  // What is typed on one line of a recipe, apart from the recipe's text.
+  const lineSlot = (key) => `line ${key}`
+  const onLines = useRef() // the recipe whose lines are being edited
+  // A recipe deleted in another tab can still be saved from the form or the line open here.
+  const atLines = ['lines', 'check'].includes(at.screen) && at.id
   const editing = at.screen === 'edit' && typing.read(typing.read('last'))
-  const record = records.find((r) => idOf(r) === at.id) ?? (editing?.start && idOf({ book: editing.start }) === at.id ? { key: typing.read('last'), books: editing.books, book: editing.start } : undefined)
+  const record = records.find((r) => idOf(r) === at.id) ?? (editing?.start && idOf({ book: editing.start }) === at.id ? { key: typing.read('last'), books: editing.books, book: editing.start } : undefined) ?? (atLines && onLines.current && idOf(onLines.current) === at.id && typing.here(lineSlot(onLines.current.key))?.touched ? onLines.current : undefined)
 
   const refresh = () =>
     load().then(
@@ -234,9 +240,7 @@ export function App() {
     setDraft(null)
     go('recipe', idOf(saved))
   }
-  // What is typed on one line of a recipe, apart from the recipe's text.
-  const lineSlot = (key) => `line ${key}`
-  /** Puts one change into the recipe as it is saved by now. Returns whether it worked. */
+  /** Puts one change into the recipe as it is saved by now. Returns the recipe, or nothing when it failed. */
   const saveLine = (record, form) =>
     inTurn(async () => {
       const slot = lineSlot(record.key)
@@ -247,7 +251,7 @@ export function App() {
       const picks = form.choices ? addPicks(latest.choices, form.before, form.choices) : latest.choices
       const known = form.branded ? learnBrands(picks, rowsOf(form).filter((row) => form.branded.includes(row.original))) : picks
       const book = applyEdit(old.book, form, known)
-      if (JSON.stringify(book) === JSON.stringify(old.book)) return true
+      if (JSON.stringify(book) === JSON.stringify(old.book)) return asNow(book, old.key)
       let saved = changedRecord(old, book)
       let others = { changed: [], lines: 0 }
       if (form.choices) {
@@ -256,11 +260,21 @@ export function App() {
       }
       const before = [old, ...latest.records.filter((r) => others.changed.some((c) => c.key === r.key))]
       const said = ['Saved on this device.', others.lines > 0 && `${plural(others.lines, 'line', 'lines')} in other recipes got a weight too.`]
-      const undo = () => keep({ records: before, choices: latest.choices }, 'Undone.')
+      // The text of the whole recipe may be half typed as well. It must not undo this.
+      const whole = typing.read(slotOf(record.key))
+      const undo = () =>
+        inTurn(async () => {
+          const now = await load().catch(() => ({ choices: known }))
+          if ((await keep({ records: before, ...(known !== latest.choices && { choices: dropPicks(now.choices, latest.choices, known) }) }, 'Undone.')) && whole) typing.write(slotOf(record.key), carryOver(typing.read(slotOf(record.key)), saved.book, old.book))
+        })
       const done = await keep({ records: [saved, ...others.changed], choices: known }, said.filter(Boolean).join(' '), undo)
-      if (done) setDraft((now) => (now?.key === record.key ? null : now)) // It was made from the recipe as it was.
-      else if (!typing.read(slot)) typing.write(slot, form)
-      return done
+      if (!done) {
+        if (!typing.read(slot)) typing.write(slot, form)
+        return undefined
+      }
+      setDraft((now) => (now?.key === record.key ? null : now)) // It was made from the recipe as it was.
+      if (whole) typing.write(slotOf(record.key), carryOver(whole, old.book, saved.book))
+      return asNow(saved.book, saved.key)
     })
   const removeLine = (record, { list, id }) =>
     inTurn(async () => {
@@ -268,20 +282,27 @@ export function App() {
       const old = latest.records.find((r) => r.key === record.key) ?? record
       const book = dropLine(old.book, list, id)
       const moved = book.notes.filter((n, i) => n.on !== old.book.notes[i].on).length
-      const done = await keep({ records: [changedRecord(old, book)] }, `Removed.${moved ? ` ${plural(moved, 'note', 'notes')} moved to the end.` : ''}`, () => keep({ records: [old] }, 'Put back.'))
-      if (done) setDraft((now) => (now?.key === record.key ? null : now))
+      const whole = typing.read(slotOf(record.key))
+      const carry = (from, to) => whole && typing.write(slotOf(record.key), carryOver(typing.read(slotOf(record.key)), from, to))
+      const undo = async () => (await keep({ records: [old] }, 'Put back.')) && carry(book, old.book)
+      const done = await keep({ records: [changedRecord(old, book)] }, `Removed.${moved ? ` ${plural(moved, 'note', 'notes')} moved to the end.` : ''}`, undo)
+      if (done) {
+        setDraft((now) => (now?.key === record.key ? null : now))
+        carry(old.book, book)
+      }
       return done
     })
   // Left by Back with a line still open: it is saved, like when going on to
   // another line. Not on closing the page, where it waits in `typing`.
-  const onLines = useRef()
+  // What cannot be saved yet waits there too, and so does what another tab types.
   useEffect(() => {
     const left = onLines.current
-    onLines.current = at.screen === 'lines' ? record : undefined
+    onLines.current = atLines ? record : undefined
     if (!left || left.key === onLines.current?.key) return
-    const form = typing.read(lineSlot(left.key))
-    if (form?.touched && records.some((r) => r.key === left.key)) saveLine(left, form)
-    else typing.write(lineSlot(left.key), null)
+    const form = typing.here(lineSlot(left.key))
+    if (!form || !records.some((r) => r.key === left.key)) return
+    if (isBlank(form)) typing.write(lineSlot(left.key), null)
+    else if (!isShort(form)) saveLine(left, form)
   }, [at, data])
   const titles = new Set(records.map((r) => slug(titleOf(r))))
   const have = (title) => titles.has(slug(title))

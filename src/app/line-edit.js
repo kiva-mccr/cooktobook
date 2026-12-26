@@ -9,8 +9,8 @@
 // - Only what was touched is put in. The rest may have changed in another tab or
 //   on another device since it was opened, and must stay.
 // - When the line is gone by then, all of it becomes a new line, so nothing typed is lost.
-import { withMatches } from '../engine/check.js'
-import { newId, putHeading, putLine, readRow, reviseRecipe, rulesOf, swapParts, typedText, withSwaps } from '../engine/recipe.js'
+import { reweigh, withMatches } from '../engine/check.js'
+import { fixed, newId, putHeading, putLine, readRow, reviseRecipe, rulesOf, swapParts, typedText, withSwaps } from '../engine/recipe.js'
 
 /** `id` is undefined for a new line. */
 export function openLine(book, list, id) {
@@ -49,7 +49,7 @@ const isThere = (book, { list, id }) => (list === 'steps' ? book.steps.some((s) 
 
 /** The recipe with what was changed. */
 export function applyEdit(book, form, choices) {
-  const { list, id, text = '', row, swaps = [], notes = [], info = {}, said } = form
+  const { list, id, text = '', row, swaps = [], notes = [], info = {}, said, rules } = form
   if (list === 'info') {
     const changed = Object.fromEntries(Object.entries(info).map(([name, value]) => [name, value.trim()]).filter(([name, value]) => name !== 'title' || value))
     return reviseRecipe(book, { ...typedText(book), ...changed }, { choices })
@@ -60,10 +60,52 @@ export function applyEdit(book, form, choices) {
   const noted = (some) => some.map(({ id, kind, text, on, isNew, moved }) => ({ id, kind, text, ...((isNew || moved) && { on }) }))
   if (list === 'whole') return putLine(book, { notes: noted(notes.filter((n) => n.touched)) }, known)
   const there = isThere(book, form)
-  // Nothing to put it on: a line without words is not a line.
-  if (!there && !text.trim()) return book
+  // What was read here was weighed with the cups that the recipe had then.
+  const now = rulesOf(book.recipes[0])
+  const weighed = (one) => (one && rules && JSON.stringify(rules) !== JSON.stringify(now) && one.swap !== 'make' && !fixed.includes(one.reason) ? reweigh(one, { ...now, choices: known }) : one)
   const some = (all) => (there ? all.filter((one) => one.touched) : all)
-  return putLine(book, { list, id, text: there && !said ? '' : text, row: there && !said ? undefined : row, swaps: some(swaps), notes: noted(some(notes)) }, known)
+  return putLine(book, { list, id, text: there && !said ? '' : text, row: there && !said ? undefined : weighed(row), swaps: some(swaps).map((swap) => ({ ...swap, rows: swap.rows?.map(weighed) })), notes: noted(some(notes)) }, known)
+}
+
+/** Nothing is in it, such as in a new line that was opened by mistake. */
+export const isBlank = (form) => !form.touched || (['ingredients', 'steps'].includes(form.list) && !form.id && !form.text.trim() && !(form.swaps ?? []).some((swap) => swap.text.trim() || swap.make) && !form.notes.some((note) => note.text.trim()))
+/** It cannot be saved like this: a line needs words, and a recipe a title. */
+export const isShort = (form) => (['ingredients', 'steps'].includes(form.list) && !form.text.trim()) || form.info?.title?.trim() === ''
+
+/**
+ * Text of the whole recipe that someone was still typing, `{ text, start }`, after one
+ * line of the recipe was changed from the book `old` to `book`. It gets that change
+ * too, or it would undo it. When the change does not fit in, the text stays as it
+ * is, and saving it says that it replaced a change.
+ */
+export function carryOver(typing, old, book) {
+  const [was, now] = [typedText(old), typedText(book)]
+  if (!typing?.text || JSON.stringify(typedText(typing.start ?? old)) !== JSON.stringify(was)) return typing
+  const text = { ...typing.text }
+  for (const name of Object.keys(now)) {
+    if (now[name] === was[name] || text[name] === now[name]) continue
+    if (text[name] === was[name]) {
+      text[name] = now[name]
+      continue
+    }
+    if (!['ingredients', 'steps'].includes(name)) continue // Typed here too, so that counts.
+    const merged = mergeLines(text[name], was[name].split('\n'), now[name].split('\n'))
+    if (merged === undefined) return typing
+    text[name] = merged
+  }
+  return { ...typing, text, start: book }
+}
+function mergeLines(text, was, now) {
+  let from = 0
+  while (from < was.length && was[from] === now[from]) from++
+  let end = 0
+  while (end < was.length - from && end < now.length - from && was.at(-1 - end) === now.at(-1 - end)) end++
+  const lines = text.split('\n')
+  // The changed lines, with the one before them when lines were only added.
+  const start = from === was.length - end && from > 0 ? from - 1 : from
+  const [old, next] = [was.slice(start, was.length - end), now.slice(start, now.length - end)]
+  const places = lines.flatMap((_, i) => (old.length && old.every((line, n) => lines[i + n] === line) ? [i] : []))
+  return places.length === 1 ? lines.toSpliced(places[0], old.length, ...next).join('\n') : undefined
 }
 
 /** Every ingredient in it that was read, to learn brands from. */
