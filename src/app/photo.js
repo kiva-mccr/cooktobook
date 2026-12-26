@@ -192,12 +192,15 @@ async function readOne(file, signal) {
   try {
     signal?.throwIfAborted()
     let said = await read(sized(photo, 2e6))
-    const degrees = turnOf(said)
-    if (degrees) {
-      const other = turned(photo, degrees)
+    // A blurred photo reads as nonsense too, so the surest reading counts.
+    const upright = photo
+    const first = turnOf(said)
+    let best = first % 180 ? 0 : sureness(said)
+    for (const way of [first, first === 90 && 270]) {
+      if (!way || best > 0.8) continue
+      const other = turned(upright, way)
       const again = await read(sized(other, 2e6))
-      // A blurred photo also looks upside down. Then the first reading stays.
-      if (degrees !== 180 || sureness(again) > sureness(said)) [photo, said] = [other, again]
+      if (sureness(again) > best) [photo, said, best] = [other, again, sureness(again)]
     }
     const part = Math.max(1, Math.sqrt((photo.width * photo.height) / 2e6))
     const lines = said.map(({ text, corners }) => {
