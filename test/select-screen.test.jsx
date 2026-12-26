@@ -5,8 +5,14 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../src/app/app.jsx'
-import { load, newRecord, save } from '../src/app/store.js'
+import * as store from '../src/app/store.js'
 import { makeRecipe } from '../src/engine/recipe.js'
+
+vi.mock('../src/app/store.js', async (original) => {
+  const real = await original()
+  return { ...real, load: vi.fn(real.load) }
+})
+const { load, newRecord, save } = store
 
 const user = userEvent.setup()
 const press = async (name) => user.click(await screen.findByRole('button', { name }))
@@ -171,4 +177,29 @@ test('closing the app right after a delete is no error, and the delete is kept',
   await new Promise((done) => setTimeout(done, 100))
   process.off('unhandledRejection', note)
   expect(errors).toEqual([])
+})
+
+test('a double tap never deletes what another tab saved in between', async () => {
+  await two()
+  const cider = (await load()).records.find((r) => r.book.recipes[0].title === 'Cider')
+  open()
+  await press('Select')
+  await pick(/Cider/)
+  await press('Delete from every book')
+  // The other tab saves Cider again as soon as it is gone.
+  const real = load.getMockImplementation()
+  let again = false
+  load.mockImplementation(async () => {
+    const found = await real()
+    if (!again && !found.records.some((r) => r.key === cider.key)) {
+      again = true
+      await save({ records: [{ ...cider, changed: 'newer' }] })
+    }
+    return found
+  })
+  await sure('Delete it')
+  await waitFor(() => expect(again).toBe(true))
+  await new Promise((done) => setTimeout(done, 100))
+  load.mockImplementation(real)
+  expect((await load()).records.find((r) => r.key === cider.key)?.changed).toBe('newer')
 })
