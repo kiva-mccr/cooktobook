@@ -34,7 +34,7 @@ const measureSystems = {
 export const measureNames = Object.keys(measureSystems)
 
 const kindOf = (unit) => unitsOfMeasure[unit]?.type
-const millilitres = (quantity, unit, measures = 'us') =>
+export const millilitres = (quantity, unit, measures = 'us') =>
   measureSystems[measures][unit] ? quantity * measureSystems[measures][unit] : convertUnit(quantity, unit, 'milliliter')
 const inGrams = (quantity, unit) => convertUnit(quantity, unit, 'gram')
 
