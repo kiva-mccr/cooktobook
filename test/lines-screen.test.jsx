@@ -1,0 +1,299 @@
+// @vitest-environment jsdom
+// Purpose: edits a recipe line by line, the way a person does.
+//
+// Rules and pitfalls: see app.test.jsx. cleanup() stands for closing the page:
+// it does not go through Back, so what is open is not saved but waits.
+import 'fake-indexeddb/auto'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { App } from '../src/app/app.jsx'
+import * as store from '../src/app/store.js'
+import { noChoices } from '../src/engine/check.js'
+import { checkBook, makeRecipe, typedText } from '../src/engine/recipe.js'
+
+const user = userEvent.setup()
+const { load, newRecord, save } = store
+// Grams are written with a space that does not break.
+const said = (name) => (is) => (typeof name === 'string' ? is.replace(/\s+/g, ' ') === name : name.test(is.replace(/\s+/g, ' ')))
+const button = (name) => screen.findByRole('button', { name: said(name) })
+const press = async (name) => user.click(await button(name))
+const follow = async (name) => user.click(await screen.findByRole('link', { name }))
+const type = async (label, text) => fireEvent.input(await screen.findByLabelText(label), { target: { value: text } })
+const add = async (title, ingredients, { notes = [], ...more } = {}) => {
+  const record = newRecord(makeRecipe({ title, ingredients, ...more }))
+  record.book.notes = notes.map((note, i) => ({ id: `n${i}`, recipeId: record.book.recipes[0].id, kind: 'tip', on: null, ...note }))
+  await save({ records: [record] })
+  return record
+}
+const open = (hash) => {
+  location.hash = hash
+  return render(<App />)
+}
+const book = async (title = 'Bread') => (await load()).records.find((r) => r.book.recipes[0].title === title).book
+const text = async (title) => typedText(await book(title)).ingredients
+const saved = (wanted) => waitFor(async () => expect(await text()).toBe(wanted))
+async function elsewhere(change) {
+  await change()
+  const tab = new BroadcastChannel('cooktobook')
+  tab.postMessage('saved')
+  await new Promise((done) => setTimeout(done, 50))
+  tab.close()
+}
+
+beforeEach(async () => {
+  vi.stubGlobal('scrollTo', () => {})
+  localStorage.clear()
+  await save({ gone: (await load()).records.map((r) => r.key), choices: noChoices })
+})
+afterEach(async () => {
+  expect((await load()).records.flatMap((r) => checkBook(r.book))).toEqual([])
+  await act(cleanup)
+  vi.restoreAllMocks()
+})
+
+test('one Edit button leads to every line, and says how many wait for a weight', async () => {
+  await add('Bread', '1 cup flour\n1 tsp salt', { steps: 'Bake.' })
+  open('#recipe/bread')
+  await screen.findByRole('link', { name: 'Edit 1' })
+  expect(document.querySelector('.two u')).toBe(null)
+  expect(screen.queryByRole('button', { name: /flour/ })).toBe(null)
+  await follow('Edit 1')
+  const flour = await button('1 cup 120 g flour')
+  expect([...flour.querySelectorAll('u')].map((u) => [u.className, u.textContent])).toEqual([['quantity', '1'], ['unit', 'cup'], ['ingredient', 'flour']])
+  await press('1 tsp salt Which weight?')
+  await press('Table')
+  await press('Save')
+  await button('1 tsp 6 g salt')
+  await press('Done')
+  await screen.findByRole('link', { name: 'Edit' })
+})
+
+test('the words, the weight, a swap and a note of a line are saved together', async () => {
+  const record = await add('Bread', '1 cup flour\n2 eggs')
+  open('#lines/bread')
+  await press(/flour$/)
+  await type('Ingredient', '2 cups bread flour')
+  await screen.findByText('240 g')
+  await press('Add a swap')
+  await type('Use instead', '2 cups whole wheat flour')
+  await press('Add a note')
+  await type('Note', ' Sift it. ')
+  await user.click(screen.getByLabelText('Warning'))
+  await press('Save')
+  await saved('2 cups bread flour\nor 2 cups whole wheat flour\n2 eggs')
+  const now = await book()
+  expect(now.ingredients[0].id).toBe(record.book.ingredients[0].id)
+  expect(now.notes).toMatchObject([{ kind: 'warning', text: 'Sift it.', on: record.book.ingredients[0].id }])
+  await press('Undo')
+  await saved('1 cup flour\n2 eggs')
+  expect((await book()).notes).toEqual([])
+})
+
+test('going on to another line, Done and Back all save what is open, and Cancel does not', async () => {
+  await add('Bread', '1 cup flour\n2 eggs', { steps: 'Bake.' })
+  open('#lines/bread')
+  await press(/flour$/)
+  await type('Ingredient', '2 cups flour')
+  await press('2 eggs')
+  await saved('2 cups flour\n2 eggs')
+  await screen.findByDisplayValue('2 eggs')
+  await type('Ingredient', '3 eggs')
+  await press('Done')
+  await saved('2 cups flour\n3 eggs')
+  await follow('Edit')
+  await press('Bake.')
+  await type('Step', 'Bake well.')
+  await follow('Back to Bread')
+  await screen.findByText('Bake well.')
+  await follow('Edit')
+  await press('3 eggs')
+  await type('Ingredient', '9 eggs')
+  await press('Cancel')
+  await button('3 eggs')
+  await press('Done')
+  expect(await text()).toBe('2 cups flour\n3 eggs')
+})
+
+test('what is half typed survives closing the page', async () => {
+  await add('Bread', '1 cup flour', { steps: 'Bake.' })
+  open('#lines/bread')
+  await press('Bake.')
+  await press('Add a note')
+  await type('Note', 'It is')
+  await act(cleanup)
+  expect((await book()).notes).toEqual([])
+  open('#lines/bread')
+  expect((await screen.findByLabelText('Note')).value).toBe('It is')
+  await press('Save')
+  await button(/^Bake\. ?Tip It is$/)
+})
+
+test('lines are added at the end, and removed', async () => {
+  await add('Bread', '', { steps: 'Mix.' })
+  open('#lines/bread')
+  await press('+ Add an ingredient')
+  expect((await button('Save')).disabled).toBe(true)
+  await type('Ingredient', 'For the icing:\n1 cup milk\nor 1 cup buttermilk\n2 eggs')
+  await press('Save')
+  await saved('For the icing:\n1 cup milk\nor 1 cup buttermilk\n2 eggs')
+  await press('+ Add an ingredient')
+  await user.type(await screen.findByLabelText('Ingredient'), '3 plums{Enter}')
+  await saved('For the icing:\n1 cup milk\nor 1 cup buttermilk\n2 eggs\n3 plums')
+  await press(/^1 cup 244 g milk/)
+  await press('Remove line')
+  await saved('For the icing:\n2 eggs\n3 plums')
+  await press('+ Add a step')
+  await type('Step', 'Bake.\nServe.')
+  await press('Save')
+  await button('Serve.')
+  expect((await book()).steps.map((s) => s.text)).toEqual(['Mix.', 'Bake.', 'Serve.'])
+})
+
+test('a removed line leaves its notes at the end, and Undo puts all of it back', async () => {
+  const { book: old } = await add('Bread', '1 cup flour\n2 eggs')
+  await save({ records: [{ ...(await load()).records[0], book: { ...old, notes: [{ id: 'n', recipeId: 'bread', on: old.ingredients[1].id, kind: 'tip', text: 'Large.' }] } }] })
+  open('#lines/bread')
+  await press(/^2 eggs/)
+  await press('Remove line')
+  await screen.findByText(/1 note moved to the end/)
+  expect((await book()).notes[0].on).toBe(null)
+  await press('Undo')
+  await saved('1 cup flour\n2 eggs')
+  expect((await book()).notes[0].on).toBe(old.ingredients[1].id)
+})
+
+test('the title and the facts are changed in one place', async () => {
+  await add('Bread', '1 cup flour\n1 tsp salt', { steps: 'Bake.' })
+  const { ingredients, steps } = await book()
+  open('#lines/bread')
+  await press('Change the title and the facts')
+  await type('Title', '')
+  await screen.findByText('Give the recipe a title.')
+  await type('Title', 'Loaf')
+  await type('Makes', '2 loaves')
+  await press('Save')
+  await screen.findByRole('heading', { name: 'Loaf' })
+  const now = await book('Loaf')
+  expect(now.recipes[0]).toMatchObject({ id: 'bread', yield: '2 loaves' })
+  expect([now.ingredients, now.steps]).toEqual([ingredients, steps])
+})
+
+test('a heading gets another name', async () => {
+  await add('Bread', 'For the icing:\n1 cup milk\n2 eggs\nFor the top:\n3 plums')
+  open('#lines/bread')
+  await press('For the icing')
+  await type('Heading', 'For the glaze:')
+  await press('Save')
+  await saved('For the glaze:\n1 cup milk\n2 eggs\nFor the top:\n3 plums')
+})
+
+test('a note about the whole recipe goes at the end, or to the top', async () => {
+  await add('Bread', '1 cup flour')
+  open('#lines/bread')
+  await press('Add a note about the whole recipe')
+  await type('Note', 'From Grandpa.')
+  await press('Save')
+  await press(/From Grandpa\.$/)
+  await user.click(screen.getByLabelText('At the top'))
+  await press('Save')
+  await button('Add a note about the whole recipe')
+  expect((await book()).notes).toMatchObject([{ on: 'top', text: 'From Grandpa.' }])
+  await press(/From Grandpa\.$/)
+  await press('Remove note')
+  await press('Save')
+  await waitFor(async () => expect((await book()).notes).toEqual([]))
+})
+
+test('only what was changed here replaces what another tab saved', async () => {
+  const record = await add('Bread', '1 cup flour\nor 1 cup rye flour\n2 eggs', { notes: [{ on: 'top', text: 'Old' }] })
+  open('#lines/bread')
+  await press(/^1 cup 120 g flour/)
+  await press('Add a note')
+  await type('Note', 'Mine')
+  const theirs = { ...makeRecipe({ title: 'Bread', ingredients: '3 cups flour\nor 3 cups milk\n4 eggs' }) }
+  theirs.ingredients = theirs.ingredients.map((row, i) => ({ ...row, id: record.book.ingredients[i].id }))
+  await elsewhere(() => save({ records: [{ ...record, book: { ...theirs, notes: [{ ...record.book.notes[0], on: null }] } }] }))
+  await press('Save')
+  await waitFor(async () => expect((await book()).notes).toHaveLength(2))
+  expect(await text()).toBe('3 cups flour\nor 3 cups milk\n4 eggs')
+  expect((await book()).notes.map((n) => [n.on, n.text])).toEqual([[null, 'Old'], [record.book.ingredients[0].id, 'Mine']])
+})
+
+test('a line removed in another tab can still be saved', async () => {
+  const record = await add('Bread', '1 cup flour\n2 eggs')
+  open('#lines/bread')
+  await press('2 eggs')
+  await press('Add a note')
+  await type('Note', 'Large.')
+  await elsewhere(() => save({ records: [{ ...record, book: { ...record.book, ingredients: record.book.ingredients.slice(0, 1) } }] }))
+  await screen.findByText(/removed in the meantime/)
+  expect(screen.getByLabelText('Note').value).toBe('Large.')
+  await press('Save')
+  await saved('1 cup flour\n2 eggs')
+  const now = await book()
+  expect(now.notes[0].on).toBe(now.ingredients[1].id)
+})
+
+test('a match picked here counts for other recipes, a salt only for this one', async () => {
+  await add('Soup', '2 cups strong flour\n2 tsp salt')
+  await add('Bread', '1 cup strong flour\n1 tsp salt\n2 tsp salt')
+  open('#lines/bread')
+  await press(/^1 cup strong flour/)
+  await press('Use “bread flour”')
+  await press('Save')
+  await screen.findByText(/1 line in other recipes got a weight too/)
+  await press(/^1 tsp salt/)
+  await press('Table')
+  await press('Save')
+  await button('2 tsp 12 g salt')
+  expect((await book('Soup')).ingredients.map((l) => l.grams)).toEqual([240, null])
+  expect((await load()).choices.picks).toEqual({ 'strong flour': 'bread flour' })
+})
+
+test('a swap waiting for a weight is answered beside its line', async () => {
+  await add('Bread', '1 cup flour\nor 1 cup rye flour + 1 tsp salt')
+  open('#lines/bread')
+  await press(/Which weight/)
+  await press('Table')
+  await press('Save')
+  await button(/1 tsp 6 g salt$/)
+  await saved('1 cup flour\nor 1 cup rye flour + 1 tsp salt')
+})
+
+test('only a match someone picked is called their choice', async () => {
+  await add('Bread', '1 cup flour')
+  open('#lines/bread')
+  await press(/flour$/)
+  expect((await screen.findByText(/^all-purpose flour, 120 g per cup/)).textContent).not.toContain('your choice')
+})
+
+test('a corrected part and brand are kept, and the brand is remembered', async () => {
+  await add('Bread', '1 cup acme flour')
+  open('#lines/bread')
+  await press(/acme/)
+  await press('acme flour, ingredient. Change')
+  await press('Split into words')
+  await press('acme, ingredient. Change')
+  await press('brand')
+  await press('Save')
+  await screen.findByText('Saved on this device.')
+  expect((await book()).ingredients[0]).toMatchObject({ brand: 'acme', ingredient: 'flour' })
+  expect((await load()).choices.brands).toEqual({ acme: true })
+})
+
+test('a save that fails keeps the line open with what was typed', async () => {
+  await add('Bread', '1 cup flour')
+  open('#lines/bread')
+  await press(/flour$/)
+  await type('Ingredient', '2 cups flour')
+  const broken = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => {
+    throw new Error('full')
+  })
+  await press('Done')
+  await screen.findByText(/could not be saved/)
+  expect(screen.getByLabelText('Ingredient').value).toBe('2 cups flour')
+  broken.mockRestore()
+  await press('Done')
+  await saved('2 cups flour')
+})

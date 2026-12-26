@@ -79,6 +79,7 @@ test('a recipe can be in two books, and a change shows in both', async () => {
   await tick('Cocktails')
   await waitFor(async () => expect((await load()).records.find((r) => r.book.recipes[0].id === 'soup').books).toEqual(['first', 'x']))
   await follow('Edit')
+  await press('Edit as text')
   await type(/^Title/, 'Broth')
   await press('Save recipe')
   await screen.findByText('Batch size') // The saved recipe opens by itself.

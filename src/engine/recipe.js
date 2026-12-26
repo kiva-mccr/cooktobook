@@ -161,21 +161,25 @@ function rowOf({ kind, doubts, ...read }, { choices, ...rules }) {
   return { ...parts, ...weigh({ kind, doubts, ...parts }, { ...rules, extra: choices.own, pick: pickFor(parts, choices) }) }
 }
 
+/** The parts of a swap that is typed with one part per line, as { swap, original }. */
+export const swapParts = (text) => lines(text).flatMap((line) => partsOf(line.replace(/^(?:[-•*+]|or\b|and\b|plus\b)\s*(?=\S)|\s*:$/gi, ''))).map((part, i) => ({ ...part, swap: i ? 'and' : 'or' }))
+
 /**
  * The recipe with a swap put on the line `on`: `text` has what to use, one part
  * per line, and `make` is a recipe to make it with, { title, link }. It takes the
  * place of the swap that starts with the row `was`, if there is one. Without
- * text and recipe that one is only removed.
+ * text and recipe that one is only removed. `rows` are parts that were read, and
+ * maybe corrected, before.
  */
-export function putSwap(book, on, { text = '', make, was }, choices = noChoices) {
+export function putSwap(book, on, { text = '', make, was, rows: read = [] }, choices = noChoices) {
   const rules = rulesOf(book.recipes[0])
   const options = { ...rules, choices: withMatches(choices, book.ingredients) }
-  const fresh = [...lines(text).flatMap((line) => partsOf(line.replace(/^(?:[-•*+]|or\b|and\b|plus\b)\s*(?=\S)|\s*:$/gi, ''))).map((part, i) => ({ ...part, swap: i ? 'and' : 'or' })), ...(make ? [{ swap: 'make', original: make.title }] : [])]
+  const fresh = [...swapParts(text), ...(make ? [{ swap: 'make', original: make.title }] : [])]
   const rows = withSwaps(book.ingredients).flatMap(({ line, swaps }) => {
     if (line.id !== on) return [line, ...swaps.flat()]
     const at = swaps.findIndex(([first]) => first.id === was)
     // What reads the same keeps its row, with the weight someone chose for it.
-    const old = at < 0 ? [] : [...swaps[at]]
+    const old = [...read, ...(at < 0 ? [] : swaps[at])]
     const added = fresh.map((part) => {
       const same = old.find((row) => row.original === part.original && (row.swap === 'make') === (part.swap === 'make'))
       if (same) old.splice(old.indexOf(same), 1)
@@ -184,6 +188,83 @@ export function putSwap(book, on, { text = '', make, was }, choices = noChoices)
     return [line, ...swaps.toSpliced(at < 0 ? swaps.length : at, at < 0 ? 0 : 1, added).flat()]
   })
   return { ...book, ingredients: rows.map((row, i) => ({ ...row, order: i + 1 })) }
+}
+
+const numbered = (rows) => rows.map((row, i) => ({ ...row, order: i + 1 }))
+const isTitle = (row) => row.reason === 'heading'
+
+/**
+ * The recipe with one line changed, or with new ones at the end when no line has
+ * this `id`. Only what is given changes, so that the rest of the line stays as
+ * another tab or device left it.
+ * - `list` is "ingredients" or "steps". Without it, the notes are about the whole recipe.
+ * - `text` is what it says now. More lines in it become new lines after it.
+ * - `row` is an ingredient that was read, and maybe corrected, before.
+ * - `swaps` are for putSwap(), and `notes` are { id, kind, text }, for the whole recipe also `on`.
+ *   Without text they are removed.
+ */
+export function putLine(book, { list, id, text = '', row, swaps = [], notes = [] }, choices = noChoices) {
+  const [recipe] = book.recipes
+  const matched = withMatches(choices, book.ingredients)
+  matched.salts = { ...matched.salts, ...choices.salts }
+  const [first, ...more] = lines(text)
+  let next = book
+  let on = id
+  if (list === 'steps') {
+    const steps = inOrder(book.steps)
+    const at = steps.findIndex((step) => step.id === id)
+    const near = at < 0 ? steps.at(-1) : steps[at]
+    const added = (at < 0 ? lines(text) : more).map((step) => ({ id: newId(), recipeId: recipe.id, section: near?.section ?? '', text: step }))
+    if (at < 0) on = added[0]?.id
+    else if (first) steps[at] = { ...near, text: first }
+    next = { ...book, steps: numbered(steps.toSpliced(at < 0 ? steps.length : at + 1, 0, ...added)) }
+  }
+  if (list === 'ingredients') {
+    const groups = withSwaps(book.ingredients)
+    const at = groups.findIndex(({ line }) => line.id === id)
+    const last = at < 0 ? groups.at(-1)?.line : groups[at].line
+    // A heading that got its first line is no longer a line itself.
+    const opens = at < 0 && last && isTitle(last)
+    const section = opens ? parseLine(last.original).ingredient : last?.section ?? ''
+    const { measures, kind } = recipe
+    const typed = (some) => (some.length ? makeRecipe({ title: 'x', measures, kind, ingredients: some.join('\n') }, { choices: matched }).ingredients : [])
+    const added = typed(at < 0 ? lines(text) : more).map((r) => ({ ...r, recipeId: recipe.id, section: r.section || section }))
+    const read = (original) => (row?.original === original ? row : readRow({ original }, { ...rulesOf(recipe), choices: matched }))
+    if (at < 0) {
+      if (added[0] && row?.original === added[0].original) added[0] = { ...row, id: added[0].id, recipeId: recipe.id, section: added[0].section }
+      on = added[0]?.id
+    } else if (first && (row || first !== last.original)) groups[at] = { ...groups[at], line: { ...read(first), id, recipeId: recipe.id, section: last.section } }
+    const rows = ({ line, swaps }) => [line, ...swaps.flat()]
+    const all = at < 0 ? [...groups.slice(0, opens && added.length ? -1 : undefined).flatMap(rows), ...added] : [...groups.slice(0, at + 1).flatMap(rows), ...added, ...groups.slice(at + 1).flatMap(rows)]
+    next = { ...book, ingredients: numbered(all) }
+    if (on) for (const swap of swaps) next = putSwap(next, on, swap, matched)
+  }
+  if (list && !on) return next
+  const kept = [...next.notes]
+  for (const { id: noteId, kind, text: said, on: whole } of notes) {
+    const found = kept.findIndex((n) => n.id === noteId)
+    const note = { id: noteId, recipeId: recipe.id, on: list ? on : whole ?? (whole === null ? null : kept[found]?.on ?? null), kind, text: said.trim() }
+    if (note.text) kept.splice(found < 0 ? kept.length : found, found < 0 ? 0 : 1, note)
+    else if (found >= 0) kept.splice(found, 1)
+  }
+  return { ...next, notes: settleNotes(kept, next) }
+}
+
+/** The recipe without this line and its swaps. Its notes move to the end. */
+export function dropLine(book, list, id) {
+  const rows = list === 'steps' ? inOrder(book.steps).filter((step) => step.id !== id) : withSwaps(book.ingredients).filter(({ line }) => line.id !== id).flatMap(({ line, swaps }) => [line, ...swaps.flat()])
+  const next = { ...book, [list]: numbered(rows) }
+  return { ...next, notes: settleNotes(book.notes, next) }
+}
+
+/** The recipe with another name for the heading above the line `id`. Without a name it is gone. */
+export function putHeading(book, id, name) {
+  const rows = inOrder(book.ingredients)
+  const at = rows.findIndex((row) => row.id === id)
+  if (at < 0) return book
+  const end = rows.findIndex((row, i) => i > at && row.section !== rows[at].section)
+  const section = name.trim().replace(/\s*:$/, '')
+  return { ...book, ingredients: rows.map((row, i) => (i >= at && (end < 0 || i < end) ? { ...row, section } : row)) }
 }
 
 /**
