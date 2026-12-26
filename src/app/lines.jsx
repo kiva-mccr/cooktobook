@@ -95,7 +95,7 @@ function Panel({ form, setForm, missing, saving, book, choices, others, categori
   const rules = rulesOf(recipe)
   const self = useRef()
   const reading = useRef()
-  const change = (parts) => setForm({ ...form, touched: true, rules, ...parts })
+  const change = (parts) => setForm({ ...form, touched: true, rules: form.rules ?? rules, ...parts })
   const isLine = list === 'ingredients' || list === 'steps'
   const saved = list === 'ingredients' ? withSwaps(book.ingredients).find(({ line }) => line.id === form.id)?.line : undefined
   const known = choicesFor(book, form, choices)
@@ -200,7 +200,10 @@ export function Lines({ book, choices, others, categories, start, onType, onSave
         now = await onSave(form)
         if (!now) return false
       }
-      setForm(next.length ? openLine(now, ...next) : null)
+      // A heading without lines is gone once it got its first one.
+      const [list, id] = next
+      const isThere = !['ingredients', 'steps', 'heading'].includes(list) || !id || now[list === 'steps' ? list : 'ingredients'].some((r) => r.id === id)
+      setForm(list && isThere ? openLine(now, list, id) : null)
       if (!next.length && form) back(form)
       return true
     })

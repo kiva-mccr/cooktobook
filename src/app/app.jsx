@@ -300,7 +300,7 @@ export function App() {
     onLines.current = atLines ? record : undefined
     if (!left || left.key === onLines.current?.key) return
     const form = typing.here(lineSlot(left.key))
-    if (!form || !records.some((r) => r.key === left.key)) return
+    if (!form) return
     if (isBlank(form)) typing.write(lineSlot(left.key), null)
     else if (!isShort(form)) saveLine(left, form)
   }, [at, data])
@@ -627,7 +627,7 @@ export function App() {
     }
     if (at.screen === 'check' && !at.id && draft) return <Checker key="draft" draft={draft} onChange={setDraft} onSave={saveChecked} />
     if (['lines', 'check'].includes(at.screen) && record) {
-      return <Lines key={record.key} book={record.book} choices={choices} others={othersOf(record)} categories={categories} start={typing.read(lineSlot(record.key))} onType={(form) => typing.write(lineSlot(record.key), form)} onSave={(form) => saveLine(record, form)} onRemove={(form) => removeLine(record, form)} onText={() => go('edit', idOf(record))} />
+      return <Lines key={record.key} book={record.book} choices={choices} others={othersOf(record)} categories={categories} start={typing.read(lineSlot(record.key))} onType={(form) => typing.write(lineSlot(record.key), form)} onSave={(form) => saveLine(record, form)} onRemove={(form) => removeLine(record, form)} onText={() => (setToast(null), go('edit', idOf(record)))} />
     }
     if (at.screen === 'share' && record) return <Share key={record.key} book={record.book} />
     if (at.screen === 'shared' && at.id) return <Shared key={at.id} packed={at.id} records={records} onAdd={addShared} />

@@ -366,6 +366,8 @@ test('a match picked here is weighed with the cups the recipe has by then', asyn
   await press('Use “bread flour”')
   const metric = { ...record.book, recipes: [{ ...record.book.recipes[0], measures: 'metric' }] }
   await elsewhere(() => save({ records: [{ ...record, book: metric }] }))
+  await press('Add a note')
+  await type('Note', 'Sift it.')
   await press('Save')
   await waitFor(async () => expect((await book()).ingredients[0].grams).toBeGreaterThan(121))
 })
@@ -400,6 +402,31 @@ test('typing goes on when the recipe is deleted in another tab', async () => {
   await elsewhere(() => save({ gone: [key] }))
   await press('Save')
   await saved('2 cups flour')
+  await press(/flour$/)
+  await type('Ingredient', '3 cups flour')
+  await elsewhere(() => save({ gone: [key] }))
+  await follow('Back to Bread')
+  await saved('3 cups flour')
+})
+
+test('a heading that just got its first line does not open as an empty line', async () => {
+  await add('Bread', '1 cup flour\nFor the top:')
+  open('#lines/bread')
+  await press('+ Add an ingredient')
+  await type('Ingredient', '2 eggs')
+  await press('For the top:')
+  await saved('1 cup flour\nFor the top:\n2 eggs')
+  expect(screen.queryByText(/removed in the meantime/)).toBe(null)
+})
+
+test('there is no Undo left once the whole text is open', async () => {
+  await add('Bread', '1 cup flour')
+  open('#lines/bread')
+  await press(/flour$/)
+  await type('Ingredient', '5 cups flour')
+  await press('Edit as text')
+  expect((await screen.findByLabelText(/^Ingredients/)).value).toBe('5 cups flour')
+  expect(screen.queryByRole('button', { name: 'Undo' })).toBe(null)
 })
 
 test('the keyboard stays near a removed line, and the title stays a heading', async () => {
