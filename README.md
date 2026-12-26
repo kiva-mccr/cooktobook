@@ -38,7 +38,7 @@ Found a weight that looks wrong, or a line it misread? [Open an issue](https://g
 - **PDF:** [Typst](https://typst.app), through [typst.ts](https://github.com/Myriad-Dreamin/typst.ts) (Apache 2.0).
 - **Word files:** [mammoth](https://github.com/mwilliamson/mammoth.js) (BSD 2-Clause).
 - **Photos:** [PaddleOCR.js](https://github.com/PaddlePaddle/PaddleOCR) and its PP-OCRv6 models (Apache 2.0), run by [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT).
-- **Book fonts:** Atkinson Hyperlegible, Newsreader, IBM Plex Sans, Source Serif 4, Source Sans 3, EB Garamond, Fraunces, Figtree and Courier Prime (SIL Open Font License, [licences here](src/book/fonts)).
+- **Book fonts:** Atkinson Hyperlegible, Newsreader, IBM Plex Sans, Source Serif 4, Source Sans 3, EB Garamond, Fraunces, Figtree and Courier Prime, and for other alphabets and emoji Noto Sans and Noto Emoji (SIL Open Font License, [licences here](src/book/fonts)).
 - **Test data:** ingredient lines from the [New York Times ingredient phrase tagger](https://github.com/NYTimes/ingredient-phrase-tagger) (Apache 2.0).
 
 CookToBook itself is under the [MIT licence](LICENSE).
