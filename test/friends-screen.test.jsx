@@ -104,7 +104,8 @@ test('a friend opens the link once, the book stays, and a recipe can be added', 
   await screen.findByText(/This is how it was last time/)
   await screen.findByRole('link', { name: 'Buns' })
   await press('Remove from my friends')
-  await screen.findByText(/No friends here yet/)
+  await screen.findByLabelText('Paste a friend’s link')
+  expect(screen.queryByRole('link', { name: 'Our recipes' })).toBe(null)
   expect((await load()).friends).toEqual({})
   await press('Undo')
   await waitFor(async () => expect(Object.keys((await load()).friends)).toHaveLength(1))
@@ -201,3 +202,50 @@ test('a font from another device is here before its style is shown', async () =>
   expect([...(await readFont(hash))]).toEqual([...bytes])
   await save({ styles: [], wears: {} })
 }, 20000)
+
+test('a link pasted on the Friends page opens as if it was tapped', async () => {
+  const link = await shareIt()
+  await clear()
+  await open('#friends')
+  const field = await screen.findByLabelText('Paste a friend’s link')
+  await user.type(field, 'hello')
+  await press('Open')
+  await screen.findByText(/This is not a link to a recipe or a book/)
+  await user.clear(field)
+  await user.click(field)
+  // The next line of the message must not end up in the link.
+  await user.paste(`Look at this (https://example.org/book/#${link}).\nEnjoy!`)
+  expect(screen.queryByText(/This is not a link/)).toBe(null)
+  await press('Open')
+  await screen.findByText(/“Our recipes” is added to your friends/)
+  await screen.findByRole('link', { name: 'Buns' })
+  expect(Object.keys((await load()).friends)).toEqual([link.split('/')[1]])
+}, 30000)
+
+test('in the browser of an iPhone, a friend’s link can be copied for the app', async () => {
+  const link = await shareIt()
+  await clear()
+  await open(`#${link}`)
+  await screen.findByRole('link', { name: 'Buns' })
+  expect(screen.queryByText(/on your home screen/)).toBe(null)
+
+  const phone = { standalone: false, maxTouchPoints: 5 }
+  for (const [name, value] of Object.entries(phone)) Object.defineProperty(navigator, name, { value, configurable: true })
+  try {
+    await save({ friends: {} })
+    await open(`#${link}`)
+    await waitFor(() => expect(location.hash).toMatch(/^#friends\//))
+    await screen.findByText(/on your home screen/)
+    const copied = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
+    await press('Copy the link')
+    await screen.findByText('Copied.')
+    // The address is "#friends/…" by now, which would add nothing.
+    expect(copied.mock.calls[0][0].split('#')[1]).toBe(link)
+    // Coming back to it later, there is nothing to copy.
+    await open(location.hash)
+    await screen.findByRole('link', { name: 'Buns' })
+    expect(screen.queryByText(/on your home screen/)).toBe(null)
+  } finally {
+    for (const name of Object.keys(phone)) delete navigator[name]
+  }
+}, 30000)

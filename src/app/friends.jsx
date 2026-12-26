@@ -10,6 +10,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { linkTo } from './app.jsx'
 import { lastSeen, look, tokenOf } from './friends.js'
+import { CopyToApp, PasteLink } from './paste.jsx'
 import { Recipe } from './recipe.jsx'
 import { counted } from './select.jsx'
 
@@ -47,7 +48,8 @@ export function Friends({ friends, mine, onShare }) {
   return (
     <>
       <h1>What friends are making</h1>
-      {friends.length > 0 ? (
+      <PasteLink />
+      {friends.length > 0 && (
         <ul class="feed">
           {sorted.map((token) => {
             const { book, wrong } = books[token] ?? {}
@@ -61,7 +63,7 @@ export function Friends({ friends, mine, onShare }) {
             )
           })}
         </ul>
-      ) : <p class="narrow">No friends here yet. When a friend sends you a link to their book, open it once and the book stays here.</p>}
+      )}
       {mine.length > 0 && (
         <section class="yours">
           <h2>Your books</h2>
@@ -86,6 +88,7 @@ export function Friends({ friends, mine, onShare }) {
  */
 export function FriendBook({ token, recipe, known, own, onArrive, onAdd, onRemove }) {
   const { book, wrong, now } = useBooks([token])[token] ?? {}
+  const [sent] = useState(Boolean(onArrive)) // Stays true when the address changes after arriving.
   useEffect(() => {
     if (now && onArrive) onArrive(book)
   }, [now])
@@ -111,6 +114,7 @@ export function FriendBook({ token, recipe, known, own, onArrive, onAdd, onRemov
         {own && <p>This is your own book, the way your friends see it.</p>}
         {wrong && <p class="wrong">{wrong} This is how it was last time.</p>}
       </div>
+      {sent && <CopyToApp hash={linkTo('friend', token)} />}
       <div class="contents">
         {chapters.map((name) => (
           <section class="chapter" key={name}>
