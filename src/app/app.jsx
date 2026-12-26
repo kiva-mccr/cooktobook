@@ -13,7 +13,8 @@
 // - Two tabs may be open. A draft is saved onto the latest records, keeping the
 //   notes and picks made in the other tab.
 // - What was pasted or opened is kept the same way, under "pasted" and "found",
-//   until it is added. It never replaces a recipe that is being typed.
+//   until it is added. It never replaces a recipe that is being typed, or others
+//   that wait. Only the same text, pasted again with changes, replaces itself.
 // - Notes that came with a new recipe are not in its text. They are kept beside
 //   it, and the form shows them.
 // - What is being typed is kept in localStorage until it is saved, because
@@ -312,12 +313,23 @@ export function App() {
   const halfTyped = () => isTyped(typing.read('new')?.text)
   /** Sorts lines that were pasted or opened. Returns whether there were any. */
   function bring(lines, pasted) {
-    const recipes = sortText(lines)
+    const recipes = sortText(lines).map((recipe) => (pasted ? { ...recipe, pasted: true } : recipe))
     if (!recipes.length) return setTrouble('There is no text in it.')
     setTrouble('')
-    setFound(recipes)
-    typing.write('found by', pasted ? 'paste' : 'file')
+    const now = typing.read('found') ?? []
+    // The field still holds what was pasted before. Unchanged, the corrections stay.
+    if (pasted && now.some((r) => r.pasted) && typing.read('sorted') === pasted) return true
+    const names = recipes.map((r) => slug(foundTitle(r)))
+    const again = pasted && now.filter((r) => r.pasted).every((r) => foundTitle(r) && names.includes(slug(foundTitle(r))))
+    beside(again ? now.filter((r) => !r.pasted) : now, recipes, pasted ? 'paste' : 'file')
+    if (pasted) typing.write('sorted', pasted)
     return true
+  }
+  /** Puts recipes after those that wait already. */
+  function beside(waiting, [first, ...rest], by) {
+    // The pasted text is forgotten when nothing waits any more, so remember that there is some.
+    typing.write('found by', waiting.length && typing.read('found by') === 'paste' ? 'paste' : by)
+    setFound([...waiting, waiting.length ? { ...first, apart: true } : first, ...rest])
   }
   async function bringFile(file) {
     try {
@@ -363,15 +375,12 @@ export function App() {
       const sorted = sortPhoto(lines, more).map(({ of, ...line }) => (of ? { ...line, strip: stripOf(of), marks: marksFor(line.text, of.flatMap((i) => lines[i].words ?? [])) } : line))
       const now = typing.read('found')
       if (!sorted.some((line) => line.kind !== 'skip')) said = 'No text was found in this photo. Try one that is sharper, or closer to the page.'
-      // Reading takes a while, and other things may have been brought in or added.
+      // Reading takes a while, and this one may have been added or deleted.
       else if (more && !(now?.length === 1 && typing.read('found by') === 'photo' && foundTitle(now[0]) === foundTitle(before[0]))) said = 'The recipe this photo belongs to is not waiting here any more, so its lines were not added.'
       else if (more) setFound([{ ...now[0], lines: [...now[0].lines, ...sorted] }])
-      else if (now && now !== before) {
-        const named = sorted.some((line) => line.kind === 'title') ? sorted : [{ kind: 'title', text: 'Recipe from a photo' }, ...sorted]
-        setFound(regroup([...now, { lines: named }]))
-      } else {
-        setFound(regroup([{ lines: sorted }]))
-        typing.write('found by', 'photo')
+      else {
+        const named = !now || sorted.some((line) => line.kind === 'title') ? sorted : [{ kind: 'title', text: 'Recipe from a photo' }, ...sorted]
+        beside(now ?? [], regroup([{ lines: named }]), 'photo')
       }
     } catch (error) {
       if (mine.signal.aborted) return
@@ -386,6 +395,7 @@ export function App() {
   }
   function forgetFound() {
     if (typing.read('found by') === 'paste') typing.write('pasted', null)
+    typing.write('sorted', null)
     setFound(null)
   }
   /** Deletes what was brought in. Undo brings it back, after what came in meanwhile. */
@@ -400,14 +410,8 @@ export function App() {
       undone = true
       const now = typing.read('found')
       setToast({ text: 'Put back.' })
-      if (now) {
-        // Without a title it would join the recipe above it.
-        const [first, ...rest] = gone
-        return setFound([...now, foundTitle(first) ? first : { ...first, lines: [{ kind: 'title', text: 'Recipe without a title' }, ...first.lines] }, ...rest])
-      }
-      typing.write('found by', by)
-      if (by === 'paste' && !typing.read('pasted')) typing.write('pasted', pasted)
-      setFound(gone)
+      beside(now ?? [], gone, by)
+      if (!now && by === 'paste' && !typing.read('pasted')) typing.write('pasted', pasted)
     }
     const recipes = regroup(gone)
     forgetFound()
@@ -720,7 +724,7 @@ export function App() {
         />
       )
     }
-    if (at.screen === 'paste') return <Paste start={typing.read('pasted') ?? ''} onType={(text) => typing.write('pasted', text)} onNext={(text) => bring(linesOf(text), true) && go('found')} />
+    if (at.screen === 'paste') return <Paste start={typing.read('pasted') ?? ''} onType={(text) => typing.write('pasted', text)} onNext={(text) => bring(linesOf(text), text) && go('found')} />
     if (at.screen === 'photo' && photo) return <Reading photo={photo.file} step={photo.step} since={photo.since} onCancel={() => (stopReading(), go(photo.more && found ? 'found' : 'add'))} />
     if (at.screen === 'found' && found) {
       // While lines are being corrected nothing is regrouped, or they would jump.
@@ -732,7 +736,7 @@ export function App() {
         setFound(recipes)
         go('found')
       }
-      return <SortLines key={one} recipe={found[one]} only={found.length === 1} first={one === 0} onChange={(lines) => setFound(found.with(one, { ...found[one], lines }))} onNext={done} onDelete={found.length === 1 ? deleteFound : undefined} onPhoto={found.length === 1 && typing.read('found by') === 'photo' ? (file) => bringPhoto(file, true) : undefined} />
+      return <SortLines key={one} recipe={found[one]} only={found.length === 1} first={one === 0 || Boolean(found[one].apart)} onChange={(lines) => setFound(found.with(one, { ...found[one], lines }))} onNext={done} onDelete={found.length === 1 ? deleteFound : undefined} onPhoto={found.length === 1 && typing.read('found by') === 'photo' ? (file) => bringPhoto(file, true) : undefined} />
     }
     if (at.screen === 'check' && !at.id && draft) return <Checker key="draft" draft={draft} onChange={setDraft} onSave={saveChecked} />
     if (['lines', 'check'].includes(at.screen) && record) {

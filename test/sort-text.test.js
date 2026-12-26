@@ -176,3 +176,12 @@ test.each(['1 Cream butter and sugar until fluffy.', '2 Line a baking sheet with
   const lines = ['Soup', '1 cup rice', '2 eggs', text].map((one) => ({ text: one, level: 0, list: '', gap: false }))
   expect(sortText(lines)[0].lines.at(-1)).toMatchObject({ kind: 'step', text: text.slice(2) })
 })
+
+test('a recipe brought in later takes no chapter from those above, and does not join them', () => {
+  const line = (kind, text) => ({ kind, text })
+  const old = { lines: [line('chapter', 'BREADS'), line('title', 'Buns'), line('ingredient', '1 cup flour')] }
+  const later = { apart: true, lines: [line('ingredient', '2 carrots')] }
+  const next = { lines: [line('title', 'Pie'), line('ingredient', '3 plums')] }
+  expect(regroup([old, later, next]).map((r) => [r.chapter, titleOf(r)])).toEqual([['BREADS', 'Buns'], ['', ''], ['', 'Pie']])
+  expect(regroup(regroup([old, later, next]))).toEqual(regroup([old, later, next]))
+})

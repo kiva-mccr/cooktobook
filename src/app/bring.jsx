@@ -7,9 +7,9 @@
 // - Changing a kind to or from Title splits or joins recipes. That happens on
 //   leaving the page, not while lines are being corrected.
 // - A line from a photo carries `strip`, its piece of the photo, and `ask` while
-//   its amount is in doubt, and `marks`, the words that the reader was unsure of. Next stays off until each of those was answered.
+//   its amount is in doubt, and `marks`, the words that the reader was unsure of. Next, and Add in the list, stay off until each of those was answered.
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { isOn, kinds, oddity, titleOf } from '../engine/sort-text.js'
+import { doubts, isOn, kinds, oddity, titleOf } from '../engine/sort-text.js'
 import { canTap, fractions, withFraction } from '../engine/photo-text.js'
 import { marksAfter, pieces, withoutNumbers } from '../engine/unsure.js'
 import { recall } from './remember.js'
@@ -116,7 +116,7 @@ export function Found({ recipes, have, onChange, onAdd, onDelete }) {
         ))}
       </div>
       <div class="bar row">
-        <button class="btn go" disabled={!on.length} onClick={() => onAdd(recipes)}>Add {counted(on.length)}</button>
+        <button class="btn go" disabled={!on.length || on.some(doubts)} onClick={() => onAdd(recipes)}>Add {counted(on.length)}</button>
         <button class="btn plain" onClick={onDelete}>Delete them</button>
       </div>
     </>
@@ -210,7 +210,7 @@ export function SortLines({ recipe, only, first, onChange, onNext, onDelete, onP
     ['Left out', rest.filter(({ line }) => line.kind === 'skip')],
   ]
   const unsure = lines.some((line) => pieces(line.text, line.marks).some((part) => part.marked))
-  const left = doubted.filter(({ line }) => line.ask).length
+  const left = doubts(recipe)
   const hint = titles > 1 ? 'A second title makes a second recipe.' : titles === 0 && (first ? 'Choose which line is the title.' : 'Without a title, these lines join the recipe above.')
   return (
     <>
