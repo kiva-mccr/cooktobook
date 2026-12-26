@@ -9,7 +9,7 @@ import { batchLine, batchName, batchNote, batchYield, withFractions } from '../b
 import { parseLine } from '../engine/parse-line.js'
 import { inOrder, isDrink, isWhole, newId, settleNotes } from '../engine/recipe.js'
 import { linkTo } from './app.jsx'
-import { remembered } from './book.jsx'
+import { remembered, styleOf } from './book.jsx'
 import { Choice } from './choice.jsx'
 import { fileName, FirstTime, MakeButton, useMaker } from './maker.jsx'
 import { keepUnits, myUnits, UnitChoice } from './units.jsx'
@@ -25,12 +25,12 @@ const kinds = { story: 'Story', tip: 'Tip', warning: 'Warning' }
 
 // Give it a `key` that holds everything the page depends on, so that an outdated
 // PDF is never offered. `children` are the other buttons of the recipe.
-function Print({ book, batch, disabled, look, binder, units, children }) {
+function Print({ book, batch, disabled, look, binder, styles, units, children }) {
   const maker = useMaker()
   const name = batch === 1 ? '' : batchName(batch).toLowerCase()
   const make = () => {
     const { style, paper, notes } = remembered(look, binder)
-    return maker.make(book, { style, paper, notes, units, binding: 'binder', batch })
+    return maker.make(book, { style: styleOf(style, styles), paper, notes, units, binding: 'binder', batch })
   }
   return (
     <div class="field">
@@ -55,7 +55,7 @@ function Print({ book, batch, disabled, look, binder, units, children }) {
 // `look` is the id of the book whose style to print in, and `binder` its binder. `books` are all books by
 // id, and `inBooks` the ids of those this recipe is in. With `children` it can only be read, and they take the
 // place of its buttons.
-export function Recipe({ book, look, binder, books, inBooks, onBooks, start, onType, onNotes, children }) {
+export function Recipe({ book, look, binder, styles, books, inBooks, onBooks, start, onType, onNotes, children }) {
   const { recipes: [recipe], notes } = book
   const [size, setSize] = useState('x1')
   const [typedSize, setTypedSize] = useState('')
@@ -133,7 +133,7 @@ export function Recipe({ book, look, binder, books, inBooks, onBooks, start, onT
           {[['Makes', batchYield(recipe.yield, batch)], ['Prep', recipe.prepTime], ['Cook', recipe.cookTime], ['From', recipe.source]].map(([name, value]) => value && <span key={name}><strong>{name}</strong> {value}</span>)}
         </p>
       </div>
-      {children ?? <Print key={JSON.stringify([batch, book, look, units])} book={book} look={look} binder={binder} units={units} batch={batch} disabled={size === 'other' && own === null}>
+      {children ?? <Print key={JSON.stringify([batch, book, look, units])} book={book} look={look} binder={binder} styles={styles} units={units} batch={batch} disabled={size === 'other' && own === null}>
         <a class="btn" href={linkTo('edit', recipe.id)}>Edit</a>
         <a class="btn" href={linkTo('share', recipe.id)}>Share</a>
         {lines.length > 0 && <a class="btn" href={linkTo('check', recipe.id)}>Check weights {waiting > 0 && <span class="flag">{waiting}</span>}</a>}

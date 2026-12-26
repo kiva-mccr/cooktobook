@@ -13,7 +13,8 @@ CookToBook turns the recipes you type into a typeset cookbook, and adds the weig
 - **Keeps your words.** Write ingredients the way you always do. "1 1/2 cups all-purpose flour" prints as "1½ cups **180 g** all-purpose flour".
 - **Never guesses a weight.** If it isn't sure what an ingredient is, it asks you or leaves the weight out.
 - **Brings in what you have.** Paste recipes as text or open a Word file, one recipe or a whole collection.
-- **Makes a real book.** You get a PDF with chapters, a table of contents and indexes, in two type styles, on letter or A4.
+- **Makes a real book.** You get a PDF with chapters, a table of contents and indexes, in two type styles or one you make yourself, on letter or A4.
+- **Lets you design it.** Choose the lettering or add your own font, pick a color, size and units, and see a sample page change as you go. Any AI you use can choose for you, by copy and paste.
 - **Works with a binder.** When a recipe changes, print only the sheets that changed.
 - **Scales a recipe.** Print half, double or a size of your own.
 - **Holds several books.** One recipe can be in both the family book and the holiday book, and a change shows in both.
@@ -26,7 +27,7 @@ Recipes are kept in your browser, on your device. Nothing is uploaded, so nobody
 
 ## Where it stands
 
-CookToBook is new. So far it has only been tested in Chromium, the browser that Chrome and Edge are built on, and not yet in Safari, in Firefox or on real phones. Sync between devices, sharing a whole book with friends and making your own book style are being worked on. The [roadmap](ROADMAP.md) has the rest, with the known problems.
+CookToBook is new. So far it has only been tested in Chromium, the browser that Chrome and Edge are built on, and not yet in Safari, in Firefox or on real phones. Sync between devices and sharing a whole book with friends are being worked on. The [roadmap](ROADMAP.md) has the rest, with the known problems.
 
 Found a weight that looks wrong, or a line it misread? [Open an issue](https://github.com/kiva-mccr/cooktobook/issues). To work on the code, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -35,7 +36,7 @@ Found a weight that looks wrong, or a line it misread? [Open an issue](https://g
 - **Weights:** the [King Arthur ingredient weight chart](https://www.kingarthurbaking.com/learn/ingredient-weight-chart) for dry ingredients and [USDA FoodData Central](https://fdc.nal.usda.gov/) for liquids. Each fills gaps in the other.
 - **PDF:** [Typst](https://typst.app), through [typst.ts](https://github.com/Myriad-Dreamin/typst.ts) (Apache 2.0).
 - **Word files:** [mammoth](https://github.com/mwilliamson/mammoth.js) (BSD 2-Clause).
-- **Book fonts:** Atkinson Hyperlegible, Newsreader and IBM Plex Sans (SIL Open Font License, [licences here](src/book/fonts)).
+- **Book fonts:** Atkinson Hyperlegible, Newsreader, IBM Plex Sans, Source Serif 4, Source Sans 3, EB Garamond, Fraunces, Figtree and Courier Prime (SIL Open Font License, [licences here](src/book/fonts)).
 - **Test data:** ingredient lines from the [New York Times ingredient phrase tagger](https://github.com/NYTimes/ingredient-phrase-tagger) (Apache 2.0).
 
 CookToBook itself is under the [MIT licence](LICENSE).

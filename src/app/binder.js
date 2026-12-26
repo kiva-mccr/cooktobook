@@ -10,17 +10,20 @@
 // - With "Name and recipes", a chapter's contents sheet is its section page, in
 //   front of the chapter. `sections` are the section pages of either kind, and
 //   `contents` only the sheets at the front.
+// - `look` holds the whole of a style someone made, not only its id: the binder
+//   stays in the style it was printed in, also when that is changed or deleted.
 // - Making a PDF only sets `made`. It becomes `now` when the user says that the
 //   sheets are in the binder, because a site cannot see the printer.
 import * as v from 'valibot'
 import { bookPages, byName, measuring, sectionKinds, Units } from '../book/pages.js'
+import { Style } from '../book/style.js'
 import { isDrink, isWhole } from '../engine/recipe.js'
 import { measureNames } from '../engine/weigh.js'
 import { idOf } from './books.js'
 import { wholeBook } from './store.js'
 
 const Pages = v.strictObject({
-  look: v.strictObject({ style: v.picklist(['kitchen-legible', 'editorial']), paper: v.picklist(['us-letter', 'a4']), notes: v.array(v.picklist(['story', 'tip', 'warning'])), sections: v.optional(v.picklist(sectionKinds), 'none'), units: v.optional(Units) }),
+  look: v.strictObject({ style: Style, paper: v.picklist(['us-letter', 'a4']), notes: v.array(v.picklist(['story', 'tip', 'warning'])), sections: v.optional(v.picklist(sectionKinds), 'none'), units: v.optional(Units) }),
   // One for each recipe, by the key of its record.
   sheets: v.record(v.string(), v.strictObject({ title: v.string(), chapter: v.string(), measures: v.picklist(measureNames), kind: v.optional(v.picklist(['food', 'drink'])), print: v.string() })),
   contents: v.boolean(), // false: printed before there was a contents sheet for each chapter

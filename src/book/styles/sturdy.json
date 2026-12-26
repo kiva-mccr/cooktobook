@@ -1,0 +1,18 @@
+{
+  "files": ["SourceSerif4-400", "SourceSerif4-400i", "SourceSerif4-600", "SourceSans3-400", "SourceSans3-600", "IBMPlexSans-400", "IBMPlexSans-600"],
+  "body": "Source Serif 4",
+  "label": "Source Sans 3",
+  "size": 11.5,
+  "bold": 600,
+  "titleSize": 30,
+  "titleWeight": 600,
+  "introItalic": false,
+  "labelSize": 9.5,
+  "labelSpacing": 0.08,
+  "stripSize": 10.5,
+  "noteSize": 11,
+  "rule": 0.75,
+  "ruleBelow": true,
+  "grams": "brackets",
+  "steps": "plain"
+}

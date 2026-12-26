@@ -4,6 +4,7 @@
 // - Call `again` when a setting changes: the finished PDF is then out of date,
 //   and one still being made must not appear.
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { FontProblem } from '../book/own-fonts.js'
 import { haveTypst } from '../book/typesetter.js'
 
 /** How many sheets a PDF has, or undefined if it cannot be read. */
@@ -36,7 +37,7 @@ export function useMaker() {
       return true
     } catch (error) {
       console.error(error)
-      show({ step: 'failed' })
+      show({ step: 'failed', why: error instanceof FontProblem ? error.message : undefined })
       return false
     }
   }
@@ -60,7 +61,7 @@ export function MakeButton({ maker, label = 'Make the PDF', disabled, onClick, c
   }
   return (
     <>
-      {state.step === 'failed' && <p class="wrong">The PDF could not be made. Check the connection, reload the page and try again.</p>}
+      {state.step === 'failed' && <p class="wrong">{state.why ?? 'The PDF could not be made. Check the connection, reload the page and try again.'}</p>}
       <button class="btn go" disabled={disabled} onClick={onClick}>{label}</button>
       {children}
     </>
