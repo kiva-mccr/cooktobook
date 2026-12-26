@@ -13,6 +13,7 @@
 //   above it are lines like the others, so changing a kind can split a recipe or
 //   join it to the one above. That, and which chapter it is in, is regroup().
 // - `on` is only set when a person ticks or unticks it. See isOn().
+// - `of` on a line (from a photo, see photo-text.js) is passed along untouched.
 // - Lines are only ever joined or marked "skip", never dropped.
 import { parseLine } from './parse-line.js'
 
@@ -104,7 +105,7 @@ function tidy(lines) {
     // Only a line that was full can have been broken.
     const full = before && before.text.length >= 40 && !ends.test(before.text) && !verb.test(line.text) && !isIngredient(before)
     const open = plain && goesOn && (remark.test(line.text) ? isAmount(before.text) : full || (before.text.length >= 40 && /(?:,|\band|\bor|\bthe|\bof)$/.test(before.text)))
-    if (open) before.text += ` ${line.text}`
+    if (open) Object.assign(before, { text: `${before.text} ${line.text}` }, line.of && { of: [...before.of, ...line.of] })
     else out.push({ ...line })
   }
   return out
@@ -236,7 +237,8 @@ export function sortText(raw) {
     recipes.map((all) => {
       const top = all.filter((l) => ['title', 'chapter'].includes(l.kind))
       const named = top.map(({ kind, text }) => ({ kind, text: kind === 'title' ? text.replace(/^\d{1,2}[.)]\s+(?=\p{L})/u, '').replace(/\s*:$/, '') : text }))
-      return { lines: [...named, ...sortLines(all.filter((l) => !top.includes(l)))] }
+      const rest = all.filter((l) => !top.includes(l))
+      return { lines: [...named, ...sortLines(rest).map((l, i) => (rest[i].of ? { ...l, of: rest[i].of } : l))] }
     }),
   )
 }

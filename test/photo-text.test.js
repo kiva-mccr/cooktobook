@@ -1,0 +1,125 @@
+// Purpose: what is made of the lines that the text reader finds in a photo.
+import { expect, test } from 'vitest'
+import { canTap, inColumns, maybeAmount, settle, sortPhoto, withFraction } from '../src/engine/photo-text.js'
+
+const small = (whole, upper, lower) => ({ whole, upper, lower })
+
+test.each([
+  // what was read, what the second look saw, the line, whether to ask
+  ['½ cup olive oil', small(0, 1, 3), '⅓ cup olive oil', false],
+  ['2½ cups water', small(2, 2, 3), '2⅔ cups water', false],
+  ['1½3 cups sugar', small(1, 1, 3), '1⅓ cups sugar', false],
+  ['1½ cups flour', small(1, 1, 2), '1½ cups flour', false],
+  ['2/ cups sugar', small(0, 1, 4), '¼ cups sugar', true], // they differ on the whole number
+  ['13/4 lb chicken', small(0, 3, 4), '¾ lb chicken', true],
+  ['1 ½ cups rice', small(0, 1, 2), '1½ cups rice', false], // a wide space: only the reader saw the 1
+  ['2 ⅔ cups stock', small(0, 2, 3), '2⅔ cups stock', false],
+  ['1½ cups rice', small(0, 1, 2), '½ cups rice', true],
+  ['3/4 cup oil', small(0, 3, 4), '¾ cup oil', false],
+  ['⅔ s cups stock', small(0, 2, 3), '⅔ s cups stock', true],
+  ['¼-½ cup oil', small(0, 1, 4), '¼-½ cup oil', true],
+  ['1 cup plus ½ cup cream', undefined, '1 cup plus ½ cup cream', true],
+  ['Add ½ cup of the cream', undefined, 'Add ½ cup of the cream', true],
+  ['Warm cup of the stock', undefined, 'Warm cup of the stock', true],
+  ['Pour in one cup of the stock', undefined, 'Pour in one cup of the stock', false],
+  ['1.5 lb beef', undefined, '1.5 lb beef', false],
+  ['1,000 ml stock', undefined, '1,000 ml stock', false],
+  ['400g flour', undefined, '400g flour', false],
+  ['12-15 shrimp', undefined, '12-15 shrimp', false],
+  ['1.Warm the rice', undefined, '1. Warm the rice', false],
+  ['½ cup oil', 'unclear', '½ cup oil', true],
+  ['½ cup oil', undefined, '½ cup oil', true],
+  ['11/4 cups oats', 'typed', '1¼ cups oats', false],
+  ['1 1/4 cups oats', 'typed', '1¼ cups oats', false],
+  ['1/3 cup honey', 'typed', '⅓ cup honey', false],
+  ['1/ cups flour', undefined, '1/ cups flour', true],
+  ['1% cups flour', undefined, '1% cups flour', true],
+  ['3 large eggs', undefined, '3 large eggs', false],
+  ['3 cup beans', undefined, '3 cup beans', true],
+  ['133 cups water', undefined, '133 cups water', true],
+  ['400 g flour', undefined, '400 g flour', false],
+  ['cup red pepper', undefined, 'cup red pepper', true],
+  ['l egg', undefined, '1 egg', true],
+  ['Ingredients', undefined, 'Ingredients', false],
+  ['I like it warm, with plenty of butter.', undefined, 'I like it warm, with plenty of butter.', false],
+  ['☐ 4 Ib carrots', undefined, '4 lb carrots', false],
+  ['Heat to 35o°℉ for 1o minutes', undefined, 'Heat to 350°F for 10 minutes', false],
+  ['salt and pepper', undefined, 'salt and pepper', false],
+])('%s, seen as %o', (read, seen, text, ask) => expect(settle(read, seen)).toEqual({ text, ask }))
+
+test.each([
+  ['½ cup oil', '⅓', '⅓ cup oil', false],
+  ['cup red pepper', '¾', '¾ cup red pepper', false],
+  ['3 cup beans', '⅔', '⅔ cup beans', true],
+  // Is the 2 a whole number, or a piece of ⅔? And was there one before ½?
+  ['2½ cups water', '⅔', '2⅔ cups water', true],
+  ['2 cups water', '⅔', '2⅔ cups water', true],
+  ['½ cups water', '⅔', '⅔ cups water', true],
+  ['13 cups water', '⅓', '1⅓ cups water', true],
+])('tapping: %s with %s', (text, sign, made, ask) => expect(withFraction(text, sign)).toEqual({ text: made, ask }))
+
+test('a fraction can only be tapped where it is the only one', () => {
+  expect(['½ cup oil', '2 cups', 'cup oil'].every(canTap)).toBe(true)
+  expect(['¼-½ cup oil', 'Add ½ cup', '1. Add ½ cup'].some(canTap)).toBe(false)
+})
+
+test('which lines get a second look', () => {
+  expect(['½ cup', '1 egg', '☐ 1/2 cup', '1. Heat the oven'].every(maybeAmount)).toBe(true)
+  expect(['Heat it', 'salt'].some(maybeAmount)).toBe(false)
+})
+
+// Text at a place on the page. Letters are half as wide as they are high.
+const at = (left, top, text, tall = 20, seen) => ({ text, tall, seen, box: [left, top, left + (text.length * tall) / 2, top + tall] })
+const page = [
+  at(0, 0, 'Home Recipes About', 16),
+  at(0, 40, 'Leek and Potato', 44),
+  at(0, 90, 'Soup', 44),
+  at(0, 150, 'Serves 4'),
+  at(0, 200, '3 leeks'),
+  at(300, 202, '1. Slice the leeks and cook them in the'),
+  at(0, 230, '½ cup chopped flat-leaf', 20, small(0, 1, 3)),
+  at(300, 232, 'butter until they are soft.'),
+  at(0, 260, 'parsley'),
+  at(300, 262, '2. Add the stock and simmer.'),
+  at(0, 290, '2½ cups stock', 20, 'unclear'),
+]
+
+test('two columns are read one after the other', () => {
+  expect(inColumns(page.slice(4)).map((c) => c[0].text)).toEqual(['3 leeks', '1. Slice the leeks and cook them in the'])
+})
+
+test('a page becomes a recipe: title on two lines, broken lines joined, website menu left out', () => {
+  const lines = sortPhoto([...page].reverse())
+  expect(lines.map((l) => `${l.kind}: ${l.text}${l.ask ? ' ?' : ''}`)).toEqual([
+    'title: Leek and Potato Soup',
+    'yield: Serves 4',
+    'ingredient: 3 leeks',
+    'ingredient: ⅓ cup chopped flat-leaf parsley',
+    'ingredient: 2½ cups stock ?',
+    'step: Slice the leeks and cook them in the butter until they are soft.',
+    'step: Add the stock and simmer.',
+    'skip: Home Recipes About',
+  ])
+  // Which lines of the photo each was made from
+  expect(lines[3].of).toHaveLength(2)
+})
+
+const said = (lines) => sortPhoto(lines).map((l) => `${l.kind}: ${l.text}`)
+
+test('the title: bigger than the rest, with the amounts below it, or none', () => {
+  const list = [at(0, 60, '1 cup rice'), at(0, 90, '2 eggs')]
+  expect(said([at(0, 0, 'Fried Rice', 40), ...list, at(0, 150, 'More to cook', 60)])[0]).toBe('title: Fried Rice')
+  expect(said([at(0, 0, '3 leeks', 24), ...list, at(0, 120, 'salt and pepper')])).toEqual(['ingredient: 3 leeks', 'ingredient: 1 cup rice', 'ingredient: 2 eggs', 'ingredient: salt and pepper'])
+  expect(said([at(0, 0, 'ab')])).toHaveLength(1)
+})
+
+test('a doubtful amount stays doubtful whatever the line is called', () => {
+  const [, line] = sortPhoto([at(0, 0, 'Fried Rice', 40), at(0, 60, 'Stir in ½ cup of the cream and heat it.'), at(0, 90, '2 eggs')])
+  expect(line).toMatchObject({ kind: 'step', ask: true })
+})
+
+test('a second photo has no title of its own', () => {
+  const lines = sortPhoto([at(0, 0, '3. Blend the soup until it is smooth.'), at(0, 40, '4. Serve it with bread and butter.')], true)
+  expect(lines.map((l) => l.kind)).toEqual(['step', 'step'])
+  expect(sortPhoto([])).toEqual([])
+})

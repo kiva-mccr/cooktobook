@@ -1,0 +1,157 @@
+// @vitest-environment jsdom
+// Purpose: bringing in a photo the way a person does. The reader itself needs a
+// real browser, so its answers are made up here.
+import 'fake-indexeddb/auto'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { App } from '../src/app/app.jsx'
+import { load, save } from '../src/app/store.js'
+import { Unreadable } from '../src/app/word.js'
+
+const reader = vi.hoisted(() => ({ next: null }))
+vi.mock('../src/app/photo.js', () => ({ readPhoto: (file, signal) => reader.next(signal) }))
+
+const user = userEvent.setup()
+const press = async (name) => user.click(await screen.findByRole('button', { name }))
+const at = (top, text, tall = 20, seen) => ({ text, tall, seen, box: [0, top, text.length * 10, top + tall] })
+const page = [at(0, 'Bean Soup', 44), at(60, '½ cup beans', 20, 'unclear'), at(90, '2 carrots'), at(120, '1. Cook the beans until they are soft.')]
+const answer = (lines) => async () => ({ lines, stripOf: (of) => `data:image/jpeg;base64,${of.join()}` })
+const photo = () => new File(['x'], 'page.jpg', { type: 'image/jpeg' })
+const pick = async (name = 'Use a photo') => user.upload(await screen.findByLabelText(name), photo())
+const open = () => {
+  location.hash = '#add'
+  return render(<App />)
+}
+
+beforeEach(async () => {
+  vi.stubGlobal('scrollTo', () => {})
+  URL.createObjectURL = () => 'blob:x'
+  URL.revokeObjectURL = () => {}
+  localStorage.clear()
+  await save({ gone: (await load()).records.map((r) => r.key) })
+})
+afterEach(() => act(cleanup))
+
+test('a photo: answer the doubtful amount, correct a line, check, save', async () => {
+  reader.next = answer(page)
+  open()
+  await pick()
+  await screen.findByText('1 amount needs your eyes.')
+  expect(screen.getByRole('button', { name: 'Next: check the weights' }).disabled).toBe(true)
+  expect(screen.getAllByAltText('This line in your photo')).toHaveLength(2)
+  await user.click(screen.getByLabelText('⅔'))
+  await screen.findByDisplayValue('⅔ cup beans')
+  fireEvent.input(screen.getByDisplayValue('2 carrots'), { target: { value: '3 carrots' } })
+  await press('Next: check the weights')
+  await press('Save recipe')
+  await screen.findByRole('heading', { name: 'Bean Soup' })
+  const [{ book }] = (await load()).records
+  expect(book.ingredients.map((l) => l.original)).toEqual(['⅔ cup beans', '3 carrots'])
+  expect(JSON.stringify(book)).not.toContain('data:image')
+})
+
+test('what was read can be right after all, and another photo adds to the recipe', async () => {
+  reader.next = answer(page)
+  open()
+  await pick()
+  await press('“½ cup beans” is right')
+  await screen.findByText(/All amounts are answered/)
+  reader.next = answer([at(0, '2. Serve the soup with bread and butter.')])
+  await pick('Add another photo of this recipe')
+  await screen.findByText('Serve the soup with bread and butter.')
+  expect(screen.getByDisplayValue('½ cup beans')).toBeTruthy()
+  expect(screen.getByText('Bean Soup')).toBeTruthy()
+})
+
+test('a photo that cannot be read says why', async () => {
+  reader.next = async () => { throw new Unreadable('This picture could not be opened.') }
+  open()
+  await pick()
+  await screen.findByText('This picture could not be opened.')
+  await screen.findByRole('heading', { name: 'Add a recipe' })
+  reader.next = answer([])
+  await pick()
+  await screen.findByText(/^No text was found/)
+})
+
+test('cancelling, or doing something else meanwhile, is respected', async () => {
+  let done
+  reader.next = () => new Promise((resolve) => (done = resolve))
+  open()
+  await pick()
+  await screen.findByRole('heading', { name: 'Reading your photo' })
+  await waitFor(() => expect(done).toBeTruthy())
+  await press('Cancel')
+  await act(async () => done(await answer(page)()))
+  expect(localStorage.getItem('typing found')).toBe(null)
+  done = null
+  await pick()
+  await waitFor(() => expect(done).toBeTruthy())
+  await act(async () => (location.hash = '#recipes'))
+  await act(async () => done(await answer(page)()))
+  await screen.findByText(/^The photo has been read/)
+  expect(location.hash).toBe('#recipes')
+})
+
+test('an amount that may be more than a fraction is asked about until it is confirmed', async () => {
+  reader.next = answer([page[0], at(60, '2½ cups stock', 20, 'unclear'), page[2]])
+  open()
+  await pick()
+  await user.click(await screen.findByLabelText('⅔'))
+  await screen.findByDisplayValue('2⅔ cups stock')
+  await screen.findByText('1 amount needs your eyes.')
+  await press('“2⅔ cups stock” is right')
+  await screen.findByText(/All amounts are answered/)
+})
+
+test('a line from the photo can be called something else, and the question goes with it', async () => {
+  reader.next = answer(page)
+  open()
+  await pick()
+  fireEvent.change(await screen.findByLabelText('What is “½ cup beans”?'), { target: { value: 'note' } })
+  await waitFor(() => expect(screen.queryByText('1 amount needs your eyes.')).toBe(null))
+  fireEvent.change(screen.getByLabelText('What is “½ cup beans”?'), { target: { value: 'ingredient' } })
+  await screen.findByText('1 amount needs your eyes.')
+})
+
+test('what was brought in while a photo was read is kept', async () => {
+  let done
+  let stopped
+  reader.next = (signal) => new Promise((resolve) => ((done = resolve), (stopped = signal)))
+  open()
+  await pick()
+  await waitFor(() => expect(done).toBeTruthy())
+  await act(async () => (location.hash = '#paste'))
+  fireEvent.input(await screen.findByLabelText(/^Your text/), { target: { value: 'Buns\n1 cup flour\nMix and bake until brown.' } })
+  await press('Next: check it')
+  await act(async () => done(await answer(page)()))
+  await screen.findByText(/^The photo has been read/)
+  const names = () => JSON.parse(localStorage.getItem('typing found')).map((r) => r.lines[0].text)
+  expect(names()).toEqual(['Buns', 'Bean Soup'])
+  // Another photo of a recipe that is gone, and Cancel stops the reader
+  done = null
+  await act(async () => (location.hash = '#add'))
+  await pick().catch(() => {})
+  await waitFor(() => expect(done).toBeTruthy())
+  await press('Cancel')
+  expect(stopped.aborted).toBe(true)
+})
+
+test('a second photo does not end up in another recipe', async () => {
+  reader.next = answer(page)
+  open()
+  await pick()
+  await screen.findByText('Bean Soup')
+  let done
+  reader.next = () => new Promise((resolve) => (done = resolve))
+  await pick('Add another photo of this recipe')
+  await waitFor(() => expect(done).toBeTruthy())
+  await act(async () => (location.hash = '#found'))
+  await press('“½ cup beans” is right')
+  await press('Next: check the weights')
+  await screen.findByRole('button', { name: 'Save recipe' })
+  await act(async () => done(await answer([at(0, '2. Serve the soup with bread and butter.')])()))
+  await screen.findByText(/its lines were not added/)
+  expect(localStorage.getItem('typing found')).toBe(null)
+})
