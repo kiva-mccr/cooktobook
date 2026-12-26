@@ -19,6 +19,7 @@ import wasm from 'onnxruntime-web/ort-wasm-simd-threaded.jsep.wasm?url'
 import mjs from 'onnxruntime-web/ort-wasm-simd-threaded.jsep.mjs?url'
 import { maybeAmount, sureness, turnOf } from '../engine/photo-text.js'
 import { bendOf, flattened } from './flatten.js'
+import { getReader } from './reader-files.js'
 import { fractionsIn, isTyped } from './second-look.js'
 import { Unreadable } from './word.js'
 
@@ -207,21 +208,23 @@ function stripOf(photo, lines) {
 
 let last = Promise.resolve() // the reading before this one
 
-/** The lines in a photo, for sortPhoto(). `signal` stops it. `blurred` if many are a guess. `stripOf` gives the picture of some, by number. */
-export function readPhoto(file, signal) {
+/** The lines in a photo, for sortPhoto(). `signal` stops it. `blurred` if many are a guess. `stripOf` gives the picture of some, by number.
+ * `onStep` is told `{ share }` while the reader downloads, then `{ had }` when reading starts: whether the reader was here already. */
+export function readPhoto(file, signal, onStep = () => {}) {
   // One at a time: a reader that is stopped while it loads goes away a little
   // later, and two would need twice the memory.
-  const mine = last.then(() => (signal?.throwIfAborted(), readOne(file, signal)))
+  const mine = last.then(() => (signal?.throwIfAborted(), readOne(file, signal, onStep)))
   last = mine.catch(() => {})
   return mine
 }
 
-async function readOne(file, signal) {
+async function readOne(file, signal, onStep) {
   const image = await createImageBitmap(file).catch(() => {
     throw new Unreadable('This picture could not be opened. Save it as a JPEG or PNG, or take a screenshot of it, and try that one.')
   })
   const upright = sized(image, 12e6)
   image.close()
+  onStep({ had: await getReader((share) => onStep({ share }), signal) })
   let photo = flat(upright)
   const { read, stop } = await startReader()
   // Stopped at once, or a second reader would run beside this one.

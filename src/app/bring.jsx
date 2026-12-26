@@ -11,7 +11,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { isOn, kinds, oddity, titleOf } from '../engine/sort-text.js'
 import { canTap, fractions, withFraction } from '../engine/photo-text.js'
+import { recall } from './remember.js'
 import { counted } from './select.jsx'
+import { downloadLeft, timeLeft, usual } from './time-left.js'
 
 const OpenFile = ({ onFile }) => (
   <label class="btn">
@@ -133,7 +135,18 @@ const Kind = ({ line, onChange }) => (
 )
 
 /** Shown while a photo is read. */
-export function Reading({ photo, onCancel }) {
+/** `step` is what readPhoto() said last, `since` is when that part began. */
+export function Reading({ photo, step = {}, since, onCancel }) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const clock = setInterval(() => setNow(Date.now()), 500)
+    return () => clearInterval(clock)
+  }, [])
+  const gone = since ? Math.max(0, now - since) / 1000 : 0
+  const getting = step.share !== undefined
+  const whole = usual(recall('photo times'))
+  const left = getting ? downloadLeft(step.share, gone) : since && whole ? whole - gone : null
+  const share = getting ? step.share : left > 0 ? gone / whole : undefined
   const [address, setAddress] = useState()
   useEffect(() => {
     const made = URL.createObjectURL(photo)
@@ -145,8 +158,14 @@ export function Reading({ photo, onCancel }) {
       <h1>Reading your photo</h1>
       <div class="reading">
         {address && <img src={address} alt="Your photo" />}
-        <progress aria-label="Reading" />
-        <p>The first time, the reader has to download (about 40 MB). After that it takes a few seconds.</p>
+        <progress max="1" value={share} aria-label="Reading" />
+        {getting && <p>Getting the reader, 40 MB, only this once: {Math.floor(step.share * 100)}%</p>}
+        <p>
+          {left !== null && (getting || left > 0) ? timeLeft(left)
+            : getting ? 'Working out how long this takes…'
+            : left !== null ? 'Taking a little longer than usual…'
+            : 'Usually 5 to 20 seconds on a computer. A phone may take longer.'}
+        </p>
         <p class="soft">Your photo stays on this device.</p>
         <div class="row"><button class="btn" onClick={onCancel}>Cancel</button></div>
       </div>
