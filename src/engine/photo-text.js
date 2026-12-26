@@ -157,12 +157,35 @@ function unbroken(column) {
   return out
 }
 
+/** How sure the reader is of what it read, from 0 to 1. */
+export const sureness = (items) => items.reduce((all, { score }) => all + score, 0) / (items.length || 1)
+
+/**
+ * How far to turn a photo clockwise before reading it again, or 0. The reader
+ * turns a line that stands upright a quarter to the left. So it is sure of a
+ * page that needs that, and reads nonsense in one that is the other way round.
+ */
+export function turnOf(items) {
+  if (!items.length) return 0
+  const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1])
+  const upright = items.filter(({ corners: [a, b, , d] }) => far(a, d) > far(a, b) * 1.5).length
+  const nonsense = sureness(items) < 0.8
+  if (upright > items.length / 2) return nonsense ? 90 : 270
+  return nonsense ? 180 : 0
+}
+
+// "Manual: 10 minutes" and "2 hours", which stand beside many recipes.
+const timing = /^(?:[\p{L} ]+:\s*)?(?:about\s+)?(?:[\d½¼¾–-]+\s*(?:minutes?|mins?|hours?|hrs?)[\s,]*(?:and\s+)?)+$/iu
+
+// The clock at the top of a phone, or the time of a photo.
+const clock = /^\d{1,2}[:.]\d{2}(?:\s*[AP]M)?\W*\d?$/i
+
 /**
  * Sorts the lines of one photo. `more` is for the second photo of a recipe,
  * which has no title of its own. Returns the lines of a recipe.
  */
 export function sortPhoto(found, more = false) {
-  const lines = found.map((line, i) => ({ ...line, ...settle(line.text, line.seen), of: [i] })).filter((line) => line.text)
+  const lines = found.map((line, i) => ({ ...line, ...settle(line.text, line.seen), of: [i] })).filter((line) => line.text && !clock.test(line.text))
   if (!lines.length) return []
   const asked = new Set(lines.flatMap((line) => (line.ask ? line.of : [])))
   const columns = inColumns(lines).map(unbroken)
@@ -181,5 +204,14 @@ export function sortPhoto(found, more = false) {
   const above = all.slice(0, Math.max(from, 0)).map(({ text, of }) => ({ kind: maybeAmount(text) ? 'ingredient' : 'skip', text, of }))
   const raw = [{ text: title || 'x', level: 1, list: '', gap: false }, ...all.slice(to).map(({ text, of }) => ({ text, of, level: 0, list: '', gap: false }))]
   const sorted = sortText(raw).flatMap((recipe) => recipe.lines).map((line, i) => (i > 0 && ['title', 'chapter'].includes(line.kind) ? { ...line, kind: 'heading' } : line))
+  for (const line of sorted) if (['ingredient', 'step', 'heading'].includes(line.kind) && timing.test(line.text)) line.kind = 'note'
+  // Without big letters, the title is the last short line above the amounts. What
+  // else is there is not food: the buttons of a phone, or the top of the page.
+  if (!title && !more) {
+    const top = sorted.slice(1, Math.max(1, sorted.findIndex((line) => line.kind === 'ingredient' && maybeAmount(line.text)))).filter((line) => line.kind === 'ingredient')
+    const name = top.findLast((line) => /^\p{Lu}[^:]*\p{L}{3}[^:]*$/u.test(line.text))
+    for (const line of top) line.kind = line === name ? 'title' : 'skip'
+    if (name) sorted.splice(1, 0, ...sorted.splice(sorted.indexOf(name), 1))
+  }
   return [...sorted.slice(title ? 0 : 1), ...above].map((line) => (line.of?.some((i) => asked.has(i)) ? { ...line, ask: true } : line))
 }

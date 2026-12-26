@@ -1,6 +1,6 @@
 // Purpose: what is made of the lines that the text reader finds in a photo.
 import { expect, test } from 'vitest'
-import { canTap, inColumns, maybeAmount, settle, sortPhoto, withFraction } from '../src/engine/photo-text.js'
+import { canTap, inColumns, maybeAmount, settle, sortPhoto, turnOf, withFraction } from '../src/engine/photo-text.js'
 
 const small = (whole, upper, lower) => ({ whole, upper, lower })
 
@@ -122,4 +122,23 @@ test('a second photo has no title of its own', () => {
   const lines = sortPhoto([at(0, 0, '3. Blend the soup until it is smooth.'), at(0, 40, '4. Serve it with bread and butter.')], true)
   expect(lines.map((l) => l.kind)).toEqual(['step', 'step'])
   expect(sortPhoto([])).toEqual([])
+})
+
+test('which way to turn a photo', () => {
+  const page = (wide, high, score) => [0, 1, 2].map(() => ({ score, corners: [[0, 0], [wide, 0], [wide, high], [0, high]] }))
+  expect(turnOf(page(200, 20, 0.97))).toBe(0)
+  expect(turnOf(page(200, 20, 0.6))).toBe(180)
+  expect(turnOf(page(20, 200, 0.97))).toBe(270)
+  expect(turnOf(page(20, 200, 0.6))).toBe(90)
+  expect(turnOf([])).toBe(0)
+})
+
+test('a screenshot: no clock or buttons among the ingredients, and a title in small letters', () => {
+  const lines = ['9:42', 'November 23', '10:37 PM', 'Edit', 'Corn Cakes', '1 cup flour', 'salt', '2 eggs', 'Mix the flour and eggs in a bowl.'].map((text, i) => at(0, i * 40, text))
+  expect(said(lines)).toEqual(['title: Corn Cakes', 'skip: November 23', 'skip: Edit', 'ingredient: 1 cup flour', 'ingredient: salt', 'ingredient: 2 eggs', 'step: Mix the flour and eggs in a bowl.'])
+})
+
+test('times beside a recipe are notes, not ingredients or steps', () => {
+  const lines = ['Corn Cakes', 'Manual: 10 minutes', '2 hours', '1 hour 5 mins', '1 cup flour', 'Bake for 10 minutes.'].map((text, i) => at(0, i * 40, text))
+  expect(said(lines).filter((line) => !line.startsWith('note'))).toEqual(['title: Corn Cakes', 'ingredient: 1 cup flour', 'step: Bake for 10 minutes.'])
 })

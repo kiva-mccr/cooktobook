@@ -155,3 +155,11 @@ test('a second photo does not end up in another recipe', async () => {
   await screen.findByText(/its lines were not added/)
   expect(localStorage.getItem('typing found')).toBe(null)
 })
+
+test('says so when a photo was hard to read', async () => {
+  reader.next = async () => ({ ...(await answer(page)()), blurred: true })
+  open()
+  await pick()
+  await screen.findByText('Bean Soup')
+  await screen.findByText(/^This photo was hard to read/)
+})

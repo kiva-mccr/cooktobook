@@ -8,12 +8,14 @@
 //   1.24.3. Look for "onnxruntime-web@" in its files before updating either.
 // - Shrink the photo first, and read one line at a time. At full size a page
 //   takes 2 GB of memory. The second look needs the full size.
+// - The reader does turn a sideways line, but only one way, and not one that is
+//   upside down. So the photo is turned and read again. See turnOf().
 // - Browsers keep the models for good. A new model needs a new file name.
 // - All is loaded for the first photo only (about 40 MB) and stopped after each,
 //   because phones close pages that hold on to so much memory.
 import wasm from 'onnxruntime-web/ort-wasm-simd-threaded.jsep.wasm?url'
 import mjs from 'onnxruntime-web/ort-wasm-simd-threaded.jsep.mjs?url'
-import { maybeAmount } from '../engine/photo-text.js'
+import { maybeAmount, sureness, turnOf } from '../engine/photo-text.js'
 import { fractionsIn, isTyped } from './second-look.js'
 import { Unreadable } from './word.js'
 
@@ -27,6 +29,16 @@ function sized(image, pixels) {
   const ink = inkOf(out)
   ink.imageSmoothingQuality = 'high'
   ink.drawImage(image, 0, 0, out.width, out.height)
+  return out
+}
+
+/** The photo turned by 90, 180 or 270 degrees, clockwise. */
+function turned(photo, degrees) {
+  const out = degrees === 180 ? canvas(photo.width, photo.height) : canvas(photo.height, photo.width)
+  const ink = inkOf(out)
+  ink.translate(out.width / 2, out.height / 2)
+  ink.rotate((degrees * Math.PI) / 180)
+  ink.drawImage(photo, -photo.width / 2, -photo.height / 2)
   return out
 }
 
@@ -114,7 +126,7 @@ async function startReader() {
   })
   const read = async (picture) => {
     const [{ items }] = await reader.predict(await blobOf(picture))
-    return items.map(({ text, poly }) => ({ text, corners: poly.map((p) => (Array.isArray(p) ? p : [p.x, p.y])) }))
+    return items.map(({ text, score, poly }) => ({ text, score, corners: poly.map((p) => (Array.isArray(p) ? p : [p.x, p.y])) }))
   }
   // Not reader.dispose(): that first waits for the page that is being read.
   return { read, stop: () => reader.transportClient.dispose() }
@@ -159,7 +171,7 @@ function stripOf(photo, lines) {
 
 let last = Promise.resolve() // the reading before this one
 
-/** The lines in a photo, for sortPhoto(). `signal` stops it. `stripOf` gives the picture of some, by number. */
+/** The lines in a photo, for sortPhoto(). `signal` stops it. `blurred` if many are a guess. `stripOf` gives the picture of some, by number. */
 export function readPhoto(file, signal) {
   // One at a time: a reader that is stopped while it loads goes away a little
   // later, and two would need twice the memory.
@@ -172,22 +184,29 @@ async function readOne(file, signal) {
   const image = await createImageBitmap(file).catch(() => {
     throw new Unreadable('This picture could not be opened. Save it as a JPEG or PNG, or take a screenshot of it, and try that one.')
   })
-  const photo = sized(image, 12e6)
+  let photo = sized(image, 12e6)
   image.close()
-  const smaller = sized(photo, 2e6)
-  const part = photo.width / smaller.width
   const { read, stop } = await startReader()
   // Stopped at once, or a second reader would run beside this one.
   signal?.addEventListener('abort', stop)
   try {
     signal?.throwIfAborted()
-    const lines = (await read(smaller)).map(({ text, corners }) => {
+    let said = await read(sized(photo, 2e6))
+    const degrees = turnOf(said)
+    if (degrees) {
+      const other = turned(photo, degrees)
+      const again = await read(sized(other, 2e6))
+      // A blurred photo also looks upside down. Then the first reading stays.
+      if (degrees !== 180 || sureness(again) > sureness(said)) [photo, said] = [other, again]
+    }
+    const part = Math.max(1, Math.sqrt((photo.width * photo.height) / 2e6))
+    const lines = said.map(({ text, corners }) => {
       const at = corners.map(([x, y]) => [x * part, y * part])
       const [xs, ys] = [0, 1].map((i) => at.map((corner) => corner[i]))
       return { text, corners: at, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], tall: Math.hypot(at[3][0] - at[0][0], at[3][1] - at[0][1]) }
     })
     await lookAgain(read, photo, lines)
-    return { lines, stripOf: (of) => stripOf(photo, of.map((i) => lines[i])) }
+    return { lines, blurred: sureness(said) < 0.92, stripOf: (of) => stripOf(photo, of.map((i) => lines[i])) }
   } finally {
     signal?.removeEventListener('abort', stop)
     stop()

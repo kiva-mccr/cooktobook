@@ -343,10 +343,12 @@ export function App() {
     setTrouble('')
     go('photo')
     let said = ''
+    let vague = false
     try {
       const { readPhoto } = await import('./photo.js')
-      const { lines, stripOf } = await readPhoto(file, mine.signal)
+      const { lines, blurred, stripOf } = await readPhoto(file, mine.signal)
       if (mine.signal.aborted) return
+      vague = blurred
       const sorted = sortPhoto(lines, more).map(({ of, ...line }) => (of && (line.ask || line.kind === 'ingredient') ? { ...line, strip: stripOf(of) } : line))
       const now = typing.read('found')
       if (!sorted.some((line) => line.kind !== 'skip')) said = 'No text was found in this photo. Try one that is sharper, or closer to the page.'
@@ -365,7 +367,7 @@ export function App() {
       said = error instanceof Unreadable ? error.message : 'This photo could not be read. The reader may not have downloaded, or this device may not have enough memory for it. Try again, or use a computer.'
     }
     stopReading()
-    if (said) setTrouble(said)
+    if (said || vague) setTrouble(said || 'This photo was hard to read: it is small or blurred, so expect mistakes. The original, or a closer photo, works better.')
     // Do not pull someone away from what they do now. Replaced, so that Back does
     // not lead to a page for a photo that was read.
     if (place().screen === 'photo') location.replace(linkTo(typing.read('found') && (!said || more) ? 'found' : 'add'))
