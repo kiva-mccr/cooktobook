@@ -131,6 +131,9 @@ const otherChoice = new RegExp(
   'iu',
 )
 
+// The cake that is called pound cake. "1 pound cake flour" is a weight.
+const poundCake = new RegExp(`^${range}\\s+pound cakes?(?=\\s*(?:$|[,;(]|mix(?!\\p{L})))`, 'iu')
+
 const convertible = (a, b) => allUnits[a]?.conversionFactor && allUnits[b]?.conversionFactor && allUnits[a].type === allUnits[b].type
 
 // What may stand between an ingredient and an amount at the end. Anything else
@@ -230,7 +233,7 @@ export function parseLine(original, { moved = false, ...brands } = {}) {
 
   // 1. The amount.
   let at = skip(0, /^[\s•*·▢☐-]*(?:(?:about|approximately|around) )?/i)
-  const first = measureAt(at)
+  const first = poundCake.test(text.slice(at)) ? undefined : measureAt(at)
   const bare = text.slice(at).match(new RegExp(`^${range}(?![\\p{L}\\d])`, 'iu'))
   const lonely = text.slice(at).match(new RegExp(`^(?:an? )?(?:(?:small|large|few|big|good-size|generous) )*(${unitWord})(?= (?:of )?\\p{L})`, 'iu'))
   const fromSome = text.slice(at).match(new RegExp(`^(?:\\p{L}+ ){1,3}(?:of|from) (?:about )?(${range})(?= )`, 'iu'))
