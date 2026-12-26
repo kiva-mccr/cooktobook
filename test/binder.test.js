@@ -40,6 +40,10 @@ test('a changed recipe or note asks only for its own sheet', () => {
   const on = withNote(buns, { kind: 'tip', text: 'Warm', on: milk.id })
   const moved = withNote(buns, { kind: 'tip', text: 'Warm', on: eggs.id })
   expect(brief(binderChanges(wholeBinder([on], look), [moved])).print).toEqual(['Buns'])
+  const end = withNote(buns, { kind: 'tip', text: 'Warm' })
+  const top = withNote(buns, { kind: 'tip', text: 'Warm', on: 'top' })
+  expect(brief(binderChanges(wholeBinder([end], look), [top])).print).toEqual(['Buns'])
+  expect(brief(binderChanges(wholeBinder([top], look), [top])).print).toEqual([])
 })
 
 test('a new name, a moved recipe and a deleted one', () => {

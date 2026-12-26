@@ -42,13 +42,13 @@ const samples = [
   },
 ]
 
-/** Makes a book from typed recipes. A note is [on what, which one, kind, text]. */
+/** Makes a book from typed recipes. A note is [on what: ingredient, step, top or recipe, which one, kind, text]. */
 export function sampleBook(typed = samples) {
   const book = { recipes: [], ingredients: [], steps: [], notes: [] }
   for (const { notes = [], ...details } of typed) {
     const recipe = makeRecipe(details, { taken: book.recipes.map((r) => r.id) })
     const recipeId = recipe.recipes[0].id
-    recipe.notes = notes.map(([on, n, kind, text], i) => ({ id: `${recipeId} note ${i}`, recipeId, on: { ingredient: recipe.ingredients, step: recipe.steps }[on]?.[n].id ?? null, kind, text }))
+    recipe.notes = notes.map(([on, n, kind, text], i) => ({ id: `${recipeId} note ${i}`, recipeId, on: { ingredient: recipe.ingredients, step: recipe.steps }[on]?.[n].id ?? (on === 'top' ? on : null), kind, text }))
     for (const list in book) book[list].push(...recipe[list])
   }
   return book

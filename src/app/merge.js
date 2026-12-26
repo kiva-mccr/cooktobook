@@ -15,7 +15,7 @@
 //   spreadsheet wins, or two devices would keep renaming it.
 // - Text leaves out empty fields and "food", which is what no kind means, so a new field does not make every recipe look
 //   changed, and rounds numbers, because a spreadsheet may drop the last digit.
-import { fields, freeId, inOrder, newId } from '../engine/recipe.js'
+import { fields, freeId, inOrder, isWhole, newId } from '../engine/recipe.js'
 import { rename } from './backup.js'
 import { all, booksOf, first, idOf, titleOf, usualName } from './books.js'
 import { Trouble } from './sheet.js'
@@ -103,7 +103,7 @@ export function otherVersion(record, taken) {
   // Rows of their own, because ids may not repeat between recipes.
   const ids = new Map([...ingredients, ...steps].map((row) => [row.id, newId()]))
   const fresh = (rows) => rows.map((row) => ({ ...row, id: ids.get(row.id) }))
-  return { ...record, key: crypto.randomUUID(), book: { recipes: [{ ...recipe, title: `${recipe.title} (other version)` }], ingredients: fresh(ingredients), steps: fresh(steps), notes: notes.map((n) => ({ ...n, id: newId(), on: ids.get(n.on) ?? null })) } }
+  return { ...record, key: crypto.randomUUID(), book: { recipes: [{ ...recipe, title: `${recipe.title} (other version)` }], ingredients: fresh(ingredients), steps: fresh(steps), notes: notes.map((n) => ({ ...n, id: newId(), on: isWhole(n) ? n.on : ids.get(n.on) })) } }
 }
 
 /**

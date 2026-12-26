@@ -11,6 +11,7 @@ const cake = () => {
     { id: 'n1', recipeId, on: book.ingredients[1].id, kind: 'tip', text: 'Sift it.' },
     { id: 'n2', recipeId, on: book.steps[1].id, kind: 'warning', text: 'Hot!' },
     { id: 'n3', recipeId, on: null, kind: 'story', text: 'A private story.' },
+    { id: 'n4', recipeId, on: 'top', kind: 'tip', text: 'Read first.' },
   ]
   return book
 }
@@ -24,12 +25,12 @@ test('everything but ids arrives, weights and sections included', async () => {
   expect(got.recipes).toEqual([{ ...book.recipes[0], id: 'creme-cake-2' }])
   expect(plain(got.ingredients)).toEqual(plain(book.ingredients))
   expect(plain(got.steps)).toEqual(plain(book.steps))
-  expect(got.notes.map((n) => [n.text, n.on])).toEqual([['Sift it.', got.ingredients[1].id], ['Hot!', got.steps[1].id], ['A private story.', null]])
+  expect(got.notes.map((n) => [n.text, n.on])).toEqual([['Sift it.', got.ingredients[1].id], ['Hot!', got.steps[1].id], ['A private story.', null], ['Read first.', 'top']])
 })
 
 test('stories stay out unless they are asked for', async () => {
   const got = await unpack(await pack(cake()))
-  expect(got.notes.map((n) => n.kind)).toEqual(['tip', 'warning'])
+  expect(got.notes.map((n) => n.kind)).toEqual(['tip', 'warning', 'tip'])
 })
 
 test('a link holds only what an address may hold', async () => {
@@ -41,7 +42,7 @@ test('a broken, foreign, newer or huge link is refused in plain words', async ()
   await expect(unpack(whole.slice(0, -20))).rejects.toThrow('not complete')
   await expect(unpack('%%%')).rejects.toThrow('not complete')
   await expect(unpack(link('x'.repeat(2_000_000)))).rejects.toThrow('not complete')
-  await expect(unpack(link({ version: 2 }))).rejects.toThrow('newer')
+  await expect(unpack(link({ version: 3 }))).rejects.toThrow('newer')
   for (const data of [null, 7, { version: 1 }, { version: 1, recipe: { title: 5 }, ingredients: [], steps: [], notes: [] }]) await expect(unpack(link(data))).rejects.toThrow('cannot be read')
 })
 

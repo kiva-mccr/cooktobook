@@ -128,6 +128,7 @@ body:has(.act) .toast { bottom: auto; top: 12px; }
 .note.story { font-style: italic; color: var(--soft); }
 .note.warning { border: 1.5px solid var(--ink); padding: 8px 10px; margin-top: 6px; border-radius: 2px; }
 .whole { margin-top: 18px; }
+.tops .line-row, .whole .line-row { min-height: 56px; padding-top: 12px; }
 .editor { display: grid; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin: 8px 0; }
 
 .choices { display: flex; flex-wrap: wrap; gap: 8px; }
