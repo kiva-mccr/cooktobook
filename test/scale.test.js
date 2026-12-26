@@ -128,3 +128,5 @@ test('whatever the size of the batch, spoons are within 5% or say that they are 
 })
 
 test('numbers', () => expect([0.5, 1, 1.5, 2 / 3, 1.2, 12, 0.0625].map(formatNumber)).toEqual(['½', '1', '1½', '⅔', '1.2', '12', '0.063']))
+
+test('two of a pound cake are two cakes', () => expect(scaled('1 pound cake, cubed', 2)).toEqual(['2 pound cakes, cubed', '']))

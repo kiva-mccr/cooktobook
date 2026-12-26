@@ -184,3 +184,11 @@ test('every table entry is complete, sensible and found by its own name', () => 
     for (const name of entry.short ?? []) expect(weigh(parseLine(`1 tsp ${name}`)).match, name).toBe(entryName(entry))
   }
 })
+
+test('a pound cake is a cake, not a pound', () => {
+  for (const line of ['1 pound cake', '2 pound cakes, sliced', '1/2 Pound Cake (store-bought)', 'a pound cake', '1 pound cake mix']) {
+    expect(parseLine(line).unit, line).toBe(null)
+    expect(weigh(parseLine(line)).grams, line).toBe(null)
+  }
+  for (const line of ['1 pound cake flour', '1 lb cake', '1 pound cake crumbs', '1 pound pound cake']) expect(grams(line), line).toBe('454 g')
+})
