@@ -189,3 +189,46 @@ test('a copy also brings the matches to lines waiting here, so the binder stays 
   await press('Undo')
   await waitFor(async () => expect((await load()).records.find((r) => r.key === dusty.key).book.ingredients[0].status).toBe('flagged'))
 })
+
+test('a linked recipe from another book is offered, and printed only when ticked', async () => {
+  await printBinder()
+  const recipe = (title, category, ingredients, books) => newRecord(makeRecipe({ title, category, ingredients }), books)
+  await save({ records: [recipe('Pancakes', 'Breads', '2 cups buttermilk\nor make Quick buttermilk'), recipe('Quick buttermilk', 'Basics', '1 cup milk\nor make Fresh milk', []), recipe('Fresh milk', 'Basics', '1 cup water', [])] })
+  open()
+  await screen.findByText('1 recipe has changed since you last printed your binder.')
+  await follow('Print the changes')
+  await screen.findByText('Not in this book, but Pancakes links to it.')
+  expect(screen.getByLabelText('Quick buttermilk').checked).toBe(false)
+  expect(screen.queryByLabelText('Fresh milk')).toBe(null)
+  await press('Make the PDF')
+  await screen.findByRole('link', { name: 'Download PDF' })
+  expect(printed().recipes).toEqual(['pancakes'])
+
+  // Ticking makes that PDF out of date, and offers what the new one links to.
+  await tick('Quick buttermilk')
+  expect(screen.queryByRole('link', { name: 'Download PDF' })).toBe(null)
+  await screen.findByText('New. Goes in Basics, first.')
+  await screen.findByText('Not in this book, but Quick buttermilk links to it.')
+  await tick('Fresh milk')
+  await waitFor(() => expect(screen.getByLabelText('Fresh milk').checked).toBe(true))
+  // Without the recipe between them, it is not wanted either.
+  await tick('Quick buttermilk')
+  expect(screen.queryByLabelText('Fresh milk')).toBe(null)
+  await tick('Quick buttermilk')
+  expect((await screen.findByLabelText('Fresh milk')).checked).toBe(true)
+  await tick('Fresh milk')
+  await press('Make the PDF')
+  await screen.findByRole('link', { name: 'Download PDF' })
+  expect([...printed().recipes].sort()).toEqual(['pancakes', 'quick-buttermilk'])
+  expect(printed().contents.map((c) => c.name).sort()).toEqual(['Basics', 'Breads'])
+  await press('They’re in my binder')
+  await screen.findByText('Your binder is up to date, except its indexes.')
+
+  // From now on it is one of the binder's recipes. The other is still offered, with nothing else to print.
+  await follow('Print the indexes')
+  await screen.findByText('Not in this book, but Quick buttermilk links to it.')
+  expect(screen.queryByLabelText('Quick buttermilk')).toBe(null)
+  // The sheet that links to it says where it is, so that one prints again.
+  await tick('Fresh milk')
+  await screen.findByText('Changed. Swap it for the old sheet in Basics.')
+})

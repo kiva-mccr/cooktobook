@@ -30,7 +30,7 @@ Each step should leave something usable on its own.
 - [x] **Importers, text:** paste recipes or open a Word file, one or many at once.
 - [x] **Importers, photos** of printed pages and screenshots, read on the device.
 - [x] **Sharing a recipe by link.** The recipe is inside the link, so there is no server.
-- [x] **Friends:** a link to a whole book that keeps up with it, and a page with your friends' books. There is no server: the copy is in the sharer's own Dropbox, and friends need no account.
+- [x] **Friends:** a link to a whole book that keeps up with it, and a page with your friends' books. There is no server: the copy is in the sharer's own Dropbox, and friends need no account. A link can also be pasted, because an iPhone opens links in Safari and not in the app on the home screen.
 - [ ] **Shared fixes:** ask once, then share ingredient matches anonymously. They only show which names to look up; weights still come from King Arthur or USDA. Build it just before opening to the public.
 - [ ] **Open it to the public.**
 
@@ -38,8 +38,6 @@ Later, maybe: nutrition, baker's percentages.
 
 ## Ideas, not approved yet
 
-- A place to paste a friend's link. On an iPhone a link opens in Safari, not in the app on the home screen, so without sync the friend is only added in Safari.
-- “Print the changes” does not offer a linked recipe that is in another book; “Print this book” does.
 - Google Drive and OneDrive carry your own styles, but not their fonts yet. Dropbox carries both.
 - Oven temperatures in °C and pan sizes in centimeters, for people who read in those units.
 
@@ -50,6 +48,7 @@ Later, maybe: nutrition, baker's percentages.
 - Google sign-in from a static page, and Google's review before going public.
 - Reading photos on real phones: it needs about 0.9 GB of memory for a moment, which an iPhone may refuse.
 - Whether messaging apps keep a recipe's link whole. Of 123 home recipes half are under 1,200 characters, and the longest is 2,800.
+- Copying a friend's link in Safari on an iPhone and pasting it in the app on the home screen.
 - Sharing a book from a real Dropbox account. A made-up one was used in the tests.
 - Sharing a book from Google Drive or OneDrive: whether a friend can read it without signing in. Until then, only Dropbox offers it.
 

@@ -90,3 +90,13 @@ test('a cut-off link says so', async () => {
   open('#shared/abc')
   await screen.findByText(/This link is not complete/)
 })
+
+test('a recipe’s link can be pasted on the Friends page', async () => {
+  open('#share/buns')
+  const link = await linkOf()
+  await act(() => { location.hash = '#friends' })
+  await user.click(await screen.findByLabelText('Paste a friend’s link'))
+  await user.paste(link)
+  await press('Open')
+  await screen.findByText(/You already have a recipe called “Buns”/)
+})

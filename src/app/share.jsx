@@ -8,6 +8,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { slug } from '../engine/recipe.js'
 import { linkTo } from './app.jsx'
 import { titleOf } from './books.js'
+import { CopyToApp } from './paste.jsx'
 import { Recipe } from './recipe.jsx'
 import { pack, unpack } from './share.js'
 
@@ -61,6 +62,7 @@ export function Shared({ packed, records, onAdd }) {
     <Recipe book={book}>
       <p class="soft">Shared with you. {known ? `You already have a recipe called “${title}”. Adding this one keeps both.` : 'It is not saved until you add it.'}</p>
       <div class="row"><button class="btn go" onClick={() => onAdd((taken) => unpack(packed, taken))}>Add to my recipes</button></div>
+      <CopyToApp hash={linkTo('shared', packed)} />
     </Recipe>
   )
 }
