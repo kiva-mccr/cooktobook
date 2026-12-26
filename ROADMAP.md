@@ -31,6 +31,7 @@ Each step should leave something usable on its own.
 - [x] **Importers, text:** paste recipes or open a Word file, one or many at once.
 - [x] **Importers, photos** of printed pages and screenshots, read on the device.
 - [x] **Photo as taken:** while checking text read from a photo, hold or tap a button to see the photo without corrections.
+- [x] **Highlight the words:** slide across words, or tap the first and the last, then pick what they are. Words of one type join by themselves.
 - [x] **Sharing a recipe by link.** The recipe is inside the link, so there is no server.
 - [x] **Friends:** a link to a whole book that keeps up with it, and a page with your friends' books. There is no server: the copy is in the sharer's own Dropbox, and friends need no account. A link can also be pasted, because an iPhone opens links in Safari and not in the app on the home screen.
 - [ ] **Shared fixes:** ask once, then share ingredient matches anonymously. They only show which names to look up; weights still come from King Arthur or USDA. Build it just before opening to the public.

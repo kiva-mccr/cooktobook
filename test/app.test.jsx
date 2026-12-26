@@ -82,9 +82,9 @@ test('questions come first, and the other lines are folded until asked for', asy
   const flour = await button('1 cup flour 120 g')
   expect([...flour.querySelectorAll('u')].map((u) => [u.className, u.textContent])).toEqual([['quantity', '1'], ['unit', 'cup'], ['ingredient', 'flour']])
   await user.click(flour)
-  await button('flour, ingredient. Change')
+  await button('flour, ingredient')
   await press('Hide the 2 lines that look right')
-  expect(screen.queryByRole('button', { name: 'flour, ingredient. Change' })).toBe(null)
+  expect(screen.queryByRole('button', { name: 'flour, ingredient' })).toBe(null)
 })
 
 test('without a question, every line is there at once', async () => {
@@ -169,9 +169,7 @@ test('going back while typing keeps the text', async () => {
 
 test('correcting a part by tapping it', async () => {
   await check('Bread', '1 cup lovely flour')
-  await press('lovely flour, ingredient. Change')
-  await press('Split into words')
-  await press('lovely, ingredient. Change')
+  await press('lovely, ingredient')
   await press('none of these')
   await screen.findByText(/all-purpose flour, 120 g per cup/)
 })
@@ -428,9 +426,7 @@ test('a new brand is asked about once, and a corrected brand is remembered', asy
   await press('Next: check the weights')
   await screen.findByText('First time with this brand. Weigh it as plain all-purpose flour?')
   await press('Yes, 240 g')
-  await press('acme cheese, ingredient. Change')
-  await press('Split into words')
-  await press('acme, ingredient. Change')
+  await press('acme, ingredient')
   await press('brand')
   await press('Save recipe')
   await screen.findByText('240 g')

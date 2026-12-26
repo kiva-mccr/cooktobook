@@ -228,6 +228,20 @@ u.preparation { --colour: var(--preparation); border-bottom-style: dotted; }
 .line.need { background: var(--warn); border-color: var(--on-warn); }
 .line .text { font: 21px/1.6 var(--serif); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .line .mark { min-height: 44px; }
+/* Words to highlight. Those of one type are one block. Up and down still scrolls. */
+.line .words { gap: 8px 0; touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.words > span, .right > span { display: inline-flex; align-items: center; max-width: 100%; }
+.words > .right { flex-wrap: wrap; gap: 8px 0; }
+.words .mark span { overflow-wrap: anywhere; }
+.words > .soft, .words .last { margin-inline-end: 6px; }
+.words .mark { min-width: 30px; justify-content: center; padding-inline-end: 3px; border-radius: 0; border-start-start-radius: 4px; border-end-start-radius: 4px; }
+.words .on { padding-inline-start: 3px; border-radius: 0; }
+.words .last .mark { padding-inline-end: 7px; border-start-end-radius: 4px; border-end-end-radius: 4px; }
+.words .mark[aria-pressed='true'] { --colour: var(--ink); background: var(--ink); color: var(--bg); outline: 0; }
+.words .mark[aria-pressed='true'] svg { color: inherit; }
+.words .mark:focus-visible { outline: 3px solid var(--quantity); outline-offset: 2px; z-index: 1; }
+.types { gap: 8px 10px; }
+@media (min-width: 701px) { .types { grid-column: 1 / -1; order: 1; } .line .wide { order: 2; } }
 .result { display: grid; gap: 6px; font-size: 15px; }
 .result b { font-size: 21px; font-weight: 600; }
 .result .small { margin-left: 6px; }

@@ -84,7 +84,7 @@ export function doubtsOf(line) {
   const sameAmount = amountOf(line) === amountOf(fresh)
   const doubts = fresh.doubts.filter((doubt) => doubt === 'inexact measure' || (amountDoubts.includes(doubt) ? sameAmount : oneSpace(line.ingredient) === oneSpace(fresh.ingredient)))
   if (!sameAmount) {
-    if (['quantity', 'unit'].some((part) => line.marks.filter((m) => m.part === part).length > 1)) doubts.push('two amounts')
+    if (['quantity', 'unit'].some((part) => line.marks.filter((m) => m.part === part).length > 1) || line.marks.some((m) => ['quantity', 'unit'].includes(m.part) && line.original.slice(m.start, m.end).includes('('))) doubts.push('two amounts')
     const amount = parseAmount(line)
     doubts.push(...amount.doubts)
     // Something in the amount was not a number or a unit.
