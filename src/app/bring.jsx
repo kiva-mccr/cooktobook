@@ -6,7 +6,9 @@
 //   does not look like a recipe, so that nothing goes missing unseen.
 // - Changing a kind to or from Title splits or joins recipes. That happens on
 //   leaving the page, not while lines are being corrected.
-// - A line from a photo carries `strip`, its piece of the photo, and `ask` while
+// - A line from a photo carries `strip`, its piece of the photo, `plain`, the same
+//   piece without any correction (not in ones brought in before it was added, or
+//   when it is too much to keep), and `ask` while
 //   its amount is in doubt, and `marks`, the words that the reader was unsure of. Next, and Add in the list, stay off until each of those was answered.
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { doubts, isOn, kinds, oddity, titleOf } from '../engine/sort-text.js'
@@ -123,12 +125,36 @@ export function Found({ recipes, have, onChange, onAdd, onDelete }) {
   )
 }
 
+/** Holding it shows the photo as it was taken until it is let go. A short tap switches. */
+export function AsTaken({ on, onChange }) {
+  const held = useRef(null) // when it was pressed, and what was shown then
+  const letGo = (tapped) => {
+    if (!held.current) return
+    const { at, was } = held.current
+    held.current = null
+    onChange(tapped && Date.now() - at < 400 ? !was : was)
+  }
+  const press = (e) => {
+    if (e.button) return
+    held.current = { at: Date.now(), was: on }
+    onChange(true)
+    // So that letting go counts wherever the finger is by then.
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+  }
+  return (
+    <button type="button" class="btn taken" aria-pressed={on} title="Hold or tap" onPointerDown={press} onPointerUp={() => letGo(true)} onPointerCancel={() => letGo(false)} onClick={(e) => e.detail === 0 && onChange(!on)} onContextMenu={(e) => e.preventDefault()}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3z" /><circle cx="12" cy="13" r="3.5" /></svg>
+      Photo as taken
+    </button>
+  )
+}
+
 // A tap shows it at full size, which small print on a phone needs.
-function Strip({ line }) {
+function Strip({ line, plain }) {
   const [large, setLarge] = useState(false)
   return (
     <button class={`strip${large ? ' large' : ''}`} aria-expanded={large} title={large ? 'Make smaller' : 'Make larger'} onClick={() => setLarge(!large)}>
-      <img src={line.strip} alt="This line in your photo" />
+      <img src={(plain && line.plain) || line.strip} alt="This line in your photo" />
     </button>
   )
 }
@@ -191,7 +217,8 @@ export function Reading({ photo, step = {}, since, onCancel }) {
   )
 }
 
-export function SortLines({ recipe, only, first, onChange, onNext, onDelete, onPhoto }) {
+/** `plain` shows the photo as it was taken. */
+export function SortLines({ recipe, plain, only, first, onChange, onNext, onDelete, onPhoto }) {
   const { lines } = recipe
   const titles = lines.filter((l) => l.kind === 'title').length
   const patch = (i, change) => onChange(lines.with(i, { ...lines[i], ...change }))
@@ -223,7 +250,7 @@ export function SortLines({ recipe, only, first, onChange, onNext, onDelete, onP
         <ul class="asks">
           {doubted.map(({ line, i }) => (
             <li key={i} class={line.ask ? '' : 'done'}>
-              <Strip line={line} />
+              <Strip line={line} plain={plain} />
               <div class="choices" role="group" aria-label="Which fraction does the photo show?">
                 {canTap(line.text) && fractions.map((sign) => (
                   <label key={sign}>
@@ -245,7 +272,7 @@ export function SortLines({ recipe, only, first, onChange, onNext, onDelete, onP
           <ul class="lined">
             {some.map(({ line, i }) => (
               <li key={i} class={line.text.length > 100 ? 'long' : ''}>
-                <Strip line={line} />
+                <Strip line={line} plain={plain} />
                 <div class="row">
                   <Typed line={line} onType={(text) => type(i, text)} />
                   <Kind line={line} onChange={(kind) => patch(i, { kind })} />

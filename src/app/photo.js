@@ -13,6 +13,8 @@
 // - The reader does turn a sideways line, but only one way, and not one that is
 //   upside down. So the photo is turned and read again. See turnOf().
 // - Browsers keep the models for good. A new model needs a new file name.
+// - What is shown is corrected in shape and light. originals says where each spot
+//   was in the photo itself, so a step that moves pixels must add itself there.
 // - All is loaded for the first photo only (about 40 MB) and stopped after each,
 //   because phones close pages that hold on to so much memory.
 import wasm from 'onnxruntime-web/ort-wasm-simd-threaded.jsep.wasm?url'
@@ -29,6 +31,15 @@ import { Unreadable } from './word.js'
 
 const canvas = (width, height) => Object.assign(document.createElement('canvas'), { width: Math.round(width), height: Math.round(height) })
 const inkOf = (canvas) => canvas.getContext('2d', { willReadFrequently: true })
+
+// For each corrected photo: the one it was made from, and where a spot was there.
+const originals = new WeakMap()
+
+function madeFrom(before, out, back) {
+  const first = originals.get(before)
+  originals.set(out, first ? { photo: first.photo, back: (spot) => first.back(back(spot)) } : { photo: before, back })
+  return out
+}
 
 /** The photo with at most this many pixels, the right way up. */
 function sized(image, pixels) {
@@ -60,7 +71,7 @@ function flat(photo) {
     if (!bend) break
     const { width, height } = out
     const pixels = inkOf(out).getImageData(0, 0, width, height)
-    out = canvas(width, height)
+    out = madeFrom(out, canvas(width, height), ([x, y]) => [x, y + bend(x / width, y / height) * width])
     inkOf(out).putImageData(new ImageData(flattened(pixels.data, width, height, bend), width, height), 0, 0)
   }
   return out
@@ -74,7 +85,18 @@ function widened(photo, wider) {
   const out = canvas(from.length * part, photo.height * part)
   const ink = inkOf(out)
   for (let i = 0; i < out.width; i++) ink.drawImage(photo, from[Math.min(from.length - 1, Math.floor(i / part))], 0, 1, photo.height, i, 0, 1, out.height)
-  return out
+  return madeFrom(photo, out, ([x, y]) => [from[Math.max(0, Math.min(from.length - 1, Math.floor(x / part)))], y / part])
+}
+
+const addressOf = (picture) => picture.toDataURL('image/jpeg', 0.75)
+
+/** Null when there is no memory for it. A photo can be checked without. */
+function copyOf(photo) {
+  try {
+    return sized(photo, Infinity)
+  } catch {
+    return null
+  }
 }
 
 /** The photo with even light and dark print, to look at. It reads no better. */
@@ -238,6 +260,25 @@ async function lookAgain(read, photo, lines) {
   })
 }
 
+/** The same piece as it was in the photo itself, in the shape of `strip`, so that the page stays still when they trade places. */
+function plainOf({ photo, back }, lines, { width, height }) {
+  const spots = lines.flatMap(({ corners: [a, b, c, d] }) => [0, 0.25, 0.5, 0.75, 1].flatMap((part) => [[a, b], [d, c]].map(([p, q]) => back([p[0] + (q[0] - p[0]) * part, p[1] + (q[1] - p[1]) * part]))))
+  const [xs, ys] = [0, 1].map((i) => spots.map((spot) => spot[i]))
+  const edge = lines[0].tall * 0.2
+  const [left, top] = [Math.min(...xs) - edge, Math.min(...ys) - edge]
+  const [right, bottom] = [Math.max(...xs) + edge, Math.max(...ys) + edge]
+  const part = Math.min(width / (right - left), height / (bottom - top))
+  const out = canvas(width, height)
+  const ink = inkOf(out)
+  ink.fillStyle = '#fff'
+  ink.fillRect(0, 0, width, height)
+  ink.imageSmoothingQuality = 'high'
+  // What is left over shows more of the photo: to the right, or above and below.
+  ink.setTransform(part, 0, 0, part, -left * part, height / 2 - ((top + bottom) / 2) * part)
+  ink.drawImage(photo, 0, 0)
+  return out
+}
+
 /** A piece of the photo with these lines, small enough to keep. */
 function stripOf(photo, lines) {
   // The lines of a paragraph stay together, as they are on the page.
@@ -252,7 +293,7 @@ function stripOf(photo, lines) {
     ink.fillRect(0, 0, out.width, out.height)
     ink.imageSmoothingQuality = 'high'
     ink.drawImage(photo, x, y, wide, high, 0, 0, out.width, out.height)
-    return out.toDataURL('image/jpeg', 0.75)
+    return out
   }
   // A long line is drawn smaller, not cut off.
   const far = ([a, b]) => Math.hypot(a[0] - b[0], a[1] - b[1])
@@ -263,12 +304,12 @@ function stripOf(photo, lines) {
   ink.fillStyle = '#fff'
   ink.fillRect(0, 0, out.width, out.height)
   pieces.reduce((top, piece) => (ink.drawImage(piece, 0, top), top + piece.height), 0)
-  return out.toDataURL('image/jpeg', 0.75)
+  return out
 }
 
 let last = Promise.resolve() // the reading before this one
 
-/** The lines in a photo, for sortPhoto(). `signal` stops it. `blurred` if many are a guess. `stripOf` gives the picture of some, by number.
+/** The lines in a photo, for sortPhoto(). `signal` stops it. `blurred` if many are a guess. `piecesOf` gives the pictures of some, by number: `strip` is corrected and marked, `plain` is not.
  * `onStep` is told `{ share, mb }` while the reader downloads, then `{ had }` when reading starts: whether the reader was here already. */
 export function readPhoto(file, signal, onStep = () => {}) {
   // One at a time: a reader that is stopped while it loads goes away a little
@@ -327,9 +368,15 @@ async function readOne(file, signal, onStep) {
     })
     await lookAgain(read, photo, lines)
     stop() // frees its memory
+    // Must come first: what follows draws on the photo.
+    const original = originals.get(photo) ?? { photo: copyOf(photo), back: (spot) => spot }
     clear(photo)
     lines.forEach((line) => mark(photo, line))
-    return { lines, blurred: sureness(said) < 0.92, stripOf: (of) => stripOf(photo, of.map((i) => lines[i])) }
+    return { lines, blurred: sureness(said) < 0.92, piecesOf: (of) => {
+      const some = of.map((i) => lines[i])
+      const strip = stripOf(photo, some)
+      return { strip: addressOf(strip), ...(original.photo && { plain: addressOf(plainOf(original, some, strip)) }) }
+    } }
   } finally {
     signal?.removeEventListener('abort', stop)
     stop()
