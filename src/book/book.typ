@@ -179,6 +179,18 @@
     align(center + horizon, text(fill: white, size: 0.78em, weight: s.bold, str(n))))))
 } else if s.color == none [#n.] else { text(fill: tint, strong[#n.]) }
 
+// The end of a recipe should not be a lone line on the next page. So the last two
+// steps or notes stay together, and "From" stays with what is above it. This
+// gives the numbers of those that must stay with what follows. Never a long one:
+// Typst moves it whole, which leaves a page nearly empty.
+#let stays(texts, source) = {
+  let length(text) = text.len() + 70 * text.matches("\n").len()
+  let last = texts.len()
+  ()
+  if last > 0 and source != "" and length(texts.at(-1)) < 800 { (last,) }
+  if last > 1 and length(texts.at(-2)) + length(texts.at(-1)) < 500 { (last - 1,) }
+}
+
 #let recipe(r, chapter) = {
   pagebreak(weak: true)
   mark(r.id)
@@ -204,19 +216,16 @@
     two-columns(lines.map(i => ingredient(r, i)))
   }
 
-  // The end of a recipe is never a lone line on the next page: the last two steps
-  // stay together, and "From" stays with what is above it.
   let notes = notes-on(r, none)
-  let ends = notes.len() == 0
+  let written(step) = step.text + notes-on(r, step.id).map(n => "\n" + n.text).join("")
+  let step-stays = if notes.len() > 0 { () } else { stays(r.steps.map(written), r.source) }
   if r.steps.len() > 0 { heading-line("Method") }
   let section = ""
   for (n, step) in r.steps.enumerate(start: 1) {
     if step.section != section { section-line(step.section) }
     section = step.section
-    let left = r.steps.len() - n
-    let stays = ends and (left == 1 or left == 0 and r.source != "")
     let notes = notes-on(r, step.id)
-    keep-together(width: reading-width, below: 1.02em, sticky: stays, short: notes.len() == 0 and is-short(step.text, 400),
+    keep-together(width: reading-width, below: 1.02em, sticky: n in step-stays, short: notes.len() == 0 and is-short(step.text, 400),
       grid(columns: (if s.steps == "circles" { 24pt } else { 20pt }, 1fr), step-number(n), {
         step.text
         for n in notes { block(above: 0.68em, note(n)) }
@@ -224,9 +233,10 @@
   }
 
   if notes.len() > 0 { heading-line("Notes") }
-  for (n, note-left) in notes.zip(range(notes.len()).rev()) {
+  let note-stays = stays(notes.map(n => n.text), r.source)
+  for (i, n) in notes.enumerate(start: 1) {
     // The heading already says what a tip about the whole recipe is.
-    keep-together(width: reading-width, below: 0.8em, sticky: note-left == 0 and r.source != "", if n.kind == "tip" { n.text } else { note(n) })
+    keep-together(width: reading-width, below: 0.8em, sticky: i in note-stays, if n.kind == "tip" { n.text } else { note(n) })
   }
   if r.source != "" { block(above: 1.3em, text(font: label-font, size: 9.5pt, fill: soft)[From #r.source]) }
 }

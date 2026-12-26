@@ -76,6 +76,24 @@ test.each(['kitchen-legible', 'editorial'])('the end of a recipe is never alone 
   }
 })
 
+test('a long end of a recipe still fills the page before it', async () => {
+  const words = (n) => Array.from({ length: n }, (_, i) => `word${i}`).join(' ')
+  const source = 'Grandpa'
+  const few = 'Stir.\n'.repeat(6)
+  const pages = await print({}, sampleBook([
+    { title: 'One step', source, steps: words(320) },
+    { title: 'Long then short', source, steps: `${words(300)}\nEat.` },
+    { title: 'Long note', source, notes: [['recipe', 0, 'tip', words(350)]] },
+    { title: 'Steps, then a long one', source, steps: few + words(320) },
+    { title: 'Notes on the last steps', source, steps: `${few}Bake.\nEat.`, notes: [['step', 6, 'tip', words(130)], ['step', 7, 'tip', words(130)]] },
+  ].map((r) => ({ ingredients: '1 egg', ...r }))))
+  for (const title of ['One step', 'Long then short', 'Long note', 'Steps, then a long one', 'Notes on the last steps']) {
+    const first = pages.findIndex((p) => p.text.includes(title) && p.text.includes('1 egg'))
+    expect(pages[first].text, title).toContain('word100 ')
+    expect(pages[first + 2].text, title).not.toContain(`${title}, continued`)
+  }
+})
+
 test('a short step with many line breaks keeps its end', async () => {
   const book = sampleBook()
   book.steps[0].text = `${'mix\n'.repeat(70)}the very end`
