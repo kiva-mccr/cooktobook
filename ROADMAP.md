@@ -20,6 +20,7 @@ Each step should leave something usable on its own.
 - [x] **Your own book style:** lettering or your own font, size, layout, one color and units, by hand or with the help of any AI, by copy and paste.
 - [x] **Swaps and linked recipes:** what can be used instead of an ingredient, with its own weights, and a link to the recipe that makes it. Added with the + or typed as an “or” line.
 - [x] **Suggested swaps:** a short list with named sources, offered while adding a swap.
+- [x] **Your own pages before printing:** the title, contents, a chapter page, a recipe and the index beside the print choices, and the PDF is made in the background.
 - [x] **Light or dark:** the app follows the device, and the sun or moon at the end of the list flips it.
 - [ ] **Sync through your own online storage,** optional, for your own devices. Google Drive, Dropbox and OneDrive, and moving between them, are built and tested against stand-ins. Dropbox can be tried now. Google Drive and OneDrive stay hidden until the site has their ids. Next: real accounts.
 - [x] **Importers, text:** paste recipes or open a Word file, one or many at once.
@@ -37,7 +38,6 @@ Later, maybe: nutrition, baker's percentages.
 - “Print the changes” does not offer a linked recipe that is in another book; “Print this book” does.
 - Sync does not carry your own styles and fonts yet; a backup does.
 - Fill the commonest gaps in the weight table (rice vinegar, fish sauce, arborio rice, chopped dill, chives, plain "cornmeal"). In 20,000 random New York Times lines, 24% of cup and spoon lines had a name the table cannot match; the 50 commonest names make up about a fifth of those.
-- Make the PDF in a background worker, so the page does not freeze while a big book is made (about 2 seconds for 123 recipes on a computer, longer on a phone).
 
 ## Not yet verified
 

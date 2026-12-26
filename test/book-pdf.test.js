@@ -9,7 +9,7 @@ import { beforeAll, expect, test, vi } from 'vitest'
 import { findLinks } from '../src/app/links.js'
 import { sheetCount } from '../src/app/maker.jsx'
 import { wholeBook } from '../src/app/store.js'
-import { makePdf } from '../src/book/pdf.js'
+import { makePdf, setPages } from '../src/book/pdf.js'
 import { makeRecipe } from '../src/engine/recipe.js'
 import { sampleBook } from './data/sample-book.js'
 
@@ -189,4 +189,20 @@ test('swaps print under their line, and a linked recipe says where it is', async
   expect([some.length, some[0].text]).toEqual([1, of(binder)])
   const alone = await print({ binding: 'binder', batch: 0.1 }, wholeBook([{ key: 'p', book: makeRecipe({ title: 'Pancakes', ingredients: '1 cup flour\nor 1/4 tsp baking soda' }) }]))
   expect(alone[0].text).toMatch(/CHECK ?Too small/)
+})
+
+// Drawing them needs a browser, so only their places are checked, against the PDF.
+test.each([
+  ['binder', 'none', ['title', 'contents', 'recipe', 'index']],
+  ['binder', 'name', ['title', 'contents', 'chapter', 'recipe', 'index']],
+  // Here the contents are on the chapter pages.
+  ['binder', 'list', ['title', 'chapter', 'recipe', 'index']],
+  ['bound', 'list', ['title', 'contents', 'chapter', 'recipe', 'index']],
+])('pages to look at before printing: %s, chapter pages %s', async (binding, sections, names) => {
+  const options = { title: 'The Kitchen Binder', binding, sections }
+  const { places } = await setPages(sampleBook(), options)
+  expect(Object.keys(places)).toEqual(names)
+  const pages = await print(options)
+  const says = { title: /^The Kitchen Binder/, contents: /^Contents/, chapter: /^Breads/, recipe: /Banana bread.*INGREDIENTS/i, index: /^Index by ingredient/ }
+  for (const name of names) expect(pages[places[name] - 1].text.trim()).toMatch(says[name])
 })

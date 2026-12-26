@@ -14,7 +14,7 @@ import { load, newRecord, save } from '../src/app/store.js'
 import { noChoices } from '../src/engine/check.js'
 import { makeRecipe } from '../src/engine/recipe.js'
 
-vi.mock('../src/book/pdf.js', () => ({ makePdf: vi.fn() }))
+vi.mock('../src/book/background.js', () => ({ makePdf: vi.fn(), makePages: vi.fn() }))
 
 const user = userEvent.setup()
 const press = async (name) => user.click(await screen.findByRole('button', { name }))
