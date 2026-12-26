@@ -1,14 +1,13 @@
 // Purpose: the list of recipes, laid out like the book's contents page.
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { linkTo } from './app.jsx'
-import { all, isIn } from './books.js'
+import { all, idOf, isIn, titleOf } from './books.js'
 import { BinderLine } from './changes.jsx'
 import { Choice } from './choice.jsx'
 import { counted, SelectBar } from './select.jsx'
-import { wholeBook } from './store.js'
 import { lastSync, SheetLink } from './sync.jsx'
 
-const byName = (a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true })
+const { compare: byName } = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
 
 /** The name of the open book. Tapping it lists the others. */
 function Switcher({ shelf, here, everything, onOpen }) {
@@ -81,8 +80,7 @@ export function ChooseRecipes({ here, everything, onSave }) {
     const key = [...on, ...next].find((k) => on.includes(k) !== next.includes(k))
     setFlipped(flipped.includes(key) ? flipped.filter((k) => k !== key) : [...flipped, key])
   }
-  const title = (r) => r.book.recipes[0].title
-  const options = Object.fromEntries([...everything].sort((a, b) => byName(title(a), title(b))).map((r) => [r.key, title(r)]))
+  const options = Object.fromEntries([...everything].sort((a, b) => byName(titleOf(a), titleOf(b))).map((r) => [r.key, titleOf(r)]))
   return (
     <>
       <h1>Recipes in {here.name}</h1>
@@ -108,7 +106,6 @@ export function Recipes({ drive, shelf, here, everything, onOpen, onDeleteBook, 
   const find = useRef()
   // The button that was tapped is replaced, so the keyboard would lose its place.
   const select = (keys) => (setOn(keys), setTimeout(() => find.current?.querySelector('button')?.focus()))
-  const book = wholeBook(records)
   const many = shelf.length > 1
   const isBook = many && here.id !== all.id
   const open = (
@@ -132,12 +129,12 @@ export function Recipes({ drive, shelf, here, everything, onOpen, onDeleteBook, 
     )
   }
   const text = wanted.trim().toLowerCase()
-  const has = (r) => [r.title, ...book.ingredients.filter((i) => i.recipeId === r.id).map((i) => i.original)].some((t) => t.toLowerCase().includes(text))
-  const found = book.recipes.filter(has).sort((a, b) => byName(a.title, b.title))
-  const chapters = [...new Set(found.map((r) => r.category.trim()))].sort((a, b) => !a - !b || byName(a, b))
-  const waiting = (r) => book.ingredients.filter((i) => i.recipeId === r.id && i.status === 'flagged').length
-  const recordOf = new Map(records.map((r) => [r.book.recipes[0], r]))
-  const inSight = found.map((r) => recordOf.get(r).key)
+  const has = (r) => [titleOf(r), ...r.book.ingredients.map((i) => i.original)].some((t) => t.toLowerCase().includes(text))
+  const chapterOf = (r) => r.book.recipes[0].category.trim()
+  const found = records.filter(has).sort((a, b) => byName(titleOf(a), titleOf(b)))
+  const chapters = [...new Set(found.map(chapterOf))].sort((a, b) => !a - !b || byName(a, b))
+  const waiting = (r) => r.book.ingredients.filter((i) => i.status === 'flagged').length
+  const inSight = found.map((r) => r.key)
   // Another tab may have removed some meanwhile.
   const picked = selecting ? records.filter((r) => on.includes(r.key)) : []
   const everyOne = inSight.length > 0 && inSight.every((key) => on?.includes(key))
@@ -147,18 +144,17 @@ export function Recipes({ drive, shelf, here, everything, onOpen, onDeleteBook, 
   const row = (r) => {
     if (!selecting) {
       return (
-        <a href={linkTo('recipe', r.id)}>
-          <span>{r.title}</span>
+        <a href={linkTo('recipe', idOf(r))}>
+          <span>{titleOf(r)}</span>
           {waiting(r) > 0 && <span class="flag">{waiting(r)} to check</span>}
         </a>
       )
     }
-    const { key } = recordOf.get(r)
-    const also = others(recordOf.get(r))
+    const also = others(r)
     return (
       <label class="pick">
-        <input type="checkbox" checked={on.includes(key)} onChange={() => flip(key)} />
-        <span>{r.title}</span>
+        <input type="checkbox" checked={on.includes(r.key)} onChange={() => flip(r.key)} />
+        <span>{titleOf(r)}</span>
         {also.length > 0 && <small>also in {also.join(', ')}</small>}
       </label>
     )
@@ -187,8 +183,8 @@ export function Recipes({ drive, shelf, here, everything, onOpen, onDeleteBook, 
           <section class="chapter" key={name}>
             <h2>{name || 'Other recipes'}</h2>
             <ul>
-              {found.filter((r) => r.category.trim() === name).map((r) => (
-                <li key={r.id}>{row(r)}</li>
+              {found.filter((r) => chapterOf(r) === name).map((r) => (
+                <li key={r.key}>{row(r)}</li>
               ))}
             </ul>
           </section>

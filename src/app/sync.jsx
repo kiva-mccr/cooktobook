@@ -9,17 +9,14 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { askGoogle, linkToSheet, loadGoogle, SignedOut, syncOnce } from './drive.js'
 import { waiting } from './merge.js'
+import { recall, remember } from './remember.js'
 import { Trouble } from './sheet.js'
 import { save } from './store.js'
 
 const slot = 'google pass'
 function readPass() {
-  try {
-    const pass = JSON.parse(sessionStorage.getItem(slot))
-    return pass?.until > Date.now() ? pass : null
-  } catch {
-    return null
-  }
+  const pass = recall(slot, 'sessionStorage')
+  return pass?.until > Date.now() ? pass : null
 }
 const alone = (work) => (navigator.locks ? navigator.locks.request('cooktobook drive', work) : work())
 
@@ -46,9 +43,7 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
 
   function keepPass(next) {
     setPass(next)
-    try {
-      next ? sessionStorage.setItem(slot, JSON.stringify(next)) : sessionStorage.removeItem(slot)
-    } catch {}
+    remember(slot, next, 'sessionStorage')
   }
 
   /** `quiet`: nobody asked, so only say it when something arrived or went wrong. */

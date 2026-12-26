@@ -15,16 +15,15 @@
 //   spreadsheet wins, or two devices would keep renaming it.
 // - Text leaves out empty fields and "food", which is what no kind means, so a new field does not make every recipe look
 //   changed, and rounds numbers, because a spreadsheet may drop the last digit.
-import { fields, freeId, newId } from '../engine/recipe.js'
+import { fields, freeId, inOrder, newId } from '../engine/recipe.js'
 import { rename } from './backup.js'
-import { all, booksOf, first, usualName } from './books.js'
+import { all, booksOf, first, idOf, titleOf, usualName } from './books.js'
 import { Trouble } from './sheet.js'
 
 const empty = (value) => value === undefined || value === null || value === '' || (Array.isArray(value) && !value.length)
 const round = (_, value) => (typeof value === 'number' ? Number(value.toPrecision(12)) : value)
 export function textOf({ book }) {
   const tidy = (list, row) => Object.keys(fields[list]).flatMap((name) => (['recipeId', 'order'].includes(name) || (list === 'recipes' && name === 'id') || empty(row[name]) || (name === 'kind' && row[name] === 'food') ? [] : [[name, row[name]]]))
-  const inOrder = (rows) => [...rows].sort((a, b) => a.order - b.order || 0)
   return JSON.stringify(Object.keys(fields).map((list) => inOrder(book[list]).map((row) => tidy(list, row))), round)
 }
 
@@ -99,7 +98,7 @@ const later = (a, b) => (Date.parse(a) || 0) > (Date.parse(b) || 0)
 
 /** The same recipe as one of its own, to keep beside the first. */
 export function otherVersion(record, taken) {
-  const id = freeId(`${record.book.recipes[0].id}-other-version`, taken)
+  const id = freeId(`${idOf(record)}-other-version`, taken)
   const { recipes: [recipe], ingredients, steps, notes } = rename(record, id).book
   // Rows of their own, because ids may not repeat between recipes.
   const ids = new Map([...ingredients, ...steps].map((row) => [row.id, newId()]))
@@ -120,7 +119,7 @@ export function merge(mine, sheet, seen, { missing } = {}) {
   const unread = new Set(sheet.unread.map(({ key }) => key))
   // Lines without a recipe are fine when the recipe's own row was deleted.
   const inSheet = new Set([...theirRecords.keys(), ...unread])
-  const known = new Set(mine.records.filter((r) => !inSheet.has(r.key)).map((r) => r.book.recipes[0].id))
+  const known = new Set(mine.records.filter((r) => !inSheet.has(r.key)).map(idOf))
   const stray = sheet.strays.find((id) => !known.has(id))
   if (stray) throw new Trouble(`The spreadsheet has lines for “${stray}”, but no such id in the “Recipes” tab. Make the id there and the recipeId of those lines the same, or delete the lines, then sync again.`)
 
@@ -151,7 +150,7 @@ export function merge(mine, sheet, seen, { missing } = {}) {
     if (!m) count.added++
     else if (side === 'theirs') count.updated++
     if (side === 'both') {
-      count.both.push(m.book.recipes[0].title)
+      count.both.push(titleOf(m))
       others.push(t)
     }
     let record = from
@@ -165,7 +164,6 @@ export function merge(mine, sheet, seen, { missing } = {}) {
   }
 
   // Ids must be unique. Those in the spreadsheet stay.
-  const idOf = (record) => record.book.recipes[0].id
   const taken = [...sheet.unread.map(({ id }) => id), ...records.filter((r) => theirRecords.has(r.key)).map((r) => idOf(theirRecords.get(r.key)))]
   const named = records.map((record) => {
     const theirs = theirRecords.get(record.key)
@@ -225,10 +223,10 @@ function mergeBooks(mine, sheet, seen) {
 /** What has to be saved on the device to get from `mine` to `state`. */
 export function changesTo(state, mine) {
   const [now, next] = [piecesOf(mine), piecesOf(state)]
-  const ids = Object.fromEntries(mine.records.map((r) => [r.key, r.book.recipes[0].id]))
+  const ids = Object.fromEntries(mine.records.map((r) => [r.key, idOf(r)]))
   const same = (part) => JSON.stringify(Object.entries(now[part]).sort()) === JSON.stringify(Object.entries(next[part]).sort())
   return {
-    records: state.records.filter((r) => now.text[r.key] !== next.text[r.key] || now.places[r.key] !== next.places[r.key] || ids[r.key] !== r.book.recipes[0].id),
+    records: state.records.filter((r) => now.text[r.key] !== next.text[r.key] || now.places[r.key] !== next.places[r.key] || ids[r.key] !== idOf(r)),
     gone: mine.records.map((r) => r.key).filter((key) => !(key in next.text)),
     ...(!['picks', 'brands', 'own'].every(same) && { choices: state.choices }),
     ...(!same('books') && { books: state.books }),

@@ -6,7 +6,7 @@
 import { useState } from 'preact/hooks'
 import { batchLine, batchName, batchNote, batchYield, withFractions } from '../book/pages.js'
 import { parseLine } from '../engine/parse-line.js'
-import { isDrink, newId, settleNotes } from '../engine/recipe.js'
+import { inOrder, isDrink, newId, settleNotes } from '../engine/recipe.js'
 import { linkTo } from './app.jsx'
 import { remembered } from './book.jsx'
 import { Choice } from './choice.jsx'
@@ -58,7 +58,6 @@ export function Recipe({ book, look, books, inBooks, onBooks, start, onType, onN
   // The note being written. It outlives a reload, but not the line it is on.
   const [note, show] = useState(() => start && settleNotes([start], book)[0])
   const setNote = (next) => (show(next), onType(next))
-  const inOrder = (rows) => [...rows].sort((a, b) => a.order - b.order)
   const lines = inOrder(book.ingredients).map((line) => ({ ...batchLine(line, batch, { units, measures: recipe.measures }), original: line.original }))
   const waiting = book.ingredients.filter((i) => i.status === 'flagged').length
 

@@ -16,6 +16,7 @@ import * as v from 'valibot'
 import { bookPages, byName, measuring, sectionKinds, Units } from '../book/pages.js'
 import { isDrink } from '../engine/recipe.js'
 import { measureNames } from '../engine/weigh.js'
+import { idOf } from './books.js'
 import { wholeBook } from './store.js'
 
 const Pages = v.strictObject({
@@ -27,7 +28,6 @@ const Pages = v.strictObject({
 })
 export const Binder = v.strictObject({ now: v.nullable(Pages), made: v.nullable(Pages), changed: v.pipe(v.string(), v.isoTimestamp()) })
 
-const idOf = (record) => record.book.recipes[0].id
 const lookOf = ({ style, paper, notes, sections = 'none', units }) => ({ style, paper, notes, sections, ...(units && { units }) })
 
 function sheetsOf(records, look) {

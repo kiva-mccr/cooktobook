@@ -7,7 +7,7 @@
 import { useRef, useState } from 'preact/hooks'
 import { addOwn, canMatch, leaveOut, ownMark, partNames, pick, pickFor, reweigh, search, setPart, suggest, withoutSalts, withSalts } from '../engine/check.js'
 import { formatMl, formatOz, isMetricPour, toMl } from '../engine/pour.js'
-import { rulesOf } from '../engine/recipe.js'
+import { inOrder, rulesOf } from '../engine/recipe.js'
 import { entryName, formatGrams, weigh } from '../engine/weigh.js'
 import table from '../engine/weights.json'
 
@@ -176,7 +176,7 @@ export function Checker({ draft, onChange, onSave }) {
   const { title } = recipe
   const rules = rulesOf(recipe)
   const [saving, setSaving] = useState(false)
-  const lines = [...book.ingredients].sort((a, b) => a.order - b.order)
+  const lines = inOrder(book.ingredients)
   const count = (...states) => lines.filter((line) => states.includes(line.status)).length
   const waiting = count('flagged')
   const put = (ingredients, next) => onChange({ ...draft, choices: next ? withoutSalts(next) : draft.choices, book: { ...book, ingredients } })

@@ -49,10 +49,13 @@
 }
 
 #let label(body, fill: ink, size: s.labelSize * 1pt) = text(font: label-font, size: size, weight: s.bold, tracking: s.labelSpacing * 1em, fill: fill, upper(body))
-#let keep-together(width: 100%, below: auto, body, ..box) = block(width: width, below: below, layout(area => {
+// Text that is certain to take only a few lines. Many line breaks can be typed.
+#let is-short(text, most) = text.len() < most and not text.contains(regex("[\n\r\u{b}\u{c}\u{85}\u{2028}\u{2029}]"))
+// Measuring takes time, so say when the body is `short`.
+#let keep-together(width: 100%, below: auto, short: false, body, ..box) = block(width: width, below: below, if short { block(width: 100%, breakable: false, body, ..box) } else { layout(area => {
   let long = measure(block(width: area.width, body)).height > 350pt
   block(width: 100%, breakable: long, body, ..box)
-}))
+}) })
 
 // Notes
 
@@ -79,14 +82,16 @@
 #let anchor(id) = std.label("recipe " + id)
 // Each recipe, and each other section, leaves a mark: the recipe's id or none.
 #let mark(id) = [#metadata(id) <start>]
-#let current(page) = query(<start>).filter(m => m.location().page() <= page).at(-1, default: none)
+// A function without arguments, so that Typst works it out once, not on every page.
+#let starts() = query(<start>).map(m => (value: m.value, page: m.location().page()))
+#let current(page) = starts().filter(m => m.page <= page).at(-1, default: none)
 
 #set page(
   paper: opt.paper,
   margin: (x: 0.75in, top: 0.7in, bottom: 0.95in),
   header: context {
     let start = current(here().page())
-    if start == none or start.value == none or start.location().page() == here().page() { return }
+    if start == none or start.value == none or start.page == here().page() { return }
     place(bottom + left, dy: 2pt, text(font: label-font, size: 10pt)[#strong(recipes.at(start.value).title), continued])
   },
   footer-descent: 0.28in,
@@ -123,11 +128,13 @@
     if alone [#if i.before != "" and not i.before.ends-with("(") [ ]#if s.grams == "bold" { strong(weight) } else { weight }]
     else if s.grams == "bold" [ #strong(weight)] else [ (#weight)]
   }
-  keep-together(below: 0.68em, {
+  let notes = notes-on(r, i.id)
+  let flag = i.at("flag", default: "")
+  keep-together(below: 0.68em, short: notes.len() == 0 and is-short(i.before + i.after + flag, 200), {
     par(hanging-indent: 0.9em, i.before + grams + i.after)
     // Only a line of a scaled batch can have a flag.
-    if i.at("flag", default: "") != "" { block(above: 0.5em, inset: (left: 0.9em), text(size: s.noteSize * 1pt, named("Check", i.flag))) }
-    for n in notes-on(r, i.id) { block(above: 0.5em, inset: (left: 0.9em), note(n)) }
+    if flag != "" { block(above: 0.5em, inset: (left: 0.9em), text(size: s.noteSize * 1pt, named("Check", flag))) }
+    for n in notes { block(above: 0.5em, inset: (left: 0.9em), note(n)) }
   })
 }
 // Two columns of about equal height, filled down the left one first.
@@ -179,7 +186,7 @@
     if step.section != section { section-line(step.section) }
     section = step.section
     let notes = notes-on(r, step.id)
-    keep-together(width: reading-width, below: 1.02em,
+    keep-together(width: reading-width, below: 1.02em, short: notes.len() == 0 and is-short(step.text, 400),
       grid(columns: (if s.steps == "circles" { 24pt } else { 20pt }, 1fr), step-number(n), {
         step.text
         for n in notes { block(above: 0.68em, note(n)) }

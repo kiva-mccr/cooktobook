@@ -7,11 +7,12 @@
 // - Each picture file holds eight pages, one for each set of notes.
 import { useRef, useState } from 'preact/hooks'
 import { byName } from '../book/pages.js'
+import { isDrink } from '../engine/recipe.js'
 import { all, first, usualName } from './books.js'
 import { Filed } from './changes.jsx'
 import { Choice } from './choice.jsx'
-import { fileName, MakeButton, useMaker } from './maker.jsx'
-import { isDrink } from '../engine/recipe.js'
+import { fileName, MakeButton, useMaker, Waiting } from './maker.jsx'
+import { recall, remember } from './remember.js'
 import { myUnits, UnitChoice } from './units.jsx'
 
 const pictures = import.meta.glob('./previews/*.webp', { query: '?url', import: 'default', eager: true })
@@ -24,13 +25,7 @@ const aboutSections = ({ sections, binding }) => {
   return 'Adds one page before each chapter. The contents stay at the front.'
 }
 const slot = (id) => (id === first ? 'book' : `book ${id}`)
-const saved = (id) => {
-  try {
-    return JSON.parse(localStorage.getItem(slot(id))) ?? {}
-  } catch {
-    return {}
-  }
-}
+const saved = (id) => recall(slot(id)) ?? {}
 /** How this book looked last time. A new one starts in the first book's style. */
 export function remembered(id = first) {
   const { style = usual.style, paper = usual.paper } = saved(first)
@@ -57,9 +52,7 @@ export function Book({ id = first, name, onName, book, binder, inBinder = [], on
     const next = { ...look, ...part }
     setLook(next)
     again()
-    try {
-      localStorage.setItem(slot(id), JSON.stringify(next))
-    } catch {}
+    remember(slot(id), next)
   }
   const field = (part) => ({ value: look[part], onInput: (e) => (change({ [part]: e.target.value }), part === 'title' && rename(e.target.value.trim())) })
   const units = look.units ?? myUnits()
@@ -131,7 +124,7 @@ export function Book({ id = first, name, onName, book, binder, inBinder = [], on
             ) : (
               <MakeButton maker={maker} disabled={!chosen.length} onClick={make}>
                 {!chosen.length && <small>Choose at least one recipe.</small>}
-                {waiting > 0 && <small>{waiting === 1 ? '1 line is' : `${waiting} lines are`} still waiting to be checked, and will print without a weight.</small>}
+                <Waiting lines={waiting} />
                 {isBinder && !binder?.now && !binder?.made && chosen.length > 0 && (
                   <>
                     <small>Already printed these in this style, and nothing changed since?</small>

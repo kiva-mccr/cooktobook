@@ -11,6 +11,9 @@
 //   assume that an id in a record still exists.
 // - "All recipes" is not a saved book, but it can be printed like one. It shows
 //   up once there is more than one book, or a recipe that is in none.
+export const idOf = (record) => record.book.recipes[0].id
+export const titleOf = (record) => record.book.recipes[0].title
+
 export const first = 'first'
 export const all = { id: 'all', name: 'All recipes' }
 export const usualName = 'Our recipes'
