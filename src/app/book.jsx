@@ -36,7 +36,8 @@ const saved = (id) => recall(slot(id)) ?? {}
 /** How this book looked last time. A new one starts with the choices made last. */
 export function remembered(id = first, binder) {
   const { style = usual.style, paper = usual.paper } = saved(first)
-  return { ...usual, style, paper, ...recall('last look'), ...(binder?.now ?? binder?.made)?.look, ...saved(id) }
+  const printed = binder?.now ?? binder?.made
+  return { ...usual, style, paper, ...recall('last look'), ...(printed && { ...printed.look, binding: 'binder' }), ...saved(id) }
 }
 const styles = { 'kitchen-legible': 'Kitchen legible', editorial: 'Editorial' }
 const papers = { 'us-letter': 'Letter', a4: 'A4' }

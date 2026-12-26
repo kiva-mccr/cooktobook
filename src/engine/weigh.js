@@ -106,6 +106,11 @@ export function withoutBrand(line) {
 /** What a brand would weigh as when it is taken for the plain food. */
 export const plainEntry = (line, own = []) => findEntry(withoutBrand(line), [...own, ...table]).entry
 
+// Flakes weigh less than grains of the same salt, and a brand may be either.
+export const seaSalt = 'granulated sea salt'
+export const saysFlakes = ({ original }) => /\b(?:flak\w*|fleur|smoked|maldon)\b/i.test(original.replace(/\bplus (?:more|extra)\b.*/i, ''))
+const isOtherSalt = (entry, parsed) => entry?.names[0] === seaSalt && (saysFlakes(parsed) || parsed.marks.some((m) => m.part === 'brand'))
+
 function findEntry(parsed, entries) {
   const brand = parsed.marks.find((m) => m.part === 'brand')
   if (brand) {
@@ -188,7 +193,8 @@ export function weigh(parsed, { measures = 'us', drink = false, extra = [], pick
   const { quantity, unit, size, also } = parsed
   const entries = [...extra, ...table]
   const chosen = pick && entries.find((e) => entryName(e) === pick)
-  const { entry, reason } = chosen ? { entry: chosen } : parsed.kind === 'section' ? {} : findEntry(parsed, entries)
+  const found = chosen ? { entry: chosen } : parsed.kind === 'section' ? {} : findEntry(parsed, entries)
+  const { entry, reason } = !chosen && isOtherSalt(found.entry, parsed) ? { reason: 'which salt?' } : found
   if (parsed.kind === 'section') return result('skipped', 'heading')
   // Which of two juices it is does not matter for the millilitres.
   const unsure = drink && isPourUnit(unit) && isPoured() ? parsed.doubts.filter((doubt) => !['a choice of ingredients', 'more than one ingredient'].includes(doubt)) : parsed.doubts

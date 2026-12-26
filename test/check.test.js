@@ -77,7 +77,9 @@ test('salts are offered as table, kosher, sea, and a named kind comes first', ()
   expect(names('1 tsp kosher salt').slice(0, 2)).toEqual(['diamond crystal kosher salt', 'morton kosher salt'])
   expect(names('1 tsp sea salt')[0]).toBe('granulated sea salt')
   expect(read('1 tsp fine sea salt').grams).toBeCloseTo(5.6)
-  expect(read('1 tsp sea salt').reason).toBe('which salt?')
+  for (const typed of ['1 tsp sea salt', '1 tsp coarse sea salt, preferably flaky', '1 tsp coarse sea salt (such as Maldon)', '1 tsp fine sea salt, like Jacobsen']) expect(read(typed).reason, typed).toBe('which salt?')
+  expect(read('1 tsp coarse sea salt, plus more flaky salt').grams).toBeCloseTo(5.6)
+  expect(names('1 tsp flaky sea salt')).not.toContain('granulated sea salt')
 })
 
 test('a salt counts in its own recipe only', () => {

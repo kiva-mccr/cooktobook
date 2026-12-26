@@ -220,11 +220,16 @@ export function Checker({ draft, onChange, onSave }) {
   const asking = () => lines.filter((line) => line.status === 'flagged').map((line) => line.id)
   const [asked, setAsked] = useState(asking)
   const [shown, setShown] = useState(!asked.length)
+  // What becomes a question while the others are folded, such as by a change in
+  // another tab, must not stay folded away.
+  const late = shown ? [] : asking().filter((id) => !asked.includes(id))
+  if (late.length) setAsked([...asked, ...late])
   const top = lines.filter((line) => asked.includes(line.id))
   const rest = lines.filter((line) => !asked.includes(line.id))
+  // Once unfolded, the lines are only hidden, or numbers typed there are lost.
+  const [seen, setSeen] = useState(shown)
   const parts = partNames.filter((part) => rest.some((line) => line.marks.some((m) => m.part === part)))
-  // What was changed into a question meanwhile must not be folded away.
-  const fold = () => (shown && setAsked([...asked, ...asking()]), setShown(!shown))
+  const fold = () => (setSeen(true), setShown(!shown))
   const put = (ingredients, next) => onChange({ ...draft, choices: next ? withoutSalts(next) : draft.choices, book: { ...book, ingredients } })
   // `branded` are the lines whose brand the user changed, to learn from on saving.
   const onLine = (next, brand) => onChange({ ...draft, ...(brand && { branded: [...(draft.branded ?? []), next.id] }), book: { ...book, ingredients: book.ingredients.map((line) => (line.id === next.id ? next : line)) } })
@@ -255,8 +260,8 @@ export function Checker({ draft, onChange, onSave }) {
       {top.length > 0 && rest.length > 0 && (
         <div class="row"><button class="btn" aria-expanded={shown} onClick={fold}>{shown ? 'Hide' : 'Show'} {rest.length === 1 ? 'the line that looks' : `the ${rest.length} lines that look`} right</button></div>
       )}
-      {shown && rest.length > 0 && (
-        <div>
+      {seen && rest.length > 0 && (
+        <div hidden={!shown}>
           <p class="key soft" aria-hidden="true">{parts.map((part) => <u key={part} class={part}>{part}</u>)}</p>
           {list(rest)}
         </div>

@@ -15,7 +15,7 @@ import { makeCopy } from '../src/app/backup.js'
 import { makePdf } from '../src/book/pdf.js'
 import * as store from '../src/app/store.js'
 import { noChoices } from '../src/engine/check.js'
-import { makeRecipe } from '../src/engine/recipe.js'
+import { makeRecipe, reviseRecipe, typedText } from '../src/engine/recipe.js'
 
 vi.mock('../src/book/pdf.js', () => ({ makePdf: vi.fn() }))
 
@@ -77,7 +77,19 @@ test('questions come first, and the other lines are folded until asked for', asy
   await user.click(flour)
   await button('flour, ingredient. Change')
   await press('Hide the 2 lines that look right')
-  expect(screen.queryByText('120 g')).toBe(null)
+  expect(screen.queryByRole('button', { name: 'flour, ingredient. Change' })).toBe(null)
+})
+
+test('a line changed in another tab into a question is not folded away', async () => {
+  await add('Bread', '1 cup flour\n2 eggs\n1 tsp salt')
+  open('#check/bread')
+  await screen.findByText('1 line needs you.')
+  const [record] = (await load()).records
+  const book = reviseRecipe(record.book, { ...typedText(record.book), ingredients: '1 cup mystery\n2 eggs\n1 tsp salt' })
+  await elsewhere(() => save({ records: [{ ...record, book }] }))
+  await screen.findByText('2 lines need you.')
+  expect(document.querySelectorAll('.need')).toHaveLength(2)
+  await button('Show the line that looks right')
 })
 
 test('without a question, every line is there at once', async () => {

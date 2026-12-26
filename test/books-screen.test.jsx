@@ -242,6 +242,7 @@ test('a binder keeps its look when another book is changed', async () => {
   open('#book')
   await tick('Editorial')
   await tick('A4')
+  await tick('A bound book')
   localStorage.setItem('open book', 'first')
   open('#recipe/soup')
   await press('Print this recipe')
@@ -250,6 +251,7 @@ test('a binder keeps its look when another book is changed', async () => {
   open('#book')
   await screen.findByLabelText('A4')
   expect(screen.getByLabelText('Letter').checked).toBe(true)
+  expect(screen.getByLabelText('A binder').checked).toBe(true)
 })
 
 test('deleting a book ends selecting', async () => {
