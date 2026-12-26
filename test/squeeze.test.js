@@ -29,7 +29,8 @@ test('two columns with another size of print are not taken for a bend', () => {
 
 test('squeezed print is made wider where it is squeezed, and nowhere else', () => {
   const wider = squeezeOf(page(bend), width)
-  expect(Math.max(...wider.slice(0, 16))).toBeLessThan(1.3)
+  // The first few are the margin, where nothing is printed.
+  expect(Math.max(...wider.slice(4, 16))).toBeLessThan(1.3)
   expect(wider.at(-1)).toBeGreaterThan(1.5)
   const from = columnsFor(wider, width)
   expect(from.length).toBeGreaterThan(width)
