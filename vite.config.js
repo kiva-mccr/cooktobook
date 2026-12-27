@@ -33,7 +33,7 @@ const keep = (cacheName, urlPattern, maxEntries) => ({
 })
 
 export default defineConfig({
-  base: '/cooktobook/',
+  base: './',
   define: { __READER_FILES__: JSON.stringify(readerFiles), __TYPST_BYTES__: statSync(new URL(typst, import.meta.url)).size },
   worker: { format: 'es' }, // it is in several files
   oxc: { jsx },

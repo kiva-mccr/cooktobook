@@ -4,7 +4,7 @@
 
 Crumbmark turns the recipes you type into a typeset cookbook, and adds the weight in grams beside your cups and spoons. It is free, needs no account, and runs in your browser.
 
-**[Open Crumbmark](https://kiva-mccr.github.io/cooktobook/)**
+**[Open Crumbmark](https://crumbmark.kivamccr.xyz/)**
 
 ![The same banana bread recipe printed in the two type styles, with grams beside the cups](docs/pages.webp)
 
@@ -29,7 +29,7 @@ Recipes are kept in your browser, on your device. Nothing is uploaded, so nobody
 
 Crumbmark is new. So far it has only been tested in Chromium, the browser that Chrome and Edge are built on, and not yet in Safari, in Firefox or on real phones. Sync between devices and sharing a whole book with friends are being worked on. The [roadmap](ROADMAP.md) has the rest, with the known problems.
 
-Found a weight that looks wrong, or a line it misread? [Open an issue](https://github.com/kiva-mccr/cooktobook/issues). To work on the code, see [CONTRIBUTING.md](CONTRIBUTING.md).
+Found a weight that looks wrong, or a line it misread? [Open an issue](https://github.com/kiva-mccr/crumbmark/issues). To work on the code, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Credits
 

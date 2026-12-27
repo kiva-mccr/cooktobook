@@ -3,7 +3,7 @@ import { recall, remember } from './remember.js'
 import { Trouble } from './trouble.js'
 
 const nameOf = (id) => `${id} asking`
-export const home = () => location.origin + import.meta.env.BASE_URL
+export const home = () => new URL(import.meta.env.BASE_URL, location.href).href
 
 /** Notes { state, verifier, then } for when the page opens again. */
 export function leaving({ id, company }, asked) {

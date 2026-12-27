@@ -22,7 +22,7 @@ afterAll(() => rm(outDir, { recursive: true, force: true }))
 
 test('the page says what it is and starts the app', () => {
   expect(html).toContain('<title>Crumbmark</title>')
-  expect(html).toMatch(/<script type="module"[^>]* src="\/cooktobook\/assets\//)
+  expect(html).toMatch(/<script type="module"[^>]* src="\.\/assets\//)
 })
 
 // The build rewrites the colours for older browsers, which once broke the switch.
@@ -39,8 +39,8 @@ test('the app is kept for offline use, with its fonts', async () => {
   for (const part of ['index.html', '.js', '.css', 'bitter-latin-600-normal', 'source-sans-3-latin-400-normal'])
     expect(worker).toContain(part)
   expect(JSON.parse(await readFile(join(outDir, 'manifest.webmanifest'), 'utf8'))).toMatchObject({
-    scope: '/cooktobook/',
-    start_url: '/cooktobook/',
+    scope: './',
+    start_url: './',
     name: 'Crumbmark',
     short_name: 'Crumbmark',
   })
@@ -48,15 +48,15 @@ test('the app is kept for offline use, with its fonts', async () => {
 
 test('every icon that the page and the home screen ask for is there', async () => {
   const { icons } = JSON.parse(await readFile(join(outDir, 'manifest.webmanifest'), 'utf8'))
-  const linked = [...html.matchAll(/<link rel="[a-z-]*icon" href="\/cooktobook\/([^"]+)"/g)].map((m) => m[1])
+  const linked = [...html.matchAll(/<link rel="[a-z-]*icon" href="\.\/([^"]+)"/g)].map((m) => m[1])
   expect(linked).toHaveLength(2)
   for (const file of [...linked, ...icons.map((i) => i.src), 'icon.svg']) expect(existsSync(join(outDir, file))).toBe(true)
 })
 
-test('the stylesheet is served from the GitHub Pages path', () => {
+test('the stylesheet is found from any address', () => {
   const href = html.match(/<link rel="stylesheet"[^>]*href="([^"]+)"/)?.[1]
-  expect(href).toMatch(/^\/cooktobook\/assets\//)
-  expect(existsSync(join(outDir, href.replace('/cooktobook/', '')))).toBe(true)
+  expect(href).toMatch(/^\.\/assets\//)
+  expect(existsSync(join(outDir, href))).toBe(true)
 })
 
 test('the large files for the book are kept from first use, not fetched at once', async () => {
