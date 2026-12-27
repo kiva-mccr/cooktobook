@@ -70,6 +70,20 @@ const wordsIn = (text) => [...text.matchAll(/[\p{L}\d&'’]+/gu)].map((m) => ({ 
 const isMeasure = (unit) => ['volume', 'mass'].includes(allUnits[unit]?.type)
 const isBulk = (unit) => isMeasure(unit) || packs.includes(unit)
 
+// A short name in a step is often short for a longer one in the list, such as
+// "onions" for "green onions". With these words before it, it is another food.
+const nuts = 'peanut|almond|cashew|hazelnut|pecan|walnut|pistachio|macadamia|nut|seed|sunflower|soy'
+const otherFoods = {
+  butter: new RegExp(`^(?:${nuts}|apple|pumpkin|cocoa|shea|cookie)$`),
+  cream: /^(?:sour|ice|clotted|coconut)$/,
+  milk: new RegExp(`^(?:${nuts}|coconut|oat|rice|hemp|dry|dried|powdered|malted)$`),
+  salt: /^(?:garlic|onion|celery|seasoned|seasoning)$/,
+  water: /^(?:rose|flower|blossom|coconut|soda|sparkling|tonic)$/,
+}
+// "Soy" is soy sauce, but "tomatoes" are not tomato sauce, nor "cream" cream cheese.
+const lastWordLeftOut =
+  /^(?:(?!(?:.* )?cream cheese).* cheese|(?:.* )?vanilla extract|(?:.* )?(?:soy|worcestershire|hoisin|tabasco|sriracha|teriyaki|ponzu|barbecue|bbq|marinara|alfredo|enchilada) sauce)$/
+
 /**
  * What the steps can name: "brown sugar" and "sugar" for a line with "dark brown
  * sugar", "Parmesan" for "Parmesan cheese", "2 cloves garlic" for "4 garlic cloves".
@@ -80,12 +94,13 @@ export function namesOf(lines) {
     if (line.swap === 'make' || !line.ingredient) continue
     for (const one of line.ingredient.split(/\s+(?:or|and)\s+|[,/()]/i)) {
       const words = wordsIn(one).map(({ word }) => same(word))
-      const ways =
-        words.length > 1 && (pieces.test(words.at(-1)) || /^(?:cheese|extract|sauce)$/.test(words.at(-1)))
-          ? [words, words.slice(0, -1)]
-          : [words]
-      for (const name of ways.flatMap((way) => way.map((_, i) => way.slice(i).join(' '))))
-        names.set(name, [...(names.get(name) ?? []), line])
+      const canBeShorter = words.length > 1 && (pieces.test(words.at(-1)) || lastWordLeftOut.test(words.join(' ')))
+      for (const way of canBeShorter ? [words, words.slice(0, -1)] : [words])
+        for (const i of way.keys()) {
+          const name = way.slice(i).join(' ')
+          if (otherFoods[name]?.test(way[i - 1])) continue
+          names.set(name, [...(names.get(name) ?? []), line])
+        }
     }
   }
   return names
@@ -107,6 +122,9 @@ function foodAt(text, names, hasUnit) {
       )
       if (!lines) continue
       let last = i + n - 1
+      // "1 tsp pepper" is not from "1 bell pepper".
+      if (hasUnit && n === 1 && /^pepper$/i.test(words[i].word) && lines.every(({ unit, quantity }) => !unit && quantity !== null))
+        return null
       const next = words[last + 1]?.word ?? ''
       // "2 egg yolks", and "4 garlic cloves" for "4 cloves garlic"
       if ((same(words[last].word) === 'egg' && eggParts.test(next)) || (pieces.test(next) && lines.some(({ unit }) => unit === same(next))))
