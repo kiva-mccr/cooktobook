@@ -331,6 +331,10 @@ textarea {
   font-size: 15px;
 }
 
+.keep > .plain {
+  padding-inline-start: 0;
+}
+
 /* Selecting recipes to remove */
 .find {
   display: flex;

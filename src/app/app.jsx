@@ -478,10 +478,9 @@ export function App() {
         changes.binders && 'what is in your printed binders',
         count.unread && `${count.unread} could not be read`,
       ].filter(Boolean)
-      const opened = drive.on ? 'Backup restored' : 'Backup opened'
       await keep(
         changes,
-        said.length ? `${opened}: ${said.join(', ')}.` : `${opened}. You already had everything in it.`,
+        said.length ? `Backup restored: ${said.join(', ')}.` : `Backup restored. You already had everything in it.`,
         said.length
           ? async () =>
               keep(
@@ -706,7 +705,7 @@ export function App() {
           onFiled={filed}
         />
       )
-    if (at.screen === 'places' && services.length) return <Places drive={drive} onDone={() => go('recipes')} />
+    if (at.screen === 'places') return <Places drive={drive} onDone={() => go('recipes')} onSaveCopy={saveCopy} onOpenCopy={openCopy} />
     if (at.screen === 'share-book' && here.id !== all.id && services.length)
       return (
         <ShareBook
@@ -768,7 +767,6 @@ export function App() {
         binder={binder}
         onFiled={() => filed(binder.made)}
         onForget={() => setBinder({ made: null })}
-        onSaveCopy={saveCopy}
         onOpenCopy={openCopy}
         onTakeOut={takeOut}
         onDelete={remove}

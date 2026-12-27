@@ -344,7 +344,7 @@ export function SyncButton({ drive: { signedIn, busy, left, sync } }) {
 }
 
 const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-export const stateOf = ({ signedIn, left, drive }) =>
+const stateOf = ({ signedIn, left, drive }) =>
   left
     ? `${left === 1 ? '1 change is' : `${left} changes are`} not there yet.`
     : signedIn
@@ -386,8 +386,19 @@ export function Moved({ drive }) {
   )
 }
 
-/** The page where a service is connected, changed or disconnected. */
-export function Places({ drive, onDone }) {
+export const RestoreBackup = ({ onOpen }) => (
+  <label class="btn plain">
+    Restore a backup
+    <input
+      type="file"
+      accept=".json,application/json"
+      onChange={(e) => (e.target.files[0] && onOpen(e.target.files[0]), (e.target.value = ''))}
+    />
+  </label>
+)
+
+/** The page where a service is connected, changed or disconnected, and where backups are saved and restored. */
+export function Places({ drive, onDone, onSaveCopy, onOpenCopy }) {
   const [asking, setAsking] = useState(null) // the service to move to
   const yes = useRef()
   const buttons = useRef({})
@@ -407,8 +418,8 @@ export function Places({ drive, onDone }) {
       <div class="title">
         <h1>Where your recipes are kept</h1>
         <p class="narrow">
-          Always on this device, so everything works offline and without an account. Add your own online storage to have them on your other
-          devices too.
+          Always on this device, so everything works offline and without an account.
+          {services.length > 0 && ' Add your own online storage to have them on your other devices too.'}
         </p>
       </div>
       <ul class="places">
@@ -494,12 +505,24 @@ export function Places({ drive, onDone }) {
             </li>
           )
         })}
+        <li>
+          <h2>Backup file</h2>
+          <p>All your books and recipes in one file, to keep somewhere safe.</p>
+          <div class="row">
+            <button class="btn" onClick={onSaveCopy}>
+              Save a backup
+            </button>
+            <RestoreBackup onOpen={onOpenCopy} />
+          </div>
+        </li>
       </ul>
-      <ul class="points">
-        <li>Your recipes go into one spreadsheet that belongs to you.</li>
-        <li>Crumbmark sees only the file it made, nothing else you keep there.</li>
-        <li>You can move or disconnect at any time. Your recipes stay on this device, and the spreadsheet stays where it is.</li>
-      </ul>
+      {services.length > 0 && (
+        <ul class="points">
+          <li>Your recipes go into one spreadsheet that belongs to you.</li>
+          <li>Crumbmark sees only the file it made, nothing else you keep there.</li>
+          <li>You can move or disconnect at any time. Your recipes stay on this device, and the spreadsheet stays where it is.</li>
+        </ul>
+      )}
     </>
   )
 }

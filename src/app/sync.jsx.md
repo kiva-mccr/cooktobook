@@ -4,6 +4,7 @@ Online storage on the screen: when to sync, the page where a service is chosen, 
 
 ## Rules and pitfalls
 
+- The page also saves and restores backups, so it is there even when the site has no service.
 - A sign-in window may only open on a tap, so nothing here opens it by itself. While signed in, changes go along shortly after they are saved.
 - Signing in to Dropbox or OneDrive leaves the page. What was going to be done comes back with it, as `then`.
 - What lets us in is kept in the browser only, and never with the recipes.
