@@ -9,7 +9,7 @@
 //   printed when ticked. Once in the binder, it counts as one of its recipes.
 //   What it links to itself is offered after it is ticked.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { linkTo } from './app.jsx'
+import { linkTo } from './place.js'
 import { binderChanges } from './binder.js'
 import { titleOf } from './books.js'
 import { linkedFrom, linkedStraight } from './links.js'

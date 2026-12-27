@@ -10,7 +10,7 @@ import { batchBaking, batchLine, batchName, batchNote, batchStep, batchYield, wi
 import { from as opens, to as closes } from '../engine/metric.js'
 import { parseLine } from '../engine/parse-line.js'
 import { inOrder, isDrink, withSwaps } from '../engine/recipe.js'
-import { linkTo } from './app.jsx'
+import { linkTo } from './place.js'
 import { remembered, styleOf } from './book.jsx'
 import { Choice } from './choice.jsx'
 import { fileName, FirstTime, MakeButton, useMaker } from './maker.jsx'

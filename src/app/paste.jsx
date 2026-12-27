@@ -12,7 +12,7 @@
 //   message to the link. So the link is taken out while pasting.
 // - A page can't tell whether the app is on the home screen, so the tip asks.
 import { useState } from 'preact/hooks'
-import { linkTo } from './app.jsx'
+import { linkTo } from './place.js'
 
 /** The first friend's link in a text: { text, hash }, or null. */
 export function linkIn(text) {

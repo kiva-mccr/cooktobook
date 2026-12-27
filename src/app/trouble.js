@@ -10,3 +10,15 @@ export class Overtaken extends Error {}
 const passing = (text) => Object.assign(new Trouble(text), { passes: true })
 export const offline = (name) => passing(`${name} cannot be reached. Your changes are safe on this device. Sync again when you are online.`)
 export const busy = (name) => passing(`${name} is busy. Your changes are safe on this device. Try again in a minute.`)
+
+/** What `open` gives for the first of these files that is ours. Others are the user's own, and are left alone. */
+export async function firstOurs(files, open) {
+  for (const file of files) {
+    const ours = await open(file).catch((error) => {
+      if (error instanceof Trouble && !error.passes) return null
+      throw error
+    })
+    if (ours) return ours
+  }
+  return null
+}

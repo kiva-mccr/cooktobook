@@ -6,7 +6,7 @@
 // - Stories may be private, so they stay out of the link until they are ticked.
 import { useEffect, useState } from 'preact/hooks'
 import { slug } from '../engine/recipe.js'
-import { linkTo } from './app.jsx'
+import { linkTo } from './place.js'
 import { titleOf } from './books.js'
 import { CopyToApp } from './paste.jsx'
 import { Recipe } from './recipe.jsx'
