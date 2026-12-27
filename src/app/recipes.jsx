@@ -5,6 +5,7 @@ import { all, idOf, isIn, titleOf } from './books.js'
 import { BinderLine } from './changes.jsx'
 import { byName, Chapters } from './chapters.jsx'
 import { Choice } from './choice.jsx'
+import { HubLink } from './hub.jsx'
 import { LookButton } from './look.jsx'
 import { counted, SelectBar } from './select.jsx'
 import { Moved, RestoreBackup } from './sync.jsx'
@@ -191,7 +192,10 @@ export function Recipes({
                 Connect your online storage
               </a>
             )}
-            <LookButton />
+            <div class="row">
+              <LookButton />
+              <HubLink />
+            </div>
           </div>
           <p class="soft">Free, no account. Your recipes stay on this device.</p>
         </div>
@@ -304,7 +308,10 @@ export function Recipes({
           <a class="btn plain" href="#places">
             Kept on this device {drive?.on ? `and in your ${drive.service.name}` : 'only'}
           </a>
-          <LookButton />
+          <div class="row">
+            <LookButton />
+            <HubLink />
+          </div>
         </div>
       )}
     </>

@@ -69,6 +69,18 @@ test('typing a first recipe, checking it and saving it', async () => {
   expect(localStorage.getItem('typing')).toBe(null)
 })
 
+test('the code on GitHub is one tap away, on the first screen and under the list', async () => {
+  const hub = async () => (await screen.findByRole('link', { name: 'Crumbmark on GitHub' })).getAttribute('href')
+  open()
+  await screen.findByText('Restore a backup')
+  expect(await hub()).toBe('https://github.com/kiva-mccr/crumbmark')
+  await act(cleanup)
+  await add('Buns', '1 cup flour')
+  open()
+  await screen.findByRole('link', { name: 'Kept on this device only' })
+  expect(await hub()).toBe('https://github.com/kiva-mccr/crumbmark')
+})
+
 test('a first visitor can look at an example, and nothing is saved until it is added', async () => {
   open()
   await screen.findByRole('img', { name: /printed page/ })
