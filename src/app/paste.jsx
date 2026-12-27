@@ -63,7 +63,7 @@ export function CopyToApp({ hash }) {
       () => setSaid('The browser did not allow copying. Copy the link from your friend’s message.'),
     )
   return (
-    <div class="tip">
+    <div class="copy-tip">
       <p>
         <strong>Is Crumbmark on your home screen?</strong> It can’t see what you open here. Copy this link, then paste it there under “What
         friends are making”.
