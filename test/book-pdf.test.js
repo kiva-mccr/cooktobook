@@ -380,7 +380,13 @@ test.each([
   ['bound', 'list', ['title', 'contents', 'chapter', 'recipe', 'index']],
 ])('pages to look at before printing: %s, chapter pages %s', async (binding, sections, names) => {
   const options = { title: 'The Kitchen Binder', binding, sections }
-  const { places } = await setPages(sampleBook(), options)
+  const { places } = await setPages(sampleBook(), options, false)
+  // The quick ones are the same pages, but page numbers in lists need the whole book.
+  const quick = await setPages(sampleBook(), options, true)
+  const sure = names.filter((name) => binding === 'binder' || !['contents', 'chapter', 'index'].includes(name))
+  expect(Object.keys(quick.places)).toEqual(sure)
+  for (const name of sure.filter((name) => name !== 'index')) expect(quick.places[name]).toBe(places[name])
+  expect(quick.whole.length).toBeLessThan((await setPages(sampleBook(), options, false)).whole.length)
   expect(Object.keys(places)).toEqual(names)
   const pages = await print(options)
   const says = {
@@ -391,6 +397,20 @@ test.each([
     index: /^Index by ingredient/,
   }
   for (const name of names) expect(pages[places[name] - 1].text.trim()).toMatch(says[name])
+})
+
+test('a quick page of a bound book says nothing about a page number that is not known yet', async () => {
+  const book = wholeBook([
+    { key: 'a', book: makeRecipe({ title: 'Apple pie', ingredients: '1 pie crust\nor make Crust', steps: 'Bake.' }) },
+    { key: 'b', book: makeRecipe({ title: 'Crust', ingredients: '1 cup flour', steps: 'Mix.' }) },
+  ])
+  const linked = { ...book, ingredients: book.ingredients.map((row) => (row.swap === 'make' ? { ...row, to: book.recipes[1].id } : row)) }
+  expect(linked.ingredients.some((row) => row.to)).toBe(true)
+  const { places } = await setPages(linked, { binding: 'bound', sections: 'list' }, true)
+  expect(Object.keys(places)).toEqual(['title', 'recipe'])
+  const [alone] = await print({ binding: 'bound', only: { recipes: [book.recipes[0].id], contents: [], measuring: [], index: [] } }, linked)
+  expect(alone.text).toContain('Crust')
+  expect(alone.text).not.toContain('page')
 })
 
 test('°C and centimeters are printed without the signs around them', async () => {

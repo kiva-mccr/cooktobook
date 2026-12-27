@@ -7,12 +7,12 @@ import { readFile } from 'node:fs/promises'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Book } from '../src/app/book.jsx'
 import { bookPages } from '../src/book/pages.js'
-import { makePages, makePdf } from '../src/book/background.js'
+import { makePages, makePdf, stopPages } from '../src/book/background.js'
 import { download, keeperReady } from '../src/book/typesetter.js'
 import { designHash } from '../tools/previews.js'
 import { sampleBook } from './data/sample-book.js'
 
-vi.mock('../src/book/background.js', () => ({ makePdf: vi.fn(), makePages: vi.fn() }))
+vi.mock('../src/book/background.js', () => ({ makePdf: vi.fn(), makePages: vi.fn(), stopPages: vi.fn() }))
 
 const user = userEvent.setup()
 const press = async (name) => user.click(await screen.findByRole('button', { name }))
@@ -186,7 +186,7 @@ const onDevice = () => vi.stubGlobal('caches', { match: async () => ({}) })
 test('a new device shows the sample page, and gets the typesetter after a tap', async () => {
   let progress
   let finish
-  makePages.mockImplementation((book, options, onProgress) => ((progress = onProgress), new Promise((done) => (finish = done))))
+  makePages.mockImplementation((book, options, quick, onProgress) => ((progress = onProgress), new Promise((done) => (finish = done))))
   render(<Book book={sampleBook()} />)
   await screen.findByText('Downloads 11 MB, once.')
   expect(makePages).not.toHaveBeenCalled()
@@ -232,8 +232,39 @@ test('own pages follow the choices, and the last ones stay in sight meanwhile', 
   finish([{ name: 'recipe', picture: new Blob() }])
   await screen.findByText('Pages from your own book.')
   await new Promise((done) => setTimeout(done, 450))
-  expect(makePages).toHaveBeenCalledTimes(3)
+  expect(makePages).toHaveBeenCalledTimes(4) // a bound book in two goes
   expect(makePages.mock.calls[2][1]).toMatchObject({ paper: 'a4', binding: 'bound', style: 'editorial' })
+  vi.unstubAllGlobals()
+})
+
+test('a bound book shows its recipe first, and the lists once the page numbers are known', async () => {
+  onDevice()
+  let count = 0
+  URL.createObjectURL.mockImplementation(() => `blob:${++count}`)
+  const { unmount } = render(<Book book={sampleBook()} />)
+  await ownPage()
+  await screen.findByText('Pages from your own book.')
+  const names = () => [...document.querySelectorAll('.pages button')].map((button) => button.textContent)
+  const pictures = () => [...document.querySelectorAll('.pages img')].map((img) => img.src)
+  const all = names()
+  expect(all).toContain('Index')
+  const before = pictures()
+  let finish
+  makePages
+    .mockResolvedValueOnce(['title', 'recipe'].map((name) => ({ name, picture: new Blob() })))
+    .mockImplementationOnce(() => new Promise((done) => (finish = done)))
+  await tick('A bound book')
+  await waitFor(() => expect(finish).toBeTruthy())
+  expect(makePages.mock.calls.slice(-2).map((call) => call[2])).toEqual([true, false])
+  screen.getByText('Setting your pages…')
+  await waitFor(() => expect(pictures()[0]).not.toBe(before[0]))
+  expect(names()).toEqual(all)
+  expect(pictures().at(-1)).toBe(before.at(-1))
+  expect(URL.revokeObjectURL).not.toHaveBeenCalledWith(before.at(-1))
+  // Whoever leaves now must not wait for the rest.
+  expect(stopPages).not.toHaveBeenCalled()
+  unmount()
+  await waitFor(() => expect(stopPages).toHaveBeenCalledTimes(1))
   vi.unstubAllGlobals()
 })
 

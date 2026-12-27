@@ -142,8 +142,8 @@
   },
 )
 
-// Where to find a recipe: its page, or its chapter in a binder.
-#let place-of(id) = if bound { context str(locate(anchor(id)).page()) } else { recipes.at(id).chapter }
+// Where to find a recipe: its page, or its chapter in a binder. A recipe that is not printed has no page.
+#let place-of(id) = if bound { if recipes.at(id).print { context str(locate(anchor(id)).page()) } } else { recipes.at(id).chapter }
 #let linked(id, body) = if id != none and recipes.at(id).print { link(anchor(id), body) } else { body }
 #let entry(id, title, place: true) = linked(id, block(width: 100%, below: 0.85em, {
   run(title)
@@ -170,7 +170,7 @@
   set text(size: s.noteSize * 1pt)
   if "make" in w {
     let to = w.at("to", default: none)
-    let place = if to == none { none } else if bound [, page #place-of(to)] else if "chapter" in w [, in #run(w.chapter)]
+    let place = if to == none { none } else if bound { if recipes.at(to).print [, page #place-of(to)] } else if "chapter" in w [, in #run(w.chapter)]
     named("Make it", linked(to, run(w.make) + place))
   } else {
     named("Or", w.lines.map(line-text).join(" + "))
