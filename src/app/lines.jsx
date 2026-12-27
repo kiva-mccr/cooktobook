@@ -140,13 +140,17 @@ function Panel({ form, setForm, missing, saving, book, choices, others, categori
   const saved = list === 'ingredients' ? withSwaps(book.ingredients).find(({ line }) => line.id === form.id)?.line : undefined
   const known = choicesFor(book, form, choices)
   const row = list === 'ingredients' ? readLine(book, text, form.row ?? saved, known) : undefined
+  const met = useRef(false)
   useEffect(() => {
+    // It opens while the line before is saved, and the browser gives no focus to what is inert.
+    if (saving || met.current) return
+    met.current = true
     const at = self.current
     // A question is answered with a tap, so do not bring up the keyboard for it.
     const to = row?.status === 'flagged' ? at : (at.querySelector('textarea, input[type=text]') ?? at)
     to.focus({ preventScroll: true })
     at.scrollIntoView?.({ block: 'nearest' })
-  }, [])
+  }, [saving])
   const learn = (brand) => brand && { branded: [...(form.branded ?? []), brand] }
   // A match for one line counts for the same ingredient everywhere, once it is saved.
   const picked = (next, line, put) => {

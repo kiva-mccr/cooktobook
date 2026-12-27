@@ -17,11 +17,32 @@ export const kinds = {
 }
 
 const labels = [
-  ['ingredient', /^(?:the )?(?:ingredients?(?: list)?|you(?:'|’)?(?:ll| will) need|what you need)$/i],
+  ['ingredient', /^(?:the )?(?:ingredients?(?: list)?(?:\s+(?:(?:½|1\/2|\d)x\s*)+)?|you(?:'|’)?(?:ll| will) need|what you need)$/i],
   ['step', /^(?:the )?(?:methods?|directions?|instructions?|steps|procedure|preparation|how to make it)$/i],
   ['note', /^(?:(?:cook|chef|baker|recipe)(?:'|’)?s? )?(?:notes?|tips?)$/i],
+  ['equipment', /^(?:special )?equipment$/i],
+  ['nutrition', /^nutrition(?:al)?(?: (?:facts?|info(?:rmation)?))?(?:\s*\(.*\))?$/i],
 ]
-export const labelOf = (text) => labels.find(([, pattern]) => pattern.test(text.replace(/\s*:$/, '')))?.[0]
+const plainStart = (text) => text.replace(/^[\p{Extended_Pictographic}\ufe0f\s]+(?=\p{L})/u, '')
+export const labelOf = (text) => {
+  const bare = plainStart(text).replace(/\s*:$/, '')
+  return labels.find(([, pattern]) => pattern.test(bare))?.[0]
+}
+
+// What is copied along from the page around a recipe: buttons, stars, and facts we have no place for.
+const around = [
+  /^(?:print|pin|rate|save|email)(?: (?:this )?recipe| it)?$/i,
+  /^(?:share|recipe|ratings?|comments?|advertisement|jump to recipe|jump to video|(?:de)?select all(?: ingredients)?|cook mode\b.*|prevent your screen from going dark)$/i,
+  /^(?:us customary|metric)(?:\s*[-–|]?\s*(?:us customary|metric))?$/i,
+  /^(?:(?:½|1\/2|\d)x\s*)+$/i,
+  /^original recipe \(1x\).*$/i,
+  /^[★☆⭐\s]+$/u,
+  /^\d(?:\.\d+)? (?:from|out of) [\d,]+(?: (?:votes?|reviews?|ratings?|stars?))?$/i,
+  /^\d(?:\.\d+)?\s*\([\d,]+\)$/,
+  /^[\d,]+ (?:ratings?|reviews?|votes?|photos?|comments?)$/i,
+  /^(?:course|cuisine|keywords?)\s*:\s*\S.*$/i,
+]
+const isAround = (text) => around.some((pattern) => pattern.test(plainStart(text)))
 
 const verbs =
   'pre-?heat|mix|mash|combine|place|put|add|stir|heat|bake|cook|whisk|beat|pour|pound|cut|cube|drain|bring|simmer|serve|make|melt|let|cover|remove|sift|cream|blend|process|saut[eé]|toss|roll|sprinkle|spread|turn|transfer|fold|knead|divide|set|boil|spoon|arrange|season|wash|peel|soak|brush|grease|line|chill|refrigerate|freeze|repeat|garnish|slice|dice|chop|grate|rinse|store|brown|reduce|take|dissolve|form|shape|stuff|punch|allow|warm|dip|dredge|layer|coat|continue|return|top|strain|marinate|grill|roast|broil|steam|toast|fry|shake|muddle|drop|press|discard|enjoy|crack|open|wrap|scoop|scrape|flip|cool'
@@ -34,16 +55,38 @@ export const cooking = new RegExp(
 // "1 pound chicken" is an amount, "1 Pound the chicken" and "1 Slice onions." are steps.
 const alsoNouns =
   '(?:pound|cube|slice|roll|roast|drop)\\s+(?!(?:the|a|an|each|every|it|them|all|in|into|out|up|with|together|until|over|on|and)\\b)(?!.*[.!]$)|cream cheese|brown (?:onion|egg|sugar)'
+// "2. c. Rice" is an amount, "2. Fry." is a step.
+const units = 'c|t|tb|tbs|tbsp|tbsps|tbl|tblsp|tsp|tsps|oz|ozs|fl|lb|lbs|pkg|pkgs|pt|pts|qt|qts|gal|g|gr|kg|ml'
 const numbered = new RegExp(
-  `^(?:step\\s*\\d{1,2}\\s*[.):]?\\s+|\\d{1,2}\\s*[.)]\\s+(?![a-z]{1,4}\\.)|\\d{1,2}\\s+(?=(?:${verbs})\\s)(?!${alsoNouns}))`,
+  `^(?:step\\s*\\d{1,2}\\s*[.):]?\\s+|\\d{1,2}\\s*[.)]\\s+(?!(?:${units}|sm|med|md|lg|env|cans?|pkge|doz|box|jar|bag|btl|stk)\\.)|\\d{1,2}\\s+(?=(?:${verbs})\\s)(?!${alsoNouns}))`,
   'i',
 )
-const bullet = /^\s*(?:[•·▢☐◦●▪*]\s*|[-–—]\s+)/u
+const bullet = /^\s*(?:[•·▢□☐◻◦●▪*]\s*|[-–—]\s+)/u
 const makes = /^(?:makes|serves|yields?|servings?|serving size)\b\s*:?\s*/i
 const someAmount = /\d|\b(?:one|two|three|four|five|six|eight|ten|twelve|dozen|an? (?:loaf|pan|batch|pie|cake|pitcher|crowd))\b/i
 const time =
   /^(prep(?:aration)?|cook(?:ing)?|bak(?:e|ing))(?: time\b\s*:?|\s*:)\s*(?=(?:about |approx\.? |~)?[\d½¼¾][^.]{0,30}?(?:m|mins?|minutes?|h|hrs?|hours?|days?)\b)/i
-const totalTime = /^total(?: time)?\b\s*:?\s*\d/i
+const totalTime =
+  /^(?:total(?: time)?\b\s*:?\s*\d|(?:additional|active|inactive|rest(?:ing)?|chill(?:ing)?|cool(?:ing)?) time\b\s*:?\s*\d[^,.]{0,30}$)/i
+// Above its value, on a line of its own.
+const timeAlone =
+  /^(?:prep(?:aration)?|cook(?:ing)?|bak(?:e|ing)|total|additional|active|inactive|rest(?:ing)?|chill(?:ing)?|cool(?:ing)?) time\s*:?$/i
+const makesAlone = /^(?:makes|serves|yields?|servings?)\s*:?$/i
+const someTime = /^[\d½¼¾][\d½¼¾\s./–-]{0,12}(?:(?:to|or)\s[\d½¼¾\s]{1,6})?(?:m|mins?|minutes?|h|hrs?|hours?|days?)\b[^,]{0,30}$/i
+// "8", "4 to 6" or "2 dozen cookies", but not "3 eggs".
+const someYield =
+  /^\d+(?:\s*(?:[-–]|to)\s*\d+)?(?:\s.{0,25}?\b(?:servings?|people|persons?|portions?|pieces?|slices?|dozen|loaf|loaves|cookies|cupcakes|muffins|pancakes|waffles|rolls|buns|biscuits|bars|squares|brownies|cakes?|pies?|pizzas?|batch(?:es)?))?$/i
+const nutrients =
+  /^(?:(?:amount |amounts )?per serving|serving(?:s| size)?|calories|(?:total |saturated |trans |net |added |dietary |\w*unsaturated )*(?:fat|carb\w*|sugars?|fib(?:er|re))|cholesterol|sodium|protein|potassium|calcium|iron|vitamin)\b/i
+const figure = /^[\d.,<]+\s*(?:k?cal\w*\b.*|m?c?g|%.*)?$/i
+/** "Sugar: 4g" and "150 calories each", but not "2 cups sugar". Some pages put "10g" above "Fat". */
+const isNutrition = (text, before = '') =>
+  figure.test(text) ||
+  (nutrients.test(text) && (/\d/.test(text) ? !/\d\s*(?:cups?|c|tsp|tbsp|t)\b/i.test(text) : figure.test(before) && wordsIn(text) <= 3))
+// For screen readers, some pages say the unit twice: "10 minutes minutes".
+const once = (text) => text.replace(/\b((?:hour|hr|minute|min)s?)\s+(?:hour|hr|minute|min)s?\b/gi, '$1')
+const stepAlone = /^step\s*\d{1,2}\s*[.):]?$/i
+const author = /^author\s*:\s*(?=\S)/i
 const from = /^(?:source|from|recipe (?:from|by)|adapted from|courtesy of|by)\b\s*:?\s+(?=\S)/i
 const address = /^(?:https?:\/\/|www\.)\S+$/i
 const ruler = /^[-=_*~|:.\s]+$/
@@ -56,8 +99,7 @@ const ends = /[.!?:;)”"]$/
 
 const wordsIn = (text) => text.split(/\s+/).length
 // "2 c. Rice" is not two sentences.
-const short =
-  /\b(?:c|t|tb|tbs|tbsp|tbsps|tbl|tblsp|tsp|tsps|oz|ozs|fl|lb|lbs|pkg|pkgs|pt|pts|qt|qts|gal|g|gr|kg|ml|in|sm|med|md|lg|approx|temp|no|dr|mr|mrs|st)\./gi
+const short = new RegExp(`\\b(?:${units}|in|sm|med|md|lg|approx|temp|no|dr|mr|mrs|st)\\.`, 'gi')
 const hasBreak = (text) => /[.!?]["”)]?\s+\p{Lu}/u.test(text.replace(short, ''))
 const isSentence = (text) => hasBreak(text) || (/[.!?]$/.test(text.replace(short, '')) && wordsIn(text) > 5)
 // Reading a line is slow, and the rules ask about the same one many times.
@@ -69,7 +111,8 @@ const isIngredient = ({ text, list }) =>
   list !== 'ol' &&
   (isAmount(text) || (/^\d+[.)]\s+(?=[\d½¼¾⅓⅔])/.test(text) && isAmount(text.replace(numbered, '')))) &&
   !/^\S+\s+(?:minutes?|mins?|hours?|hrs?|days?|nights?)\b/i.test(text) &&
-  !makes.test(text)
+  !makes.test(text) &&
+  !isAround(text)
 
 const isShort = (text) => wordsIn(text) <= 10 && text.length <= 80
 const isName = (text) => {
@@ -94,11 +137,29 @@ export function linesOf(text) {
   })
 }
 
+// "Prep time:" and, below it, "10 min" are one line.
+function withValues(lines) {
+  const out = []
+  for (const line of lines) {
+    const label = out.at(-1)
+    const fits =
+      label && ((timeAlone.test(label.text) && someTime.test(line.text)) || (makesAlone.test(label.text) && someYield.test(line.text)))
+    if (!fits) out.push(line)
+    else
+      out[out.length - 1] = {
+        ...label,
+        text: `${label.text.replace(/\s*:$/, '')}: ${line.text}`,
+        ...(label.of && { of: [...label.of, ...(line.of ?? [])] }),
+      }
+  }
+  return out
+}
+
 // "Prep: 10 min | Cook: 20 min" is two lines. Text that an email or a PDF broke
 // in the middle of a sentence is one.
 function tidy(lines) {
   const out = []
-  for (const line of lines) {
+  for (const line of withValues(lines)) {
     const parts = line.text.split(/\s*[|•]\s*/).filter(Boolean)
     if (parts.length > 1 && parts.every((one) => time.test(one) || makes.test(one) || totalTime.test(one))) {
       out.push(...parts.map((text) => ({ ...line, text })))
@@ -148,8 +209,10 @@ const mayBeTitle = ({ text, list }) =>
   isShort(text) &&
   !/[.,;:]$/.test(text) &&
   /^[\p{Lu}\d“"'‘]/u.test(text) &&
-  ![labelOf, isAmount, isSection].some((is) => is(text)) &&
-  ![makes, time, totalTime, from, remark, ruler, address, part, /\d\s*°?\s*[FC]\b/].some((is) => is.test(text))
+  ![labelOf, isAmount, isSection, isAround].some((is) => is(text)) &&
+  ![makes, time, totalTime, from, remark, ruler, address, part, timeAlone, makesAlone, stepAlone, /\d\s*°?\s*[FC]\b/].some((is) =>
+    is.test(text),
+  )
 
 // Titles and chapters by looks only.
 function byLooks(lines) {
@@ -218,13 +281,38 @@ function sortLines(lines) {
       return as('skip')
     }
     if (line.kind) return as(line.kind, line.kind === 'heading' ? text.replace(/\s*:$/, '') : text)
+    if (isAround(text) || stepAlone.test(text) || (zone === 'step' && /^\d{1,2}[.)]?$/.test(text))) return as('skip')
+    if (zone === 'nutrition') {
+      if (isNutrition(text, lines[i - 1].text)) return as('skip')
+      // Remarks come after it, another part of the recipe, or all of a recipe that has no labels.
+      const goesOn = isSection(text) || part.test(text) || isIngredient({ ...line, text }) || cooking.test(text.replace(numbered, ''))
+      if (cooked && !goesOn) return as('note')
+      zone = ''
+    }
+    if (zone === 'equipment') {
+      const more = lines.slice(i).some((later) => labelOf(later.text) === 'ingredient')
+      if (more || !((/^[\d½¼¾⅓⅔]/.test(text) && isIngredient({ ...line, text })) || cooking.test(text.replace(numbered, ''))))
+        return as('note')
+      zone = ''
+    }
     if (ruler.test(line.text)) return { kind: 'skip', text: line.text }
     if (address.test(text)) return as('source')
     const [, which] = text.match(time) ?? []
-    if (which && wordsIn(text) <= 9) return as(/^prep/i.test(which) ? 'prepTime' : 'cookTime', text.replace(time, ''))
-    if (totalTime.test(text)) return as('note')
+    if (which && wordsIn(text) <= 9) return as(/^prep/i.test(which) ? 'prepTime' : 'cookTime', once(text.replace(time, '')))
+    if (totalTime.test(text)) return as('note', once(text))
+    if (/^calories\s*:?\s*\d/i.test(text)) return as('note')
+    if (author.test(text) && !isSentence(text)) return as('source', text.replace(author, ''))
     if (makes.test(text) && wordsIn(text) <= 9 && someAmount.test(text))
-      return as('yield', /^serves/i.test(text) ? text : text.replace(makes, (m) => (/^servings?/i.test(m) ? 'Serves ' : '')))
+      return as(
+        'yield',
+        /^serves/i.test(text)
+          ? text
+          : text.replace(makes, (m) =>
+              /^servings?/i.test(m) && /^\d+(?:\s*(?:[-–]|to|or)\s*\d+)?(?:\s+(?:people|persons))?$/i.test(text.slice(m.length))
+                ? 'Serves '
+                : '',
+            ),
+      )
     if (/^(?:notes?|tips?)\s*:\s*\S/i.test(text)) return as('note', text.replace(/^notes?\s*:\s*/i, ''))
     if (zone === 'note') return as('note')
     const early = i < 3 && !cooked && zone === '' && wordsIn(text) <= 10
@@ -252,7 +340,13 @@ function sortLines(lines) {
 /** Sorts lines into recipes. */
 export function sortText(raw) {
   read = new Map()
-  const lines = tidy(raw)
+  const tidied = tidy(raw)
+  // A button above the title belongs to the recipe below it.
+  const first = Math.max(
+    0,
+    tidied.findIndex((line) => !isAround(line.text)),
+  )
+  const lines = [tidied[first], ...tidied.slice(0, first), ...tidied.slice(first + 1)].filter(Boolean)
   const level = titleLevel(lines)
   const marks = level ? byLevel(lines, level) : byLooks(lines)
   const recipes = []
@@ -360,7 +454,7 @@ export function typedOf({ chapter, lines }) {
     ;(next?.kind === 'ingredient' ? ingredients : steps).push(`${line.text.replace(/:$/, '')}:`)
   })
   const typed = { title: titleOf({ lines }), category: chapter, ingredients: ingredients.join('\n'), steps: steps.join('\n') }
-  for (const kind of ['yield', 'prepTime', 'cookTime', 'source']) typed[kind] = all(kind).join(', ')
+  for (const kind of ['yield', 'prepTime', 'cookTime', 'source']) typed[kind] = [...new Set(all(kind))].join(', ')
   // In a drink, "oz" is a fluid ounce.
   if (/\b(?:drinks?|cocktails?|beverages?)\b/i.test(chapter)) typed.kind = 'drink'
   return { typed, notes: all('note') }

@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs'
 import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { runInNewContext } from 'node:vm'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { JSDOM } from 'jsdom'
 import { build } from 'vite'
@@ -104,4 +105,31 @@ test('the security headers let the page run its own small script, and nothing el
   expect(files.length).toBeGreaterThan(1)
   for (const name of files) expect(name).toMatch(/^worker-/) // as in the headers
   for (const line of headers.split('\n')) expect(line.length).toBeLessThan(2000) // Cloudflare's limit
+})
+
+test('an update keeps the scripts of the version before, for a page that is still open', async () => {
+  const kept = {
+    'workbox-precache-v2-x': { 'https://a.b/assets/lib-1.js': 'old', 'https://a.b/index.html': 'page' },
+    'last version': { older: 1 },
+  }
+  const caches = {
+    keys: async () => Object.keys(kept),
+    delete: async (name) => delete kept[name],
+    open: async (name) => (
+      (kept[name] ??= {}),
+      {
+        keys: async () => Object.keys(kept[name]).map((url) => ({ url })),
+        match: async ({ url }) => kept[name][url],
+        put: async ({ url }, file) => (kept[name][url] = file),
+      }
+    ),
+  }
+  const waits = []
+  const self = { addEventListener: (name, work) => name === 'install' && work({ waitUntil: (done) => waits.push(done) }) }
+  runInNewContext(await readFile(join(outDir, 'last-version.js'), 'utf8'), { self, caches, URL })
+  await Promise.all(waits)
+  expect(kept['last version']).toEqual({ 'https://a.b/assets/lib-1.js': 'old' })
+  const worker = await readFile(join(outDir, 'sw.js'), 'utf8')
+  expect(worker).toMatch(/importScripts\("last-version\.js"\)/)
+  expect(worker).toMatch(/cacheName"?: ?"last version"/)
 })
