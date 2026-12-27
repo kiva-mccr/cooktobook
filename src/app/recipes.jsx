@@ -1,4 +1,4 @@
-// Purpose: the list of recipes, laid out like the book's contents page.
+// Notes: recipes.jsx.md
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { linkTo } from './place.js'
 import { all, idOf, isIn, titleOf } from './books.js'

@@ -1,4 +1,4 @@
-// Purpose: a row of buttons to choose one, or several, of a few options.
+// Notes: choice.jsx.md
 import { useId } from 'preact/hooks'
 
 /** `options` maps values to names. With `many`, `value` is a list. */

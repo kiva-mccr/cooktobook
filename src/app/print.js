@@ -1,8 +1,4 @@
-// Purpose: a short fingerprint of a long text, to see whether it changed.
-//
-// Rules and pitfalls:
-// - It is remembered on devices and compared later, so never change how it is made.
-
+// Notes: print.js.md
 // Long texts are only compared, so a fingerprint of 53 bits will do (cyrb53, by
 // bryc, public domain). It keeps what is remembered small.
 export function print(text) {

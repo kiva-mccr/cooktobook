@@ -1,9 +1,4 @@
-// Purpose: says how long something still takes, in words.
-//
-// Rules and pitfalls:
-// - Never more exact than the guess is: whole fives of seconds, then minutes.
-// - No guess is better than a made-up one, so these may return null.
-
+// Notes: time-left.js.md
 /** Such as "About 20 seconds left". */
 export function timeLeft(seconds) {
   if (!Number.isFinite(seconds)) return null

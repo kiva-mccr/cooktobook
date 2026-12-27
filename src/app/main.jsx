@@ -1,4 +1,4 @@
-// Purpose: starts the app.
+// Notes: main.jsx.md
 import '@fontsource/bitter/latin-400.css'
 import '@fontsource/bitter/latin-600.css'
 import '@fontsource/source-sans-3/latin-400.css'
