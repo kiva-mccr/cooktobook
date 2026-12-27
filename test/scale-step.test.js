@@ -71,6 +71,36 @@ test('amounts in other units are held against the list', () => {
   expect(scaled('Boil 1 cup water.', 2, '320 ml water')[0]).toBe('Boil [2 cups] water.')
 })
 
+test.each([
+  ['1 cup peanut butter', 'Grease the pan with 1 tbsp butter.', '1 tbsp butter'],
+  ['1 cup sour cream\n8 oz vegan cream cheese', 'Whip 1 cup cream.', '1 cup cream'],
+  ['3 cups nonfat dry milk', 'Stir into 1 cup hot milk.', '1 cup hot milk'],
+  ['1 tsp garlic salt', 'Add 1/2 tsp salt.', '1/2 tsp salt'],
+  ['2 tsp rose water', 'Boil 1 tsp water.', '1 tsp water'],
+  ['1 tsp almond extract', 'Add 1/2 cup almonds.', '1/2 cup almonds'],
+  ['2 cups tomato sauce', 'Add 1 cup tomatoes.', '1 cup tomatoes'],
+  ['1 green bell pepper', 'Add 1/4 tsp pepper.', '1/4 tsp pepper'],
+])('with only %j in the list, stays and is named: %s', (ingredients, text, left) =>
+  expect(scaled(text, 2, ingredients)).toEqual([text, [left]]),
+)
+
+test('the listed food is found beside another with a longer name', () => {
+  const both = '1 cup peanut butter\n1/4 cup butter'
+  expect(scaled('Beat 1 cup peanut butter and 1/4 cup butter.', 2, both)).toEqual(['Beat [2 cups] peanut butter and [½ cup] butter.', []])
+  expect(scaled('Beat 1 cup butter.', 2, both)).toEqual(['Beat 1 cup butter.', ['1 cup butter']])
+})
+
+test.each([
+  ['1 cup green onions', 'Add 1/2 cup onions.', 'Add [1 cup] onions.'],
+  ['2 tbsp sesame oil', 'Heat 1 tbsp oil.', 'Heat [2 tbsp] oil.'],
+  ['1 cup evaporated milk', 'Add 1/2 cup milk.', 'Add [1 cup] milk.'],
+  ['1 cup powdered sugar', 'Beat in 1/2 cup sugar.', 'Beat in [1 cup] sugar.'],
+  ['1/2 cup unsalted butter', 'Melt 1/4 cup butter.', 'Melt [½ cup] butter.'],
+  ['4 tbsp soy sauce', 'Add 1 tbsp soy.', 'Add [2 tbsp] soy.'],
+  ['2 bell peppers', 'Slice 2 peppers.', 'Slice [4 peppers].'],
+  ['1 tsp black pepper', 'Add 1/2 tsp pepper.', 'Add [1 tsp] pepper.'],
+])('a short name for %j still scales: %s', (ingredients, text, now) => expect(scaled(text, 2, ingredients)).toEqual([now, []]))
+
 test('garlic cloves and cloves of garlic are the same', () => {
   expect(scaled('Add 4 garlic cloves.', 2, '4 cloves garlic')[0]).toBe('Add [8 garlic cloves].')
   expect(scaled('Add 2 cloves garlic.', 2, '4 garlic cloves')[0]).toBe('Add [4 cloves] garlic.')
