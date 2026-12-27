@@ -1,5 +1,4 @@
-// Purpose: what can go wrong between this device and an online storage service.
-
+// Notes: trouble.js.md
 /** Something the user can understand and mend. `passes`: it may end by itself. */
 export class Trouble extends Error {}
 /** The service no longer lets us in. The message is its id. */

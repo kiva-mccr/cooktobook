@@ -1,9 +1,4 @@
-// Purpose: one recipe to read, with its notes. It is edited in lines.jsx.
-//
-// Rules and pitfalls:
-// - Lines show what the PDF prints, through the book's own batchLine().
-// - The batch size is never saved: the recipe opens as written. It is chosen under
-//   the recipe, so the heading above the ingredients names it too.
+// Notes: recipe.jsx.md
 import { Fragment } from 'preact'
 import { useState } from 'preact/hooks'
 import { batchBaking, batchLine, batchName, batchNote, batchStep, batchYield, withFractions, wordsOf } from '../book/pages.js'

@@ -1,7 +1,4 @@
-// Purpose: runs pdf.js in the background. Only background.js talks to it.
-//
-// Rules and pitfalls:
-// - Every task in pdf.js takes the function for its progress last.
+// Notes: worker.js.md
 import { FontProblem } from './own-fonts.js'
 import * as tasks from './pdf.js'
 

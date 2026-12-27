@@ -1,4 +1,4 @@
-// Purpose: the recipe on the sample page. It has a note of every kind.
+// Notes: sample.js.md
 import { makeRecipe } from '../engine/recipe.js'
 
 export const sampleRecipe = {

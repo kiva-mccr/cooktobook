@@ -1,4 +1,4 @@
-// Purpose: recipes in their chapters, as on the contents page of the book.
+// Notes: chapters.jsx.md
 import { titleOf } from './books.js'
 
 export const { compare: byName } = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })

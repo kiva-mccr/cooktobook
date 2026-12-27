@@ -1,8 +1,4 @@
-// Purpose: makes a PDF from a button, and shows how far it is.
-//
-// Rules and pitfalls:
-// - Call `again` when a setting changes: the finished PDF is then out of date,
-//   and one still being made must not appear.
+// Notes: maker.jsx.md
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { makePdf } from '../book/background.js'
 import { FontProblem } from '../book/own-fonts.js'

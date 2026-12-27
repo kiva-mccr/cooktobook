@@ -1,2 +1,2 @@
-// Purpose: stands in for the libraries that vite.config.js leaves out.
+// Notes: nothing.js.md
 export default {}

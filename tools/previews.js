@@ -1,11 +1,4 @@
-// Purpose: makes the sample pages shown beside the book settings, with the real
-// book. Run `npm run previews` after changing the book's design.
-//
-// Rules and pitfalls:
-// - One file for each style, paper and binding, with eight pages under each
-//   other: page n has the story note if n & 1, the tip if n & 2, the warning if
-//   n & 4. src/app/book.jsx counts the same way.
-// - The picture in the readme is the last of those pages in both styles.
+// Notes: previews.js.md
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
