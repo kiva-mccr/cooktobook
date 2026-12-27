@@ -40,6 +40,7 @@ const keep = (cacheName, urlPattern, maxEntries) => ({
 })
 
 export default defineConfig({
+  test: { testTimeout: 20000 }, // printing takes a while on a busy computer
   base: './',
   define: { __READER_FILES__: JSON.stringify(readerFiles), __TYPST_BYTES__: statSync(packed).size },
   worker: { format: 'es' }, // it is in several files

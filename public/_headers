@@ -4,7 +4,7 @@
 # - The long code in script-src stands for the small script in index.html. test/page.test.js says what it must be after a change there.
 # - The photo reader and Typst make code while they run, so their workers, and only those, may do so.
 /*
-  Content-Security-Policy: default-src 'none'; script-src 'self' 'sha256-hmK78dx+NhHThD9f4+AL9t16QYRX0UVUzMwlonuoYfk=' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; font-src 'self' data: blob:; connect-src 'self' blob: https://api.dropboxapi.com https://content.dropboxapi.com https://dl.dropboxusercontent.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'sha256-S7F5OB2OCxPGFJwo1tk1VyMs0QFYExxq+ryb/SgxvDM=' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; font-src 'self' data: blob:; connect-src 'self' blob: https://api.dropboxapi.com https://content.dropboxapi.com https://dl.dropboxusercontent.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   Strict-Transport-Security: max-age=31536000
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer

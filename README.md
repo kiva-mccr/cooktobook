@@ -16,18 +16,22 @@ Crumbmark turns the recipes you type into a typeset cookbook, and adds the weigh
 - **Makes a real book.** You get a PDF with chapters, a table of contents and indexes, in two type styles or one you make yourself, on letter or A4. You see your own pages before you print.
 - **Lets you design it.** Choose the lettering or add your own font, pick a color, size and units, and see a sample page change as you go. Any AI you use can choose for you, by copy and paste.
 - **Works with a binder.** When a recipe changes, print only the sheets that changed.
-- **Scales a recipe.** Print half, double or a size of your own.
+- **Scales a recipe.** Half, double or a size of your own, with the amounts inside the steps and a word on oven, pans and time.
+- **Remembers what you can swap.** Note what to use instead of an ingredient, or link to the recipe that makes it.
 - **Holds several books.** One recipe can be in both the family book and the holiday book, and a change shows in both.
-- **Knows drinks.** Cocktails can be in ounces, millilitres or both.
+- **Speaks your units.** Cups, weights or both, in grams or ounces, and °C and centimeters beside °F and inches. Cocktails can be in ounces, millilitres or both.
 - **Shares by link.** Send a friend one recipe. The recipe is inside the link, so nothing is stored online.
+- **Keeps up with friends.** Share a whole book through your own Dropbox, and friends see it change. They need no account.
 
 ## Your recipes stay yours
 
-Recipes are kept in your browser, on your device. Nothing is uploaded, so nobody else can see them, and that includes us. But clearing your browser's data deletes them, so use **Save a backup** now and then. The backup file also moves your recipes to another device.
+Recipes are kept in your browser, on your device. Nothing is uploaded unless you ask for it, and we never see them. But clearing your browser's data deletes them, so use **Save a backup** now and then. The backup file also moves your recipes to another device.
+
+To have them on all your devices, connect your own Dropbox with **Sync**. They then go to your Dropbox and nowhere else.
 
 ## Where it stands
 
-Crumbmark is new. So far it has only been tested in Chromium, the browser that Chrome and Edge are built on, and not yet in Safari, in Firefox or on real phones. Sync between devices and sharing a whole book with friends are being worked on. The [roadmap](ROADMAP.md) has the rest, with the known problems.
+Crumbmark is new. It needs an up-to-date browser. It has been tested in Chromium (the browser that Chrome and Edge are built on), in Firefox and in the engine of Safari, all on a computer, and hardly yet on real phones. The [roadmap](ROADMAP.md) has what comes next, with the known problems.
 
 Found a weight that looks wrong, or a line it misread? [Open an issue](https://github.com/kiva-mccr/crumbmark/issues). To work on the code, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
