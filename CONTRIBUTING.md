@@ -20,6 +20,8 @@ Every code file has a note beside it, such as `app.jsx.md` for `app.jsx`: its pu
 - `src/book` makes the PDF with [Typst](https://typst.app). `pages.js` decides what is printed, `book.typ` is the layout, and `style.js` turns a style, also one that somebody made, into the settings of the layout, with one small file per lettering in `styles`. The app asks for all of it through `background.js`, which runs it in a worker.
 - `src/app` is the screens, made with [Preact](https://preactjs.com). Start with `app.jsx`, which picks the screen, and `store.js`, which keeps the recipes on the device.
 
+Before writing a small helper, look for one: `same.js` (engine), `database.js`, and in `src/app` `remember.js`, `books.js`, `one-at-a-time.js`, `chapters.jsx`, `share-parts.jsx` and `trouble.js`.
+
 ## Adding or correcting a weight
 
 Edit [weights.json](src/engine/weights.json): one ingredient per line, with its source. King Arthur's chart is copyrighted, so add single figures with credit and never copy it as a whole.

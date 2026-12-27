@@ -1,7 +1,7 @@
 // Notes: onedrive.js.md
 import { askedFor, home, leaving } from './away.js'
 import { keeper, recall, remember } from './remember.js'
-import { busy, firstOurs, offline, Overtaken, SignedOut, Trouble } from './trouble.js'
+import { busy, firstOurs, offline, Overtaken, SignedOut, Trouble, unlessMade } from './trouble.js'
 
 const client = { client_id: import.meta.env.VITE_ONEDRIVE_CLIENT_ID ?? '' }
 const permission = 'Files.ReadWrite.AppFolder'
@@ -123,9 +123,7 @@ export const onedrive = {
   },
   async make(pass) {
     const { toExcel } = await excel()
-    await call(pass, `${drive}/special/approot:/${encodeURIComponent(fileName)}:/content?@microsoft.graph.conflictBehavior=fail`, { method: 'PUT', body: await toExcel({}) }).catch((error) => {
-      if (!(error instanceof Overtaken)) throw error // Another device was first, which is fine.
-    })
+    await call(pass, `${drive}/special/approot:/${encodeURIComponent(fileName)}:/content?@microsoft.graph.conflictBehavior=fail`, { method: 'PUT', body: await toExcel({}) }).catch(unlessMade)
   },
   async write(pass, { file, version, others }, values) {
     const { toExcel } = await excel()

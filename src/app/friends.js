@@ -1,9 +1,9 @@
 // Notes: friends.js.md
-import { openDB } from 'idb'
+import { opener } from '../database.js'
 import * as v from 'valibot'
 import { slug } from '../engine/recipe.js'
 import { idOf, isIn, titleOf } from './books.js'
-import { fromPlain, toPlain } from './share.js'
+import { brokenLink, fromPlain, toPlain } from './share.js'
 import { load, update } from './store.js'
 import { Trouble } from './trouble.js'
 
@@ -67,12 +67,7 @@ export function readFile(text) {
   return { name: output.name, by: output.by, recipes: recipes.sort((a, b) => b.changed - a.changed), unread: output.recipes.length - recipes.length }
 }
 
-let opening
-const open = () =>
-  (opening ??= openDB('cooktobook-friends', 1, { upgrade: (db) => db.createObjectStore('books') }).catch((error) => {
-    opening = undefined
-    throw error
-  }))
+const open = opener('cooktobook-friends', (db) => db.createObjectStore('books'))
 /** The book as it was last time, or null. */
 export async function lastSeen(token) {
   try {
@@ -90,7 +85,7 @@ export async function tidy(tokens) {
 /** The book as it is now. */
 export async function look(token) {
   const address = addressOf(token)
-  if (!address) throw new Error('This link is not complete. Ask for it again, and copy all of it.')
+  if (!address) throw new Error(brokenLink)
   const away = () => {
     throw new Error('This book cannot be reached now. Try again when you are online.')
   }

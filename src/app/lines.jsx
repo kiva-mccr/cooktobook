@@ -9,9 +9,8 @@ import { amountOf, Line, Reading, Underlined } from './checker.jsx'
 import { Choice } from './choice.jsx'
 import { Facts, Kind, Short } from './form.jsx'
 import { blankNote, blankSwap, choicesFor, isBlank, isShort, openLine, readLine, readSwap } from './line-edit.js'
-import { Heading, NoteText } from './recipe.jsx'
+import { Heading, kinds, NoteText } from './recipe.jsx'
 
-const kinds = { story: 'Story', tip: 'Tip', warning: 'Warning' }
 const Pen = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" /></svg>
 const shownAmount = (line, rules) => (['weighed', 'poured'].includes(line.status) ? amountOf(line, rules) : '')
 const keyOf = ({ list, id }) => `${list} ${id ?? 'new'}`

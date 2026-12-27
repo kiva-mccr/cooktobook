@@ -3,8 +3,8 @@ import { agreedOn, changesTo, merge, nothingSeen, piecesOf } from './merge.js'
 import { readSheet, tabNames, trimmed, withNote, writeSheet } from './sheet.js'
 import { load, update } from './store.js'
 import { busy, Overtaken, SignedOut, Trouble } from './trouble.js'
+import { same } from '../engine/same.js'
 
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 const kept = 30 // how many entries of the log
 /** Whether numbers `a` have everything that `b` has. */
 const covers = (a, b) => Object.entries(b).every(([id, number]) => (a[id] ?? 0) >= number)

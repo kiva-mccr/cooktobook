@@ -18,7 +18,7 @@ function readSize(text) {
   const n = parseLine(`${text.trim().replace(',', '.')} x`).quantity
   return n >= 0.1 && n <= 20 ? n : null
 }
-const kinds = { story: 'Story', tip: 'Tip', warning: 'Warning' }
+export const kinds = { story: 'Story', tip: 'Tip', warning: 'Warning' }
 // What was worked out, such as °C, is bold (see engine/metric.js).
 const Words = ({ text }) => text.split(new RegExp(`[${opens}${closes}]`)).map((part, i) => (i % 2 ? <strong key={i} class="worked">{part}</strong> : part))
 const Amounts = ({ line }) => <><Words text={line.before} />{line.grams && <strong>{line.alone && /^$|\($/.test(line.before) ? '' : ' '}{line.grams}</strong>}<Words text={line.after} /></>

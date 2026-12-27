@@ -1,7 +1,7 @@
 // Notes: app.jsx.md
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { addPicks, dropPicks, learnBrands, noChoices, pickFor, reweigh, withSalts } from '../engine/check.js'
-import { dropLine, freeId, isDrink, makeRecipe, newId, reviseRecipe, rulesOf, settleNotes, typedText } from '../engine/recipe.js'
+import { dropLine, freeId, isDrink, makeRecipe, reviseRecipe, rulesOf, settleNotes, storiesOf, typedText } from '../engine/recipe.js'
 import { linesOf, regroup } from '../engine/sort-text.js'
 import { addFontText, fontsAsText } from '../book/own-fonts.js'
 import { makeCopy, mergeCopy, readCopy, rename } from './backup.js'
@@ -20,6 +20,7 @@ import { otherVersion, textOf } from './merge.js'
 import { FriendBook, Friends, People, ShareBook } from './friends.jsx'
 import { tidy, tidyToken, tokenOf } from './friends.js'
 import { findLinks, linkedFrom } from './links.js'
+import { oneAtATime } from './one-at-a-time.js'
 import { recall, remember } from './remember.js'
 import { counted } from './select.jsx'
 import { Share, Shared } from './share.jsx'
@@ -31,6 +32,7 @@ import { Cloud, ManyGone, Places, SyncButton, useDrive } from './sync.jsx'
 import { useFound } from './found.js'
 import { go, linkTo, place } from './place.js'
 import { useShelf } from './shelf.js'
+import { same } from '../engine/same.js'
 
 // One slot for each recipe being typed, so they never replace each other. This
 // tab's own copy comes first: another tab may be using the same slot.
@@ -142,6 +144,9 @@ export function App() {
     return () => clearTimeout(timer)
   }, [toast])
 
+  /** What is saved by now, also by another tab. When it cannot be read, what this page shows. */
+  const savedNow = () => load().catch(() => ({ records, choices, books, binders, styles, wears, friends, shares }))
+
   /** Saves, then shows. Returns whether it worked. */
   async function keep(changes, said, undo) {
     try {
@@ -179,7 +184,7 @@ export function App() {
     // Back from the checker: what was corrected there still counts.
     const base = draft && draft.key === key ? draft : key ? editOf(record, start) : { key, choices, from: { choices } }
     const book = base.book ? reviseRecipe(base.book, typed, base) : makeRecipe(typed, { taken: records.map(idOf), choices })
-    if (!key) book.notes = (typing.read('new')?.notes ?? []).map((text) => ({ id: newId(), recipeId: book.recipes[0].id, on: null, kind: 'story', text }))
+    if (!key) book.notes = storiesOf(typing.read('new')?.notes ?? [], book.recipes[0].id)
     return { ...base, books: placeOf(slotOf(key)), book, typed: true }
   }
   const next = (typed, start) => (setDraft(draftFrom(typed, start)), go('check'))
@@ -212,13 +217,13 @@ export function App() {
     inTurn(async () => {
       const slot = lineSlot(record.key)
       typing.write(slot, null)
-      const latest = await load().catch(() => ({ records, choices }))
+      const latest = await savedNow()
       // Deleted in another tab: what was typed is worth keeping, as in the form.
       const old = latest.records.find((r) => r.key === record.key) ?? record
       const picks = form.choices ? addPicks(latest.choices, form.before, form.choices) : latest.choices
       const known = form.branded ? learnBrands(picks, rowsOf(form).filter((row) => form.branded.includes(row.original))) : picks
       const book = applyEdit(old.book, form, known)
-      if (JSON.stringify(book) === JSON.stringify(old.book)) return asNow(book, old.key)
+      if (same(book, old.book)) return asNow(book, old.key)
       let saved = changedRecord(old, book)
       let others = { changed: [], lines: 0 }
       if (form.choices) {
@@ -245,7 +250,7 @@ export function App() {
     })
   const removeLine = (record, { list, id }) =>
     inTurn(async () => {
-      const latest = await load().catch(() => ({ records }))
+      const latest = await savedNow()
       const old = latest.records.find((r) => r.key === record.key) ?? record
       const book = dropLine(old.book, list, id)
       const moved = book.notes.filter((n, i) => n.on !== old.book.notes[i].on).length
@@ -272,24 +277,20 @@ export function App() {
     else if (!isShort(form)) saveLine(left, form)
   }, [at, data])
   const adding = useRef(false)
-  const { found, setFound, photo, have, bring, bringFile, bringPhoto, stopReading, deleteFound, foundGone, checkFound, addFound } = useFound({ typing, records, choices, here, main, adding, keep, inTurn, setDraft, setToast, setTrouble })
+  const { found, setFound, photo, have, bring, bringFile, bringPhoto, stopReading, deleteFound, foundGone, checkFound, addFound } = useFound({ typing, records, choices, here, main, adding, savedNow, keep, inTurn, setDraft, setToast, setTrouble })
   /** Saves a recipe from a friend. `read` gives it, for the ids that are in use. */
-  async function addShared(read) {
-    if (adding.current) return
-    adding.current = true
-    await inTurn(async () => {
-      const latest = await load().catch(() => ({ records }))
+  const addShared = (read) =>
+    oneAtATime(adding, () => inTurn(async () => {
+      const latest = await savedNow()
       const book = await read(latest.records.map(idOf))
       const saved = newRecord(book, here.id === all.id ? [] : [here.id])
       if (await keep({ records: [saved] }, 'Saved on this device.', () => keep({ gone: [saved.key] }, 'Taken out again.'))) go('recipe', idOf(saved))
-    })
-    adding.current = false
-  }
+    }))
   const [greeting, setGreeting] = useState(() => recall('first friend')) // the name of the book
   const greet = (name) => (setGreeting(name), remember('first friend', name))
   const changeFriends = (change, said, undo) =>
     inTurn(async () => {
-      const latest = await load().catch(() => ({ friends }))
+      const latest = await savedNow()
       return keep({ friends: change(latest.friends) }, said, undo)
     })
   /** Opened from the link that a friend sent. */
@@ -310,7 +311,7 @@ export function App() {
   }
   const changeShare = (parts) =>
     inTurn(async () => {
-      const latest = await load().catch(() => ({ shares }))
+      const latest = await savedNow()
       const share = latest.shares[here.id]
       return share && keep({ shares: { ...latest.shares, [here.id]: { ...share, ...parts } } })
     })
@@ -318,7 +319,7 @@ export function App() {
   // may have been added.
   const putBack = (gone, typed) =>
     inTurn(async () => {
-      const latest = await load().catch(() => ({ records }))
+      const latest = await savedNow()
       const taken = latest.records.map(idOf)
       const back = gone.filter((r) => !latest.records.some((l) => l.key === r.key)).map((r) => {
         const id = freeId(idOf(r), taken)
@@ -332,11 +333,9 @@ export function App() {
   // The second half of a double tap does nothing: another tab may have saved the
   // recipe again by then.
   const removing = useRef(false)
-  async function remove(keys) {
-    if (removing.current) return false
-    removing.current = true
-    const done = await inTurn(async () => {
-      const latest = await load().catch(() => ({ records }))
+  const remove = (keys) =>
+    oneAtATime(removing, () => inTurn(async () => {
+      const latest = await savedNow()
       const gone = latest.records.filter((r) => keys.includes(r.key))
       if (!gone.length) return true
       const what = gone.length === 1 ? `“${titleOf(gone[0])}”` : counted(gone.length)
@@ -347,10 +346,7 @@ export function App() {
       go('recipes')
       main.current?.focus({ preventScroll: true }) // The button is gone.
       return true
-    })
-    removing.current = false
-    return done
-  }
+    }))
   // Changes to books are made one after the other, and to what is saved by then:
   // another tab, or a quick second tap, may have changed it.
   const line = useRef(Promise.resolve())
@@ -360,7 +356,7 @@ export function App() {
     return done
   }
   const drive = useDrive({ data, refresh, inTurn, tell: (text) => (setTrouble(''), setToast({ text })), fail: setTrouble })
-  const { openBook, sortRecipes, startBook, nameBook, deleteBook, chooseRecipes, takeOut, styleSlot, saveStyle, wear, deleteStyle, byId, setBinder, madePdf, filed } = useShelf({ at, typing, records, books, binders, styles, wears, shares, here, main, keep, inTurn, setData, setOpen, setTrouble })
+  const { openBook, sortRecipes, startBook, nameBook, deleteBook, chooseRecipes, takeOut, styleSlot, saveStyle, wear, deleteStyle, byId, setBinder, madePdf, filed } = useShelf({ at, typing, records, books, binders, styles, wears, shares, here, main, savedNow, keep, inTurn, setData, setOpen, setTrouble })
   async function openCopy(file) {
     try {
       const copy = readCopy(await file.text())

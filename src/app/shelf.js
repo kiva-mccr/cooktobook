@@ -5,12 +5,13 @@ import { freeName, usualStyle } from '../book/style.js'
 import { all, idOf, isIn, titleOf, withBook } from './books.js'
 import { useStyle } from './book.jsx'
 import { go } from './place.js'
+import { oneAtATime } from './one-at-a-time.js'
 import { recall } from './remember.js'
 import { counted } from './select.jsx'
 import { load, update } from './store.js'
 
 /** All that can be done to books, styles and binders. */
-export function useShelf({ at, typing, records, books, binders, styles, wears, shares, here, main, keep, inTurn, setData, setOpen, setTrouble }) {
+export function useShelf({ at, typing, records, books, binders, styles, wears, shares, here, main, savedNow, keep, inTurn, setData, setOpen, setTrouble }) {
   const binder = binders[here.id]
   function openBook(id) {
     setOpen(id)
@@ -20,13 +21,13 @@ export function useShelf({ at, typing, records, books, binders, styles, wears, s
   }
   const keepBooks = (change, said, { binders, worn, undo } = {}) =>
     inTurn(async () => {
-      const latest = await load().catch(() => ({ books }))
+      const latest = await savedNow()
       return keep({ books: change(latest.books), binders, ...(worn && { wears: { ...latest.wears, ...worn } }) }, said, undo)
     })
   /** Puts recipes in a book or takes them out. `moves` are pairs of a key and whether it is in. */
   const sortRecipes = (moves, id, said) =>
     inTurn(async () => {
-      const latest = await load().catch(() => ({ records }))
+      const latest = await savedNow()
       const changed = moves.flatMap(([key, on]) => latest.records.filter((r) => r.key === key && isIn(r, id) !== on).map((r) => withBook(r, id, on)))
       return keep({ records: changed }, said, () => sortRecipes(moves.map(([key, on]) => [key, !on]), id, 'Undone.'))
     })
@@ -40,7 +41,7 @@ export function useShelf({ at, typing, records, books, binders, styles, wears, s
   async function deleteBook() {
     const at = books.findIndex((b) => b.id === here.id)
     const back = async () => {
-      const stopped = shares[here.id] && !(await load().catch(() => ({ shares }))).shares[here.id]
+      const stopped = shares[here.id] && !(await savedNow()).shares[here.id]
       if (!(await keepBooks((list) => list.toSpliced(at, 0, here), stopped ? 'Put back. Its friends link has stopped, so make a new one.' : 'Put back.', { binders: { [here.id]: binder }, worn: wears[here.id] && { [here.id]: wears[here.id] } }))) return
       openBook(here.id)
       main.current?.focus({ preventScroll: true })
@@ -62,13 +63,11 @@ export function useShelf({ at, typing, records, books, binders, styles, wears, s
   // Fonts of styles still being made, also in another tab.
   const draftFonts = () => Object.keys(localStorage).filter((name) => name.startsWith('typing style ')).flatMap((name) => recall(name)?.font?.files ?? [])
   const savingStyle = useRef(false)
-  async function saveStyle(draft) {
-    if (savingStyle.current) return
-    savingStyle.current = true
+  function saveStyle(draft) {
     // Another tab may be making a new style from the same draft.
     const style = at.id ? draft : { ...draft, id: crypto.randomUUID() }
-    await inTurn(async () => {
-      const latest = await load().catch(() => ({ styles, binders }))
+    return oneAtATime(savingStyle, () => inTurn(async () => {
+      const latest = await savedNow()
       const others = latest.styles.filter((s) => s.id !== style.id)
       const free = freeName(style.name.trim() || 'My style', others.map((s) => s.name))
       const made = { ...style, name: free, changed: new Date().toISOString() }
@@ -79,8 +78,7 @@ export function useShelf({ at, typing, records, books, binders, styles, wears, s
       go('book')
       const printed = Object.values(latest.binders).flatMap((b) => [b.now?.look.style, b.made?.look.style])
       keepFonts([...[...list, ...printed].flatMap((s) => s?.font?.files ?? []), ...draftFonts()]).catch(() => {}) // Only tidying up.
-    }).catch(() => {})
-    savingStyle.current = false
+    })).catch(() => {})
   }
   // Not through keep(), which would take away the Undo of what was done just before.
   const wear = (style) =>
@@ -94,7 +92,7 @@ export function useShelf({ at, typing, records, books, binders, styles, wears, s
     })
   const deleteStyle = (style) =>
     inTurn(async () => {
-      const { styles: list, wears: worn } = await load().catch(() => ({ styles, wears }))
+      const { styles: list, wears: worn } = await savedNow()
       // Or a binder printed in it would dress its book in it again.
       const bare = Object.keys(worn).filter((id) => worn[id] === style.id)
       const all = (name) => Object.fromEntries(bare.map((id) => [id, name]))
@@ -113,7 +111,7 @@ export function useShelf({ at, typing, records, books, binders, styles, wears, s
   // have changed it, and Undo must bring back what was saved by then.
   const setBinder = (parts, said) =>
     inTurn(async () => {
-      const { binders: latest } = await load().catch(() => ({ binders }))
+      const { binders: latest } = await savedNow()
       const before = latest[here.id]
       const back = () => keep({ binders: { [here.id]: before } }, 'Undone.')
       return keep({ binders: { [here.id]: { now: null, made: null, changed: new Date().toISOString(), ...before, ...parts } } }, said, said && back)

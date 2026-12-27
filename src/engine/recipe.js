@@ -1,7 +1,7 @@
 // Notes: recipe.js.md
 import * as v from 'valibot'
 import { noChoices, pickFor, reweigh, withMatches } from './check.js'
-import { parseLine } from './parse-line.js'
+import { parseLine, partNames } from './parse-line.js'
 import { measureNames, weigh } from './weigh.js'
 
 const text = v.string()
@@ -40,7 +40,7 @@ const Ingredient = v.strictObject({
   link: v.optional(filled),
   ingredient: text,
   preparation: text,
-  marks: v.array(v.strictObject({ part: v.picklist(['quantity', 'unit', 'brand', 'ingredient', 'preparation']), start: v.pipe(v.number(), v.integer()), end: v.pipe(v.number(), v.integer()) })),
+  marks: v.array(v.strictObject({ part: v.picklist(partNames), start: v.pipe(v.number(), v.integer()), end: v.pipe(v.number(), v.integer()) })),
   match: v.nullable(filled), // the table entry it was weighed with
   grams: amount,
   gramsMax: amount,
@@ -183,6 +183,8 @@ export function putSwap(book, on, { text = '', make, was, rows: read = [] }, cho
   return { ...book, ingredients: rows.map((row, i) => ({ ...row, order: i + 1 })) }
 }
 
+/** Texts as notes on the whole recipe. */
+export const storiesOf = (texts, recipeId) => texts.map((text) => ({ id: newId(), recipeId, on: null, kind: 'story', text }))
 const numbered = (rows) => rows.map((row, i) => ({ ...row, order: i + 1 }))
 const isTitle = (row) => row.reason === 'heading'
 

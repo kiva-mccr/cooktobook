@@ -1,6 +1,7 @@
 // Notes: links.js.md
 import { slug } from '../engine/recipe.js'
 import { idOf, titleOf } from './books.js'
+import { same } from '../engine/same.js'
 
 /** The same records, with each link pointing at a recipe that exists, under its title of now. */
 export function findLinks(records) {
@@ -16,7 +17,7 @@ export function findLinks(records) {
       const to = byKey.get(link) ?? byTitle.get(slug(row.original))
       return to && to.key !== record.key ? { ...rest, original: titleOf(to), link: to.key } : rest
     })
-    return JSON.stringify(found) === JSON.stringify(ingredients) ? record : { ...record, book: { ...record.book, ingredients: found } }
+    return same(found, ingredients) ? record : { ...record, book: { ...record.book, ingredients: found } }
   })
 }
 

@@ -6,6 +6,7 @@ import { isDrink, isWhole } from '../engine/recipe.js'
 import { measureNames } from '../engine/weigh.js'
 import { idOf } from './books.js'
 import { wholeBook } from './store.js'
+import { same } from '../engine/same.js'
 
 const Pages = v.strictObject({
   look: v.strictObject({ style: Style, paper: v.picklist(['us-letter', 'a4']), notes: v.array(v.picklist(['story', 'tip', 'warning'])), sections: v.optional(v.picklist(sectionKinds), 'none'), units: v.optional(Units) }),
@@ -43,7 +44,6 @@ function contentsOf(sheets) {
   for (const { title, chapter } of Object.values(sheets)) chapters.set(chapter, [...(chapters.get(chapter) ?? []), title])
   return new Map([...chapters].map(([name, titles]) => [name, titles.sort(byName)]))
 }
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 const measuresOf = (sheets) => Object.values(sheets).map(({ title, measures, kind }) => ({ title, measures, ...(kind && { kind }) })).sort((a, b) => byName(a.title, b.title))
 
 /**

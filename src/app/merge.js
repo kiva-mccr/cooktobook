@@ -1,5 +1,6 @@
 // Notes: merge.js.md
 import { fields, freeId, inOrder, isWhole, newId } from '../engine/recipe.js'
+import { ownEntry } from '../engine/check.js'
 import { rename } from './backup.js'
 import { all, booksOf, first, idOf, titleOf, usualName } from './books.js'
 import { freeName } from '../book/style.js'
@@ -172,7 +173,7 @@ export function merge(mine, sheet, seen, { missing } = {}) {
     }
     return result
   }
-  const own = Object.entries(settings('own')).map(([name, grams]) => ({ names: [name], grams, amount: 1, unit: 'cup', liquid: true }))
+  const own = Object.entries(settings('own')).map(([name, grams]) => ownEntry(name, grams))
   const brands = settings('brands')
   // An app from before there were friends may have made the spreadsheet anew.
   const friends = sheet.knowsFriends ? settings('friends') : { ...sheet.friends, ...mine.friends }
