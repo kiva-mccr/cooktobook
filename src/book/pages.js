@@ -36,9 +36,10 @@
 //   under the baking step, is only there for a batch.
 import * as v from 'valibot'
 import { bakingFor } from '../engine/baking.js'
-import { scaleOf, withMetric } from '../engine/metric.js'
+import { from, scaleOf, to, withMetric } from '../engine/metric.js'
 import { formatMl, formatOz, isMetricPour, isPourUnit, toMl } from '../engine/pour.js'
-import { inOrder, isDrink, withSwaps } from '../engine/recipe.js'
+import { inOrder, isDrink, rulesOf, withSwaps } from '../engine/recipe.js'
+import { scaleStep } from '../engine/scale-step.js'
 import { formatNumber, scaleLine, spoonFlags } from '../engine/scale.js'
 import { formatWeight, measureNames } from '../engine/weigh.js'
 import { isRightToLeft } from './letters.js'
@@ -97,7 +98,9 @@ export function wordsOf(recipe, rows, { oven } = usualUnits) {
   const words = (text) => withFractions(measured(text))
   /** The same for a line from batchLine(). */
   const inLine = (line) => ({ ...line, before: words(line.before), after: words(line.after) })
-  return { measured, words, inLine }
+  /** The same for a step from batchStep(). */
+  const inStep = ({ text, flag }) => ({ text: words(text), ...(flag && { flag: words(flag) }) })
+  return { measured, words, inLine, inStep }
 }
 
 export const { compare: byName } = new Intl.Collator('en', { sensitivity: 'base', numeric: true })
@@ -168,9 +171,19 @@ export function batchLine(line, batch, { units = usualUnits, measures } = {}) {
   return shown.alone ? { ...shown, flag: withFractions(flag.replace(spoonFlags, '')) } : shown
 }
 
+/** What a step says in a batch: { text }, and `flag` when an amount in it is not scaled. New amounts are bold. */
+export function batchStep(text, recipe, ingredients, batch) {
+  if (batch === 1) return { text }
+  const { parts, left } = scaleStep(text, ingredients, batch, rulesOf(recipe))
+  return {
+    text: parts.map((part) => (part.text ? from + part.text + to : part)).join(''),
+    ...(left.length > 0 && { flag: `${left.map((amount) => `“${amount}”`).join(' and ')} ${left.length > 1 ? 'are' : 'is'} as first written.` }),
+  }
+}
+
 const batchNames = { 0.5: 'Half batch', 1.5: 'One and a half batches', 2: 'Double batch', 3: 'Triple batch' }
 export const batchName = (batch) => batchNames[batch] ?? `${formatNumber(batch)} × the recipe`
-export const batchNote = 'Only the ingredient list is scaled. Pan size, times and amounts in the method or notes are as first written.'
+export const batchNote = 'Bold amounts in the method are for this batch too. Pan size, times and amounts in the notes are as first written.'
 /** What to do differently in the oven for a batch (see engine/baking.js), or null. */
 export const batchBaking = (recipe, steps, ingredients, batch, measured) =>
   isDrink(recipe) ? null : bakingFor({ title: recipe.title, steps: inOrder(steps), ingredients: ingredients.filter((line) => !line.swap).map((line) => line.original) }, batch, measured)
@@ -258,7 +271,7 @@ export function bookPages(book, options = {}) {
       .sort((a, b) => byName(a.title, b.title))
       .map((r) => {
         const ownNotes = book.notes.filter((n) => n.recipeId === r.id)
-        const { measured, words, inLine } = wordsOf(r, [...rows(book.ingredients, r.id), ...rows(book.steps, r.id), ...ownNotes], settings.units)
+        const { measured, words, inLine, inStep } = wordsOf(r, [...rows(book.ingredients, r.id), ...rows(book.steps, r.id), ...ownNotes], settings.units)
         const bakingOf = () => {
           const baking = batchBaking(r, rows(book.steps, r.id), rows(book.ingredients, r.id), batch ?? 1, measured)
           return baking && { baking }
@@ -273,7 +286,7 @@ export function bookPages(book, options = {}) {
           facts: [['Makes', batchYield(r.yield, batch ?? 1)], ['Prep', r.prepTime], ['Cook', r.cookTime]].filter(([, value]) => value).map(([name, value]) => [name, measured(value)]),
           ingredients: linesOf(r, inLine),
           ...bakingOf(),
-          steps: rows(book.steps, r.id).map(({ id, section, text }) => ({ id, section, text: words(text) })),
+          steps: rows(book.steps, r.id).map(({ id, section, text }) => ({ id, section, ...inStep(batchStep(text, r, rows(book.ingredients, r.id), batch ?? 1)) })),
           notes: ownNotes.filter((n) => kinds.includes(n.kind)).map(({ on, kind, text }) => ({ on, kind, text: words(text) })),
         }
       }),

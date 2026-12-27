@@ -6,7 +6,7 @@
 //   the recipe, so the heading above the ingredients names it too.
 import { Fragment } from 'preact'
 import { useState } from 'preact/hooks'
-import { batchBaking, batchLine, batchName, batchNote, batchYield, withFractions, wordsOf } from '../book/pages.js'
+import { batchBaking, batchLine, batchName, batchNote, batchStep, batchYield, withFractions, wordsOf } from '../book/pages.js'
 import { from as opens, to as closes } from '../engine/metric.js'
 import { parseLine } from '../engine/parse-line.js'
 import { inOrder, isDrink, withSwaps } from '../engine/recipe.js'
@@ -87,7 +87,7 @@ export function Recipe({ book, from = [], look, binder, styles, wears, books, in
   const own = readSize(typedSize)
   const batch = size === 'other' ? own ?? 1 : Number(size.slice(1))
   const [units, setUnits] = useState(myUnits)
-  const { measured, words, inLine } = wordsOf(recipe, [...book.ingredients, ...book.steps, ...notes], units)
+  const { measured, words, inLine, inStep } = wordsOf(recipe, [...book.ingredients, ...book.steps, ...notes], units)
   const inBatch = (line) => ({ ...inLine(batchLine(line, batch, { units, measures: recipe.measures })), original: line.original })
   const lines = withSwaps(book.ingredients).map(({ line, swaps }) => ({ ...inBatch(line), swaps }))
   const waiting = book.ingredients.filter((i) => i.status === 'flagged').length
@@ -144,9 +144,10 @@ export function Recipe({ book, from = [], look, binder, styles, wears, books, in
         <section>
           <h2>Method</h2>
           <ol>
-            {steps.map((step) => (
+            {steps.map((step) => ({ ...step, ...inStep(batchStep(step.text, recipe, book.ingredients, batch)) })).map((step) => (
               <li key={step.id}>
-                <p><Words text={words(step.text)} /></p>
+                <p><Words text={step.text} /></p>
+                {step.flag && <p class="flag check"><Words text={step.flag} /></p>}
                 {notesOn(step.id)}
                 {baking?.on === step.id && <Baking baking={baking} />}
               </li>
