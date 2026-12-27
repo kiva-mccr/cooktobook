@@ -93,6 +93,8 @@ test('connecting to Dropbox asks for our own folder only, and stays connected', 
   expect(location.search).toBe('')
   expect(dropbox.tab('Recipes').flat()).toContain('Soup')
   expect(dropbox.files.map((f) => f.path)).toEqual(['/Crumbmark recipes.xlsx'])
+  open('/#places')
+  expect((await screen.findByRole('link', { name: 'Open the spreadsheet' })).href).toBe('https://www.dropbox.com/home/Apps/Crumbmark')
   // Another day, in another tab.
   sessionStorage.clear()
   await add('Tea')
