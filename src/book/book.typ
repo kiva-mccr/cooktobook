@@ -142,8 +142,8 @@
   },
 )
 
-// Where to find a recipe: its page, or its chapter in a binder.
-#let place-of(id) = if bound { context str(locate(anchor(id)).page()) } else { recipes.at(id).chapter }
+// Where to find a recipe: its page, or its chapter in a binder. A recipe that is not printed has no page.
+#let place-of(id) = if bound { if recipes.at(id).print { context str(locate(anchor(id)).page()) } } else { recipes.at(id).chapter }
 #let linked(id, body) = if id != none and recipes.at(id).print { link(anchor(id), body) } else { body }
 #let entry(id, title, place: true) = linked(id, block(width: 100%, below: 0.85em, {
   run(title)

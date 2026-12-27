@@ -85,6 +85,23 @@ test('a worker that holds too much memory is replaced, but not before the PDF of
   expect(workers.length).toBe(3)
 })
 
+test('pages nobody waits for are dropped, but never other work', async () => {
+  const { makePages, makePdf } = await import('../src/book/pdf.js')
+  background.stopPages()
+  makePages.mockReturnValue(new Promise(() => {}))
+  makePdf.mockResolvedValue(7)
+  background.makePages({}, {}, false)
+  await vi.waitFor(() => expect(makePages).toHaveBeenCalled())
+  const pdf = background.makePdf({}, {})
+  background.stopPages()
+  expect(workers.length).toBe(1)
+  expect(await pdf).toBe(7)
+  background.stopPages()
+  expect(workers[0].gone).toBe(true)
+  expect(await background.makePdf({}, {})).toBe(7)
+  expect(workers.length).toBe(2)
+})
+
 test('a worker that dies is not waited for', async () => {
   const { makePdf } = await import('../src/book/pdf.js')
   makePdf.mockReturnValue(new Promise(() => {}))

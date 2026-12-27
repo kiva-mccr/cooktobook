@@ -1,6 +1,6 @@
 // Notes: own-pages.jsx.md
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { makePages } from '../book/background.js'
+import { makePages, stopPages } from '../book/background.js'
 import { FontProblem } from '../book/own-fonts.js'
 
 const names = { title: 'Title', contents: 'Contents', chapter: 'Chapter', recipe: 'Recipe', index: 'Index' }
@@ -17,6 +17,15 @@ export function OwnPages({ have, onHave, book, options, children }) {
   const run = useRef({ version: 0, going: false }).current
   const bookText = useMemo(() => wanted && JSON.stringify(book), [wanted, book])
 
+  /** Shows these pages, and of the last ones only those named in `keep`. */
+  function put(made, keep = []) {
+    const next = made.map(({ name, picture }) => ({ name, url: URL.createObjectURL(picture) }))
+    setPages((last = []) => {
+      const all = [...last.filter(({ name }) => keep.includes(name)), ...next]
+      return Object.keys(names).flatMap((name) => all.filter((page) => page.name === name))
+    })
+  }
+
   async function make() {
     if (run.going) return
     run.going = true
@@ -24,12 +33,23 @@ export function OwnPages({ have, onHave, book, options, children }) {
       run.done = run.version
       const show = (next) => !run.closed && setState({ busy: true, ...next })
       try {
-        const made = await makePages(latest.current.book, latest.current.options, (share) => show(share < 1 && { share }))
+        const { book, options } = latest.current
+        const made = await makePages(book, options, true, (share) => show(share < 1 && { share }))
         if (run.closed) break
-        setPages(made.map(({ name, picture }) => ({ name, url: URL.createObjectURL(picture) })))
-        show({ busy: run.done !== run.version })
+        const numbered = options.binding === 'bound'
+        // Until the page numbers are known, the last lists stay.
+        put(made, numbered ? ['contents', 'index'] : [])
         onHave()
+        if (numbered && run.done === run.version) {
+          run.slow = true
+          const all = await makePages(book, options, false)
+          run.slow = false
+          if (run.closed) break
+          put(all)
+        }
+        show({ busy: run.done !== run.version })
       } catch (error) {
+        run.slow = false
         console.error(error)
         show({
           busy: run.done !== run.version,
@@ -50,8 +70,20 @@ export function OwnPages({ have, onHave, book, options, children }) {
     const timer = setTimeout(make, run.version > 1 ? 400 : 0)
     return () => clearTimeout(timer)
   }, [wanted, bookText, JSON.stringify(options)])
-  useEffect(() => () => pages?.forEach(({ url }) => URL.revokeObjectURL(url)), [pages])
-  useEffect(() => () => (run.closed = true), [])
+  const shown = useRef([])
+  useEffect(() => {
+    for (const { url } of shown.current) if (!pages?.some((page) => page.url === url)) URL.revokeObjectURL(url)
+    shown.current = pages ?? []
+  }, [pages])
+  useEffect(
+    () => () => {
+      run.closed = true
+      // The style maker needs the typesetter next, and would wait for seconds.
+      if (run.slow) stopPages()
+      for (const { url } of shown.current) URL.revokeObjectURL(url)
+    },
+    [],
+  )
 
   const { busy, share, trouble } = state
   if (pages && !trouble) {

@@ -55,8 +55,15 @@ async function ask(task, args, onProgress) {
   })
 }
 
+/** Gives up on pages nobody is looking at any more, unless something else is being made too. They never arrive. */
+export function stopPages() {
+  if (!waiting.size || [...waiting.values()].some(({ message }) => message.task !== 'makePages')) return
+  waiting.clear()
+  drop()
+}
+
 // What these return is described in pdf.js.
 export const makePdf = (book, options, onProgress) => ask('makePdf', [book, options], onProgress)
-export const makePages = (book, options, onProgress) => ask('makePages', [book, options], onProgress)
+export const makePages = (book, options, quick, onProgress) => ask('makePages', [book, options, quick], onProgress)
 export const makePicture = (book, options, onProgress) => ask('makePicture', [book, options], onProgress)
 export const familyOf = (files, onProgress) => ask('familyOf', [files], onProgress)

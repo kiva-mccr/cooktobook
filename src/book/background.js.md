@@ -9,3 +9,4 @@ Asks the background worker for PDFs and pages, so the screen never freezes meanw
 - After a failure the worker is thrown away too, because what broke may have broken the typesetter. Only that request fails, the others start again in a new worker. A font problem is only about that font, so there the worker stays.
 - An error loses its class on the way here, so a FontProblem is made again.
 - The wait for the offline part is here, because a worker cannot see it, and is only covered by it when it starts later.
+- `stopPages` throws the worker away too, because Typst cannot be stopped halfway. Pages asked for then never arrive, so only a screen that closes may call it.

@@ -380,7 +380,13 @@ test.each([
   ['bound', 'list', ['title', 'contents', 'chapter', 'recipe', 'index']],
 ])('pages to look at before printing: %s, chapter pages %s', async (binding, sections, names) => {
   const options = { title: 'The Kitchen Binder', binding, sections }
-  const { places } = await setPages(sampleBook(), options)
+  const { places } = await setPages(sampleBook(), options, false)
+  // The quick ones are the same pages, but page numbers in lists need the whole book.
+  const quick = await setPages(sampleBook(), options, true)
+  const sure = names.filter((name) => binding === 'binder' || !['contents', 'index'].includes(name))
+  expect(Object.keys(quick.places)).toEqual(sure)
+  for (const name of sure.filter((name) => name !== 'index')) expect(quick.places[name]).toBe(places[name])
+  expect(quick.whole.length).toBeLessThan((await setPages(sampleBook(), options, false)).whole.length)
   expect(Object.keys(places)).toEqual(names)
   const pages = await print(options)
   const says = {

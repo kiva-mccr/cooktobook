@@ -60,8 +60,8 @@ function inTurn(work) {
   return done
 }
 
-async function typeset(book, options, onProgress, make) {
-  const pages = bookPages(book, options)
+async function typeset(book, options, onProgress, make, trim = (pages) => pages) {
+  const pages = trim(bookPages(book, options))
   const style = settingsOf(pages.settings.style)
   const { style: _, ...settings } = pages.settings // its name is not printed
   // Korean can also be stored in loose parts, which the fonts do not have.
@@ -131,19 +131,32 @@ function shown(marks, { contents, measuring, chapters }) {
   }
 }
 
-/** Returns the whole book in Typst's own format, and where its `places` are: { name: page number }. */
-export const setPages = (book, options, onProgress) =>
-  typeset(book, options, onProgress, (compiler, pages) =>
+/** Only the first recipe is typeset, and the lists still name them all. */
+function onlyFirst(pages) {
+  const [first] = pages.chapters.flatMap((chapter) => chapter.recipes)
+  const chapters = pages.chapters.map((chapter) => ({ ...chapter, recipes: chapter.recipes.map((r) => ({ ...r, print: r === first })) }))
+  return { ...pages, chapters }
+}
+
+/**
+ * Returns the book in Typst's own format, and where its `places` are: { name: page number }.
+ * `quick` typesets only the first recipe, and leaves out the pages that need the page numbers of the others.
+ */
+export const setPages = (book, options, quick, onProgress) => {
+  const make = (compiler, pages) =>
     compiler.runWithWorld({ mainFilePath: '/book.typ' }, async (world) => {
       const whole = checked(await world.vector({ diagnostics: 'full' }))
       const [marks] = await world.query({ selector: '<places>', field: 'value' })
-      return { whole, places: shown(marks, pages) }
-    }),
-  )
+      const { contents, index, ...places } = shown(marks, pages)
+      const numbered = quick && pages.settings.binding === 'bound'
+      return { whole, places: numbered ? places : shown(marks, pages) }
+    })
+  return typeset(book, options, onProgress, make, quick ? onlyFirst : undefined)
+}
 
-/** Returns pictures of a few pages of a whole book, in order: [{ name, picture }]. */
-export async function makePages(book, options, onProgress) {
-  const { whole, places } = await setPages(book, options, onProgress)
+/** Returns pictures of a few pages of a book, in order: [{ name, picture }]. `quick` is explained at setPages. */
+export async function makePages(book, options, quick, onProgress) {
+  const { whole, places } = await setPages(book, options, quick, onProgress)
   return (await getRenderer()).runWithSession({ format: 'vector', artifactContent: whole }, async (session) => {
     const sizes = session.retrievePagesInfo()
     const pictures = []

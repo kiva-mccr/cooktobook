@@ -13,4 +13,4 @@ Makes the PDF, the sample page and pages to look at before printing, in the brow
 - Everything asked of Typst waits in one line: a page being made reads /book.json, which the next one replaces.
 - The script Typst puts in its pictures is left out: it is not valid inside an image, which then stays blank.
 - The sample page is a picture (SVG) of the same pages the PDF would have.
-- For a few pages of a book the whole book is typeset, or the page numbers would be wrong. Typst remembers that work, so the PDF after it is quick.
+- To look at a few pages, only the first recipe is typeset. The lists of a bound book need the page numbers of all recipes, so for those the whole book is. Typst remembers that work, so the PDF after it is quick.
