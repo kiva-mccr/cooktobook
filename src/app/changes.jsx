@@ -6,6 +6,7 @@ import { titleOf } from './books.js'
 import { linkedFrom, linkedStraight } from './links.js'
 import { FirstTime, MakeButton, useMaker, Waiting } from './maker.jsx'
 import { wholeBook } from './store.js'
+import { same } from '../engine/same.js'
 
 const chapterName = (name) => name || 'your binder'
 const listed = (names) => names.filter(Boolean).join(', ')
@@ -86,7 +87,7 @@ export function Changes({ own, linked = [], binder, onMade, onFiled }) {
   // A recipe changed in another tab: the finished PDF is out of date.
   const seen = useRef(records)
   useEffect(() => {
-    if (seen.current !== records && JSON.stringify(seen.current) !== JSON.stringify(records)) maker.again()
+    if (seen.current !== records && !same(seen.current, records)) maker.again()
     seen.current = records
   }, [records])
 

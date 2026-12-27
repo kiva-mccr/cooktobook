@@ -3,7 +3,6 @@ import { cutOut, parseLine, saidAs } from './parse-line.js'
 import { afterIngredient, entryName, isCookedGrain, isRawGrain, plainEntry, saysFlakes, seaSalt, weigh, withoutBrand } from './weigh.js'
 import table from './weights.json' with { type: 'json' }
 
-export const partNames = ['quantity', 'unit', 'brand', 'ingredient', 'preparation']
 export const noChoices = { picks: {}, own: [] }
 
 // Reasons that picking a match can settle.
@@ -122,12 +121,13 @@ export function pick(choices, line, name) {
   return { ...choices, picks, own: choices.own.filter((e) => isOwnSalt(e) || Object.values(picks).includes(e.names[0])) }
 }
 
+/** The user's own weight of a cup, as an entry like those in the table. */
+export const ownEntry = (name, grams) => ({ names: [name], grams, amount: 1, unit: 'cup', liquid: true })
 /** Adds the user's own weight of a cup and picks it for this line. */
 export function addOwn(choices, line, grams) {
   // Recipes can each have their own salt, so its name says which one it is.
   const name = `${pickKey(line)}${isSalt(line) ? ` ${grams}` : ''}${ownMark}`
-  const entry = { names: [name], grams, amount: 1, unit: 'cup', liquid: true }
-  return pick({ ...choices, own: [...choices.own.filter((e) => e.names[0] !== name), entry] }, line, name)
+  return pick({ ...choices, own: [...choices.own.filter((e) => e.names[0] !== name), ownEntry(name, grams)] }, line, name)
 }
 export const ownMark = ' (my own weight)'
 const isOwnSalt = (entry) => saltWord.test(entry.names[0])

@@ -2,6 +2,8 @@
 import { convertUnit, extractMeasurements, parseIngredient, unitsOfMeasure } from 'parse-ingredient'
 import { findBrand } from './brands.js'
 
+export const partNames = ['quantity', 'unit', 'brand', 'ingredient', 'preparation']
+
 const count = (short, plural, alternates = []) => ({ short, plural, alternates, type: 'count' })
 
 const more = (id, alternates) => ({ ...unitsOfMeasure[id], alternates: [...unitsOfMeasure[id].alternates, ...alternates] })

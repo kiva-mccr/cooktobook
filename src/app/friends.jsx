@@ -6,6 +6,7 @@ import { lastSeen, look, tokenOf } from './friends.js'
 import { CopyToApp, PasteLink } from './paste.jsx'
 import { Recipe } from './recipe.jsx'
 import { counted } from './select.jsx'
+import { LinkField, Rights, StoriesTick, useCopy } from './share-parts.jsx'
 
 export const People = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -120,11 +121,10 @@ export function ShareBook({ book, share, stories: any, usual, drive, onChange })
   const [ticked, setTicked] = useState(false)
   const stories = share?.stories ?? ticked // Another device may change it.
   useEffect(() => share && setBy(share.by), [share?.by])
-  const [said, setSaid] = useState('')
   const { on, service, signedIn, busy, moved, many } = drive
   const here = Boolean(share && on)
   const link = here && location.href.split('#')[0] + linkTo('friend', tokenOf(share.url))
-  const copy = () => navigator.clipboard.writeText(link).then(() => setSaid('Copied. Paste it in a message.'), () => setSaid('The browser did not allow copying. Select the link and copy it.'))
+  const { copy, said, setSaid } = useCopy(link)
   const change = (parts) => here && onChange(parts)
   const able = on && service.sharing
   const ready = signedIn && !moved && !many
@@ -140,19 +140,17 @@ export function ShareBook({ book, share, stories: any, usual, drive, onChange })
       )}
       {able && (
         <>
-          <p class="soft narrow"><strong>Before you share:</strong> share only recipes that are yours to share. A list of ingredients is fine; wording copied from a book or website needs the owner’s permission.</p>
+          <Rights />
           <label class="field narrow">
             Your name, for your friends
             <input type="text" maxLength={60} placeholder="Nora’s kitchen" value={by} onInput={(e) => setBy(e.target.value)} onChange={() => change({ by: by.trim() })} />
             <small>Not needed.</small>
           </label>
-          {any && <label class="tick"><input type="checkbox" checked={stories} onChange={() => (setTicked(!stories), change({ stories: !stories }))} /> Include notes marked as stories</label>}
+          {any && <StoriesTick checked={stories} onChange={() => (setTicked(!stories), change({ stories: !stories }))} />}
           {here && (
-            <div class="field narrow">
-              <label for="link">Friends link</label>
-              <input id="link" type="text" readOnly value={link} onFocus={(e) => e.target.select()} />
-              <small>Anyone who has it can look, so send it only to friends. The copy they see is in your own {service.name}. After you turn the link off, they keep only what they already opened.</small>
-            </div>
+            <LinkField label="Friends link" link={link}>
+              Anyone who has it can look, so send it only to friends. The copy they see is in your own {service.name}. After you turn the link off, they keep only what they already opened.
+            </LinkField>
           )}
           {ready ? (
             <div class="row">

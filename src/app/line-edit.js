@@ -1,6 +1,7 @@
 // Notes: line-edit.js.md
 import { reweigh, withMatches } from '../engine/check.js'
 import { fixed, newId, putHeading, putLine, readRow, reviseRecipe, rulesOf, swapParts, typedText, withSwaps } from '../engine/recipe.js'
+import { same } from '../engine/same.js'
 
 /** `id` is undefined for a new line. */
 export function openLine(book, list, id) {
@@ -52,7 +53,7 @@ export function applyEdit(book, form, choices) {
   const there = isThere(book, form)
   // What was read here was weighed with the cups that the recipe had then.
   const now = rulesOf(book.recipes[0])
-  const weighed = (one) => (one && rules && JSON.stringify(rules) !== JSON.stringify(now) && one.swap !== 'make' && !fixed.includes(one.reason) ? reweigh(one, { ...now, choices: known }) : one)
+  const weighed = (one) => (one && rules && !same(rules, now) && one.swap !== 'make' && !fixed.includes(one.reason) ? reweigh(one, { ...now, choices: known }) : one)
   const some = (all) => (there ? all.filter((one) => one.touched) : all)
   return putLine(book, { list, id, text: there && !said ? '' : text, row: there && !said ? undefined : weighed(row), swaps: some(swaps).map((swap) => ({ ...swap, rows: swap.rows?.map(weighed) })), notes: noted(some(notes)) }, known)
 }
@@ -70,7 +71,7 @@ export const isShort = (form) => (['ingredients', 'steps'].includes(form.list) &
  */
 export function carryOver(typing, old, book) {
   const [was, now] = [typedText(old), typedText(book)]
-  if (!typing?.text || JSON.stringify(typedText(typing.start ?? old)) !== JSON.stringify(was)) return typing
+  if (!typing?.text || !same(typedText(typing.start ?? old), was)) return typing
   const text = { ...typing.text }
   for (const name of Object.keys(now)) {
     if (now[name] === was[name] || text[name] === now[name]) continue

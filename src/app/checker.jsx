@@ -1,7 +1,8 @@
 // Notes: checker.jsx.md
 import { Fragment } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { addOwn, canMatch, leaveOut, ownMark, partNames, pick, pickFor, reweigh, search, setPart, suggest, withoutSalts, withSalts } from '../engine/check.js'
+import { addOwn, canMatch, leaveOut, ownMark, pick, pickFor, reweigh, search, setPart, suggest, withoutSalts, withSalts } from '../engine/check.js'
+import { partNames } from '../engine/parse-line.js'
 import { formatMl, formatOz, isMetricPour, toMl } from '../engine/pour.js'
 import { inOrder, rulesOf } from '../engine/recipe.js'
 import { entryName, formatGrams, weigh } from '../engine/weigh.js'

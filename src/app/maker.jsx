@@ -9,6 +9,9 @@ export const sheetCount = (pdf) => Number(new TextDecoder('latin1').decode(pdf).
 
 export const fileName = (title) => `${title.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'recipes'}.pdf`
 
+/** Forgets the file behind this address when another one takes its place. */
+export const useFreed = (url) => useEffect(() => () => url && URL.revokeObjectURL(url), [url])
+
 export function useMaker() {
   const [state, setState] = useState({}) // { step: 'getting' | 'setting' | 'ready' | 'failed', share, url, sheets }
   const [have, setHave] = useState() // undefined until it is known
@@ -17,7 +20,7 @@ export function useMaker() {
     haveTypst().then(setHave)
     return () => run.current++
   }, [])
-  useEffect(() => () => state.url && URL.revokeObjectURL(state.url), [state.url])
+  useFreed(state.url)
 
   const again = () => (run.current++, setState({}))
   /** Resolves to whether the PDF is there and still wanted. */

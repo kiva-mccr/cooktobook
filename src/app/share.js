@@ -25,6 +25,7 @@ async function through(bytes, stream) {
 const isUnit = (unit) => unit == null || Object.hasOwn(allUnits, unit)
 const canCount = ({ unit, size, also, status }) => [unit, size?.unit, also?.unit].every(isUnit) && (status !== 'poured' || isPourUnit(unit))
 
+export const brokenLink = 'This link is not complete. Ask for it again, and copy all of it.'
 const bare = ({ id, recipeId, order, link, ...row }) => row
 
 /** One recipe without its ids, ready to send. */
@@ -70,7 +71,7 @@ export async function unpack(packed, taken) {
     const bytes = Uint8Array.from(atob(packed.replace(/[^\w-]+$/, '').replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))
     data = JSON.parse(new TextDecoder().decode(await through(bytes, new DecompressionStream('deflate-raw'))))
   } catch {
-    throw new Error('This link is not complete. Ask for it again, and copy all of it.')
+    throw new Error(brokenLink)
   }
   return fromPlain(data, taken)
 }

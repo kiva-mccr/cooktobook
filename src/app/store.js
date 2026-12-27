@@ -1,22 +1,15 @@
 // Notes: store.js.md
-import { openDB } from 'idb'
+import { opener } from '../database.js'
 import { noChoices } from '../engine/check.js'
 import { all, first, usualName } from './books.js'
 import { usualStyle } from '../book/style.js'
 import { linksInside } from './links.js'
 import { recall } from './remember.js'
 
-let opening
-const open = () =>
-  (opening ??= openDB('cooktobook', 1, {
-    upgrade(db) {
-      db.createObjectStore('recipes', { keyPath: 'key' })
-      db.createObjectStore('settings')
-    },
-  }).catch((error) => {
-    opening = undefined
-    throw error
-  }))
+const open = opener('cooktobook', (db) => {
+  db.createObjectStore('recipes', { keyPath: 'key' })
+  db.createObjectStore('settings')
+})
 
 const channel = globalThis.BroadcastChannel && new BroadcastChannel('cooktobook')
 /** Calls back when another tab saved something. Returns a function to stop. */

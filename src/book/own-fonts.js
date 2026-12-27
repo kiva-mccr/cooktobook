@@ -1,15 +1,10 @@
 // Notes: own-fonts.js.md
-import { openDB } from 'idb'
+import { opener } from '../database.js'
 
 /** Its message is for the person, as it is. */
 export class FontProblem extends Error {}
 
-let opening
-const open = () =>
-  (opening ??= openDB('cooktobook-fonts', 1, { upgrade: (db) => db.createObjectStore('fonts') }).catch((error) => {
-    opening = undefined
-    throw error
-  }))
+const open = opener('cooktobook-fonts', (db) => db.createObjectStore('fonts'))
 
 export const hashOf = async (bytes) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((n) => n.toString(16).padStart(2, '0')).join('')
 /** Keeps a file and returns its hash. */

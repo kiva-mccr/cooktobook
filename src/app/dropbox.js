@@ -1,7 +1,7 @@
 // Notes: dropbox.js.md
 import { askedFor, home, leaving } from './away.js'
 import { keeper } from './remember.js'
-import { busy, firstOurs, offline, Overtaken, SignedOut, Trouble } from './trouble.js'
+import { busy, firstOurs, offline, Overtaken, SignedOut, Trouble, unlessMade } from './trouble.js'
 
 const clientId = import.meta.env.VITE_DROPBOX_APP_KEY ?? ''
 const path = '/CookToBook recipes.xlsx'
@@ -90,9 +90,7 @@ export const dropbox = {
   },
   async make(pass) {
     const { toExcel } = await excel()
-    await call(pass, 'filesUpload', { path, contents: await toExcel({}), mode: { '.tag': 'add' }, mute: true }).catch((error) => {
-      if (!(error instanceof Overtaken)) throw error // Another device was first, which is fine.
-    })
+    await call(pass, 'filesUpload', { path, contents: await toExcel({}), mode: { '.tag': 'add' }, mute: true }).catch(unlessMade)
   },
   async write(pass, { file, rev, others }, values) {
     const { toExcel } = await excel()

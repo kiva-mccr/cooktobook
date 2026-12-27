@@ -6,11 +6,12 @@ import { titleOf } from './books.js'
 import { CopyToApp } from './paste.jsx'
 import { Recipe } from './recipe.jsx'
 import { pack, unpack } from './share.js'
+import { LinkField, Rights, StoriesTick, useCopy } from './share-parts.jsx'
 
 export function Share({ book }) {
   const [stories, setStories] = useState(false)
   const [link, setLink] = useState('')
-  const [said, setSaid] = useState('')
+  const { copy, said, setSaid } = useCopy(link)
   useEffect(() => {
     let current = true
     setLink('')
@@ -21,17 +22,14 @@ export function Share({ book }) {
     )
     return () => (current = false)
   }, [book, stories])
-  const copy = () => navigator.clipboard.writeText(link).then(() => setSaid('Copied. Paste it in a message.'), () => setSaid('The browser did not allow copying. Select the link and copy it.'))
   return (
     <>
       <h1>Share {book.recipes[0].title}</h1>
-      <p class="soft narrow"><strong>Before you share:</strong> share only recipes that are yours to share. A list of ingredients is fine; wording copied from a book or website needs the owner’s permission.</p>
-      <div class="field narrow">
-        <label for="link">Link to this recipe</label>
-        <input id="link" type="text" readOnly value={link} onFocus={(e) => e.target.select()} />
-        <small>Whoever has it can read the recipe and add it to their own. The recipe is inside the link, so nothing is stored online, and a link you have sent cannot be taken back.</small>
-      </div>
-      {book.notes.some((n) => n.kind === 'story') && <label class="tick"><input type="checkbox" checked={stories} onChange={() => setStories(!stories)} /> Include notes marked as stories</label>}
+      <Rights />
+      <LinkField label="Link to this recipe" link={link}>
+        Whoever has it can read the recipe and add it to their own. The recipe is inside the link, so nothing is stored online, and a link you have sent cannot be taken back.
+      </LinkField>
+      {book.notes.some((n) => n.kind === 'story') && <StoriesTick checked={stories} onChange={() => setStories(!stories)} />}
       <div class="row">
         <button class="btn go" disabled={!link} onClick={copy}>Copy the link</button>
         <span role="status">{said}</span>

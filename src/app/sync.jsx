@@ -6,7 +6,9 @@ import { publish, startShare, stopShare } from './friends.js'
 import { waiting } from './merge.js'
 import { backFrom, nameOf, serviceOf, services } from './services.js'
 import { load, save } from './store.js'
-import { SignedOut, Trouble } from './trouble.js'
+import { messageOf, SignedOut } from './trouble.js'
+
+const notSignedIn = 'Signing in did not work. Try again.'
 
 const alone = (work) => (navigator.locks ? navigator.locks.request('cooktobook drive', work) : work())
 
@@ -141,7 +143,7 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
       otherAccount.current = error.otherAccount
       keep(serviceOf(error.otherAccount), null)
     }
-    if (!(quiet && error.passes)) fail(error instanceof Trouble ? error.message : usual)
+    if (!(quiet && error.passes)) fail(messageOf(error, usual))
   }
 
   /** Makes a friends link. It syncs first: another device may have made one. */
@@ -177,7 +179,7 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
       }
       return await run(plan, { missing })
     } catch (error) {
-      fail(error instanceof Trouble ? error.message : 'Signing in did not work. Try again.')
+      fail(messageOf(error, notSignedIn))
     }
   }
 
@@ -212,7 +214,7 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
       if (!fits) return answer.service !== service && letGo(answer.service)
       if (plan.what === 'move' && !(service.pass() && serviceOf(plan.to).pass())) return fail(`Connected to ${answer.service.name}. Choose “Move here” once more to go on.`)
       return run(plan)
-    }).catch((error) => fail(error instanceof Trouble ? error.message : 'Signing in did not work. Try again.'))
+    }).catch((error) => fail(messageOf(error, notSignedIn)))
   }, [data])
   useEffect(() => {
     if (service && !signedIn) service.prepare?.().catch(() => {})

@@ -1,19 +1,20 @@
 // Notes: found.js.md
 import { useRef, useState } from 'preact/hooks'
-import { makeRecipe, newId, slug, typedText } from '../engine/recipe.js'
+import { makeRecipe, newId, slug, storiesOf, typedText } from '../engine/recipe.js'
 import { sortPhoto } from '../engine/photo-text.js'
 import { isOn, regroup, sortText, titleOf as foundTitle, typedOf } from '../engine/sort-text.js'
 import { all, idOf, titleOf } from './books.js'
 import { isTyped } from './form.jsx'
 import { marksFor } from '../engine/unsure.js'
 import { go, linkTo, place } from './place.js'
+import { oneAtATime } from './one-at-a-time.js'
 import { recall, remember } from './remember.js'
 import { counted } from './select.jsx'
-import { load, newRecord } from './store.js'
+import { newRecord } from './store.js'
 import { readFile, Unreadable } from './word.js'
 
 /** What is waiting to be added, and everything that can happen to it. */
-export function useFound({ typing, records, choices, here, main, adding, keep, inTurn, setDraft, setToast, setTrouble }) {
+export function useFound({ typing, records, choices, here, main, adding, savedNow, keep, inTurn, setDraft, setToast, setTrouble }) {
   const [found, setFoundNow] = useState(() => typing.read('found')) // recipes brought in, not added yet
   const setFound = (recipes) => {
     setFoundNow(recipes)
@@ -147,15 +148,13 @@ export function useFound({ typing, records, choices, here, main, adding, keep, i
     typing.write('last', 'new')
     forgetFound()
     if (!book) return setDraft(null), go('add')
-    book.notes = notes.map((text) => ({ id: newId(), recipeId: book.recipes[0].id, on: null, kind: 'story', text }))
+    book.notes = storiesOf(notes, book.recipes[0].id)
     setDraft({ key: null, books, book, choices, from: { choices }, typed: true })
     go('check')
   }
-  async function addFound(recipes) {
-    if (adding.current) return
-    adding.current = true
-    await inTurn(async () => {
-      const latest = await load().catch(() => ({ records }))
+  const addFound = (recipes) =>
+    oneAtATime(adding, () => inTurn(async () => {
+      const latest = await savedNow()
       const taken = latest.records.map(idOf)
       // Another tab may have added some of them meanwhile.
       const there = new Set(latest.records.map((r) => slug(titleOf(r))))
@@ -164,7 +163,7 @@ export function useFound({ typing, records, choices, here, main, adding, keep, i
         const book = makeRecipe(typed, { taken, choices })
         const id = book.recipes[0].id
         taken.push(id)
-        return newRecord({ ...book, notes: notes.map((text) => ({ id: newId(), recipeId: id, on: null, kind: 'story', text })) }, here.id === all.id ? [] : [here.id])
+        return newRecord({ ...book, notes: storiesOf(notes, id) }, here.id === all.id ? [] : [here.id])
       })
       const waiting = added.filter((r) => r.book.ingredients.some((l) => l.status === 'flagged')).length
       const before = [typing.read('pasted'), typing.read('found by')]
@@ -178,8 +177,6 @@ export function useFound({ typing, records, choices, here, main, adding, keep, i
       if (!(await keep({ records: added }, said, added.length ? undo : undefined))) return
       forgetFound()
       go('recipes')
-    })
-    adding.current = false
-  }
+    }))
   return { found, setFound, photo, have, bring, bringFile, bringPhoto, stopReading, deleteFound, foundGone, checkFound, addFound }
 }

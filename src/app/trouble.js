@@ -21,3 +21,10 @@ export async function firstOurs(files, open) {
   }
   return null
 }
+
+/** For making the file: when another device was first, that is fine. */
+export const unlessMade = (error) => {
+  if (!(error instanceof Overtaken)) throw error
+}
+/** What to tell the user: what went wrong, or `usual` when that says nothing to them. */
+export const messageOf = (error, usual) => (error instanceof Trouble ? error.message : usual)

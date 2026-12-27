@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { makePicture } from '../book/background.js'
 import { FontProblem } from '../book/own-fonts.js'
 import { bookOf, sampleRecipe } from '../book/sample.js'
+import { useFreed } from './maker.jsx'
 
 let recipe
 export function Sample({ style, paper, binding, notes, units }) {
@@ -25,7 +26,7 @@ export function Sample({ style, paper, binding, notes, units }) {
     make()
     return () => (wanted = false)
   }, [options])
-  useEffect(() => () => state.url && URL.revokeObjectURL(state.url), [state.url])
+  useFreed(state.url)
 
   const { url, share, trouble } = state
   return (
