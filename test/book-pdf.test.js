@@ -196,10 +196,10 @@ test.each(['kitchen-legible', 'editorial'])('section pages: %s', async (style) =
   expect(names[names.indexOf('Breads') + 1]).toMatch(/^BREADS Banana bread/)
 
   const lists = await text({ binding: 'binder', sections: 'list' })
-  expect(lists).toHaveLength(plain.length)
-  expect(lists[2]).toBe('Breads Banana bread Overnight cinnamon rolls')
-  expect(lists[3]).toMatch(/^BREADS Banana bread/)
-  expect(lists.join(' ')).not.toContain('Contents')
+  expect(lists).toHaveLength(plain.length + 1)
+  expect(lists[2]).toMatch(/^Contents BREADS Banana bread Overnight cinnamon rolls BREAKFAST Buttermilk pancakes COOKIES/)
+  expect(lists[3]).toBe('Breads Banana bread Overnight cinnamon rolls')
+  expect(lists[4]).toMatch(/^BREADS Banana bread/)
 
   const bound = await text({ sections: 'list' })
   expect(bound[2]).toMatch(/^Contents.*Banana bread[. ]*5/)
@@ -211,7 +211,7 @@ test('a section page of a long chapter stays one page, and changed ones print th
   const book = sampleBook(titles.map((title) => ({ title, category: 'Vegetables, salads and things on the side' })))
   const options = { binding: 'binder', sections: 'list' }
   const pages = await print(options, book)
-  for (const title of titles) expect(pages[2].text).toContain(title)
+  for (const title of titles) expect(pages[3].text).toContain(title)
   const name = 'Vegetables, salads and things on the side'
   const alone = await print(
     {
@@ -221,14 +221,17 @@ test('a section page of a long chapter stays one page, and changed ones print th
         contents: [
           { name, titles },
           { name: 'Gone from the recipes', titles: ['Old one'] },
+          { name: 'Unchanged', titles: ['Same'] },
         ],
+        sections: [name, 'Gone from the recipes'],
         measuring: [],
         index: [],
       },
     },
     book,
   )
-  expect(alone.map((p) => p.text.trim())).toEqual(['Gone from the recipes Old one', pages[2].text.trim()])
+  expect(`${alone[0].text} ${alone[1].text}`).toMatch(/^ *Contents.*Salad 31.*Old one.*Same/s)
+  expect(alone.slice(2).map((p) => p.text.trim())).toEqual(['Gone from the recipes Old one', pages[3].text.trim()])
   const named = await print(
     { ...options, sections: 'name', only: { recipes: [], contents: [], sections: [name], measuring: [], index: [] } },
     book,
@@ -240,8 +243,8 @@ test('a chapter list longer than a page reads in order, and a very long word sta
   const titles = Array.from({ length: 80 }, (_, i) => `Salad ${i + 10}x`)
   const category = 'Weihnachtsplätzchenrezeptesammlung'
   const pages = await print({ binding: 'binder', sections: 'list' }, sampleBook(titles.map((title) => ({ title, category }))))
-  expect(pages[2].text).toContain(category)
-  expect(`${pages[2].text} ${pages[3].text}`.match(/Salad \d+x/g)).toEqual(titles)
+  const from = pages.findIndex((p) => p.text.trim().startsWith(category))
+  expect(`${pages[from].text} ${pages[from + 1].text}`.match(/Salad \d+x/g)).toEqual(titles)
 })
 
 test('awkward recipes print whole', async () => {
@@ -375,8 +378,7 @@ test('swaps print under their line, and a linked recipe says where it is', async
 test.each([
   ['binder', 'none', ['title', 'contents', 'recipe', 'index']],
   ['binder', 'name', ['title', 'contents', 'chapter', 'recipe', 'index']],
-  // Here the contents are on the chapter pages.
-  ['binder', 'list', ['title', 'chapter', 'recipe', 'index']],
+  ['binder', 'list', ['title', 'contents', 'chapter', 'recipe', 'index']],
   ['bound', 'list', ['title', 'contents', 'chapter', 'recipe', 'index']],
 ])('pages to look at before printing: %s, chapter pages %s', async (binding, sections, names) => {
   const options = { title: 'The Kitchen Binder', binding, sections }

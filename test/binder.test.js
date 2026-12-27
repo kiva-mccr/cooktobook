@@ -132,18 +132,49 @@ test('a page with only the name is needed once for each chapter', () => {
   })
 })
 
-test('a page with the recipes takes the place of the contents sheet', () => {
+test('chapter pages with the recipes come with one list of contents at the front', () => {
   const listed = wholeBinder(all, { ...look, sections: 'list' })
   const records = [edit(soup, { category: '' }), rolls, buns, record('Loaf', 'Breads')]
   const { contents, contentsOut, sections, sectionsOut, only, next } = binderChanges(listed, records)
   expect({ contents, contentsOut, sections, sectionsOut }).toEqual({
-    contents: [],
+    contents: ['Breads', 'Other recipes'],
     contentsOut: [],
     sections: ['Breads', 'Other recipes'],
     sectionsOut: ['Soups'],
   })
   expect(only.contents).toHaveLength(2)
-  expect(binderChanges(next, records)).toMatchObject({ print: [], sections: [], sectionsOut: [] })
+  expect(binderChanges(next, records)).toMatchObject({ print: [], contents: [], sections: [], sectionsOut: [] })
+  expect(binderChanges(listed, [])).toMatchObject({ contents: [], contentsOut: [''], sectionsOut: ['Breads', 'Soups'] })
+})
+
+test('the one list names every chapter, in the order of the binder', () => {
+  const listed = wholeBinder([...all, record('Zest', '')], { ...look, sections: 'list' })
+  const namesOf = ({ only }) => only.contents.map((c) => c.name)
+  // Buns was the first sheet, and its new chapter must not come first because of that.
+  const records = [edit(buns, { category: 'Pies' }), rolls, soup, record('Zest', '')]
+  const { only, next, sections } = binderChanges(listed, records)
+  expect(only.contents.map((c) => c.name)).toEqual(['Breads', 'Soups', 'Pies', 'Other recipes'])
+  expect(sections).toEqual(['Breads', 'Pies'])
+  expect(only.sections).toEqual(sections)
+  expect(namesOf(binderChanges(next, [...records, record('Ale', 'Drinks')]))).toEqual([
+    'Breads',
+    'Soups',
+    'Pies',
+    'Drinks',
+    'Other recipes',
+  ])
+})
+
+test('a binder printed before that list existed is offered it once, and nothing else', () => {
+  const { front, ...old } = wholeBinder(all, { ...look, sections: 'list' })
+  expect(front).toBe(true)
+  const { next, ...changes } = binderChanges(old, all)
+  expect(changes).toMatchObject({ print: [], contents: ['Breads', 'Soups'], sections: [], sectionsOut: [], only: { sections: [] } })
+  expect(binderChanges(next, all).contents).toEqual([])
+  // Without chapters the contents were at the front already.
+  const plain = [record('Zest', '')]
+  const { front: _, ...same } = wholeBinder(plain, { ...look, sections: 'list' })
+  expect(binderChanges(same, plain).contents).toEqual([])
 })
 
 test('a binder from before there were section pages has none', () => {

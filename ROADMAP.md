@@ -14,7 +14,7 @@ Each step should leave something usable on its own.
 - [x] **Amounts in the steps:** they scale with the batch when the food is in the ingredient list. Any other amount stays as written and is named.
 - [x] **Baking a bigger or smaller batch:** under the baking step, what happens to the oven, the pans and the time. It names only the recipe's own numbers, and never works out a new baking time.
 - [x] **Printing only what changed** in a binder.
-- [x] **Chapter pages:** a page before each chapter, with its name or also its recipes.
+- [x] **Chapter pages:** a page before each chapter, with its name or also its recipes. The contents stay at the front.
 - [x] **Several books** from one set of recipes, such as cocktails beside family recipes.
 - [x] **Removing several recipes** from the list, out of one book or out of all.
 - [x] **Simpler screens:** the recipe before its settings, a book's actions under its name, the usual print choices first, and a weight check that asks its questions first.

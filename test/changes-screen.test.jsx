@@ -87,6 +87,22 @@ test('a new chapter also gets its section page', async () => {
   expect(makePdf.mock.lastCall[1]).toMatchObject({ sections: 'name', only: { recipes: ['pie'], sections: ['Pies'] } })
 })
 
+test('chapter pages with recipes come with one list of contents', async () => {
+  open('#book')
+  await tick('Name and recipes')
+  await press('Make the PDF')
+  await press('They’re in my binder')
+  await screen.findByText('Your binder is up to date.')
+  await save({ records: [make('Pie', 'Pies')] })
+  open('#changes')
+  await screen.findByText(/^Goes in front of the first chapter/)
+  await screen.findByText(/^Pies\. Goes in front of its chapter/)
+  await press('Make the PDF')
+  await screen.findByRole('link', { name: 'Download PDF' })
+  expect(printed().contents.map((c) => c.name)).toEqual(['Breads', 'Soups', 'Pies'])
+  expect(printed().sections).toEqual(['Pies'])
+})
+
 test('the question about the last PDF outlives a reload, and can be dismissed', async () => {
   open('#book')
   await press('Make the PDF')
