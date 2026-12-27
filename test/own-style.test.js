@@ -14,10 +14,21 @@ import { bookOf, sampleRecipe } from '../src/book/sample.js'
 import { choicesOf, OwnStyle, readable, settingsOf, Style } from '../src/book/style.js'
 
 beforeAll(() => {
-  vi.stubGlobal('fetch', async (url) => new Response(await readFile(url.startsWith('/src/') || url.startsWith('/node_modules/') ? `.${url}` : url.replace('/@fs', ''))))
+  vi.stubGlobal(
+    'fetch',
+    async (url) =>
+      new Response(await readFile(url.startsWith('/src/') || url.startsWith('/node_modules/') ? `.${url}` : url.replace('/@fs', ''))),
+  )
 })
 
-const own = (parts) => ({ id: 'a', name: 'Mine', changed: '2026-01-01T00:00:00.000Z', ...choicesOf['kitchen-legible'], units: { food: 'both', drink: 'both' }, ...parts })
+const own = (parts) => ({
+  id: 'a',
+  name: 'Mine',
+  changed: '2026-01-01T00:00:00.000Z',
+  ...choicesOf['kitchen-legible'],
+  units: { food: 'both', drink: 'both' },
+  ...parts,
+})
 const options = (style) => ({ style, binding: 'binder', batch: 1 })
 const fontFile = async (name) => new Uint8Array(await readFile(`src/book/fonts/${name}.ttf`))
 async function read(pdf) {
@@ -26,19 +37,39 @@ async function read(pdf) {
   const { items } = await page.getTextContent()
   await page.getOperatorList() // loads the fonts
   const title = items.find((i) => i.str.includes('Banana'))
-  return { text: items.map((i) => i.str).join(' '), title: page.commonObjs.get(title.fontName).name, step: page.commonObjs.get(items.find((i) => i.str.includes('Whisk the melted')).fontName).name, left: title.transform[4] }
+  return {
+    text: items.map((i) => i.str).join(' '),
+    title: page.commonObjs.get(title.fontName).name,
+    step: page.commonObjs.get(items.find((i) => i.str.includes('Whisk the melted')).fontName).name,
+    left: title.transform[4],
+  }
 }
 
 test('every lettering, size and layout prints', async () => {
   const book = bookOf([sampleRecipe])
-  const names = { clear: 'Atkinson', classic: 'Newsreader', sturdy: 'SourceSerif', old: 'EBGaramond', warm: 'Fraunces', typed: 'CourierPrime' }
-  for (const [letters, name] of Object.entries(names)) for (const size of ['small', 'large']) {
-    const page = await read(await makePdf(book, options(own({ letters, size, title: size === 'small' ? 'left' : 'centered', steps: 'plain', weights: 'brackets', color: '#9b2d1f' }))))
-    expect(page.title).toContain(name)
-    expect(page.step).toContain(name)
-    expect(page.text).toMatch(/\(113\s+g\)/)
-    expect(page.left > 100).toBe(size === 'large')
+  const names = {
+    clear: 'Atkinson',
+    classic: 'Newsreader',
+    sturdy: 'SourceSerif',
+    old: 'EBGaramond',
+    warm: 'Fraunces',
+    typed: 'CourierPrime',
   }
+  for (const [letters, name] of Object.entries(names))
+    for (const size of ['small', 'large']) {
+      const page = await read(
+        await makePdf(
+          book,
+          options(
+            own({ letters, size, title: size === 'small' ? 'left' : 'centered', steps: 'plain', weights: 'brackets', color: '#9b2d1f' }),
+          ),
+        ),
+      )
+      expect(page.title).toContain(name)
+      expect(page.step).toContain(name)
+      expect(page.text).toMatch(/\(113\s+g\)/)
+      expect(page.left > 100).toBe(size === 'large')
+    }
 })
 
 test('a font of your own prints the titles, or everything', async () => {
@@ -47,7 +78,10 @@ test('a font of your own prints the titles, or everything', async () => {
   const book = bookOf([sampleRecipe])
   const print = async (where) => read(await makePdf(book, options(own({ font: { ...font, for: where } }))))
   expect(await print('titles')).toMatchObject({ title: expect.stringContaining('CourierPrime'), step: expect.stringContaining('Atkinson') })
-  expect(await print('all')).toMatchObject({ title: expect.stringContaining('CourierPrime'), step: expect.stringContaining('CourierPrime') })
+  expect(await print('all')).toMatchObject({
+    title: expect.stringContaining('CourierPrime'),
+    step: expect.stringContaining('CourierPrime'),
+  })
   await keepFonts([font.files[0]])
   expect(await readFont(font.files[0])).toEqual(files[0])
   expect(await readFont(font.files[1])).toBe(undefined)
@@ -71,7 +105,14 @@ test('the sample page is a picture in the chosen color', async () => {
 })
 
 test('pages asked for at the same time do not mix', async () => {
-  const [bread, soup] = await Promise.all(['Bread', 'Soup'].map((title) => makePdf(bookOf([{ title: `Banana ${title}`, ingredients: '1 cup flour', steps: 'Whisk the melted butter.' }]), options('kitchen-legible'))))
+  const [bread, soup] = await Promise.all(
+    ['Bread', 'Soup'].map((title) =>
+      makePdf(
+        bookOf([{ title: `Banana ${title}`, ingredients: '1 cup flour', steps: 'Whisk the melted butter.' }]),
+        options('kitchen-legible'),
+      ),
+    ),
+  )
   expect((await read(bread)).text).toContain('Banana Bread')
   expect((await read(soup)).text).toContain('Banana Soup')
 })

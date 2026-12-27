@@ -5,23 +5,36 @@ import { readRow } from './recipe.js'
 import { harmless, scaleLine } from './scale.js'
 
 const wordNumber = 'one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve'
-const begins = new RegExp(`(?<![\\p{L}\\d.,/⁄¼-¾⅐-⅞-]|\\d\\s)(?:\\.?\\d|[¼-¾⅐-⅞]|(?:${wordNumber}|three-quarters|two-thirds|half an?|an?(?: half)?)(?=[\\s-][\\p{L}\\d]))`, 'giu')
+const begins = new RegExp(
+  `(?<![\\p{L}\\d.,/⁄¼-¾⅐-⅞-]|\\d\\s)(?:\\.?\\d|[¼-¾⅐-⅞]|(?:${wordNumber}|three-quarters|two-thirds|half an?|an?(?: half)?)(?=[\\s-][\\p{L}\\d]))`,
+  'giu',
+)
 // Amounts in words, as digits.
 const values = Object.fromEntries(wordNumber.split('|').map((word, i) => [word, i + 1]))
 const portionOf = { half: '1/2', third: '1/3', quarter: '1/4' }
 const inDigits = [
-  [new RegExp(`^(${wordNumber}) and (?:a|one)[ -](half|third|quarter)(?= )`, 'i'), (_, n, part) => `${values[n.toLowerCase()]} ${portionOf[part.toLowerCase()]}`],
+  [
+    new RegExp(`^(${wordNumber}) and (?:a|one)[ -](half|third|quarter)(?= )`, 'i'),
+    (_, n, part) => `${values[n.toLowerCase()]} ${portionOf[part.toLowerCase()]}`,
+  ],
   [/^(?:an?|one)[ -](half|third|quarter)(?: of a(?= cup)| an?)?(?= )/i, (_, part) => portionOf[part.toLowerCase()]],
   [/^two[ -]thirds(?: of a(?= cup)| an?)?(?= )/i, () => '2/3'],
   [/^three[ -]quarters(?: of a(?= cup)| an?)?(?= )/i, () => '3/4'],
-  [new RegExp(`^(${wordNumber}) (to|or) (${wordNumber})(?= )`, 'i'), (_, a, to, b) => `${values[a.toLowerCase()]} ${to} ${values[b.toLowerCase()]}`],
+  [
+    new RegExp(`^(${wordNumber}) (to|or) (${wordNumber})(?= )`, 'i'),
+    (_, a, to, b) => `${values[a.toLowerCase()]} ${to} ${values[b.toLowerCase()]}`,
+  ],
   [/^an?(?= (?:\p{L}+ )?(?:egg|onion)\b)/iu, () => '1'],
   [new RegExp(`^(${wordNumber})(?= \\d)`, 'i'), (_, n) => String(values[n.toLowerCase()])],
 ]
 const reach = 240
 const size = 'extra-large|large|medium|small|whole|big'
-const filler = new RegExp(`^(?:of|the|your|each|this|that|remaining|reserved|rest|leftover|more|additional|extra|other|room|temperature|${size}|hot|boiling|warm|lukewarm|cold|iced?|cool|chilled|fresh|freshly|dried|ripe|good|plain|melted|softened|unmelted|chopped|minced|diced|sliced|grated|shredded|crushed|crumbled|mashed|sifted|toasted|packed|peeled|beaten|cooked|drained|finely|coarsely|roughly|thinly|lightly|well)$`, 'i')
-const goesOn = /^(?:and|or|with|to|in|into|onto|on|over|until|for|at|then|plus|from|by|if|as|but|while|so|per|each|evenly|together|well|all|around|through|just|is|are|was|has|have|should|will|you|that|which|separately|slowly|gradually|gently|aside|before|after|when|not|too|here|again|also|if|one|two|using|along|inside|between|across|alternately|lightly|directly|thin|fine|lengthwise|crosswise|according|cut|go|goes|about)$/i
+const filler = new RegExp(
+  `^(?:of|the|your|each|this|that|remaining|reserved|rest|leftover|more|additional|extra|other|room|temperature|${size}|hot|boiling|warm|lukewarm|cold|iced?|cool|chilled|fresh|freshly|dried|ripe|good|plain|melted|softened|unmelted|chopped|minced|diced|sliced|grated|shredded|crushed|crumbled|mashed|sifted|toasted|packed|peeled|beaten|cooked|drained|finely|coarsely|roughly|thinly|lightly|well)$`,
+  'i',
+)
+const goesOn =
+  /^(?:and|or|with|to|in|into|onto|on|over|until|for|at|then|plus|from|by|if|as|but|while|so|per|each|evenly|together|well|all|around|through|just|is|are|was|has|have|should|will|you|that|which|separately|slowly|gradually|gently|aside|before|after|when|not|too|here|again|also|if|one|two|using|along|inside|between|across|alternately|lightly|directly|thin|fine|lengthwise|crosswise|according|cut|go|goes|about)$/i
 // "1 cup corn kernels", when there is a measure
 const forms = /^(?:pieces|halves|kernels|chunks|florets|leaves|cubes)$/i
 const wasDone = /(?<!flavou?r|cover|coat|bas|season|reserv)(?:ed|ly)$/i
@@ -31,10 +44,12 @@ const container = /^[\s-]+(?:bags?|bottles?|box(?:es)?|cans?|cartons?|containers
 // "1 cup minus 1 tbsp"
 const lessThat = /^\s+(?:minus|less)\s+(?=[\d¼-¾⅐-⅞]|(?:an?|one|two)\s)/i
 // "On a tortilla", "1 wrapper": what follows is for one of them.
-const onOne = /\b(?:an?|one|1|cent(?:er|re) of(?: the)?)\s+(?:\p{L}+\s+)?(?:tortilla|wrapper|bun|shell|pita|cr[eê]pe|cookie|cracker|skewer|square|circle|round|patty|pancake|sandwich|roll|slice of bread)\b|\brepeat (?:with|using|for) (?:the )?(?:remaining|rest|other)\b/iu
+const onOne =
+  /\b(?:an?|one|1|cent(?:er|re) of(?: the)?)\s+(?:\p{L}+\s+)?(?:tortilla|wrapper|bun|shell|pita|cr[eê]pe|cookie|cracker|skewer|square|circle|round|patty|pancake|sandwich|roll|slice of bread)\b|\brepeat (?:with|using|for) (?:the )?(?:remaining|rest|other)\b/iu
 const eggParts = /^(?:yolks?|whites?)$/i
 const everyTime = /\b(?:at a time|apiece|per|each|every|a piece)\b/i
-const vessel = /^[\s-]*(?:(?:capacity|heavy|large|small|medium|deep|covered|glass|round|square|nonstick|dutch|baking|sauce|soup|casserole|measuring|slow|stock|mixing|oven-?proof|shallow)[\s-]*)*(?:saucepans?|pans?|pots?|bowls?|dish(?:es)?|oven|casseroles?|skillets?|cookers?|measures?|measurers?|scoops?|ladles?|ramekins?|jugs?|jars?|molds?|tins?|capacity|kettles?|stockpots?|sauté|processors?)\b/i
+const vessel =
+  /^[\s-]*(?:(?:capacity|heavy|large|small|medium|deep|covered|glass|round|square|nonstick|dutch|baking|sauce|soup|casserole|measuring|slow|stock|mixing|oven-?proof|shallow)[\s-]*)*(?:saucepans?|pans?|pots?|bowls?|dish(?:es)?|oven|casseroles?|skillets?|cookers?|measures?|measurers?|scoops?|ladles?|ramekins?|jugs?|jars?|molds?|tins?|capacity|kettles?|stockpots?|sauté|processors?)\b/i
 
 const abbreviated = /(?<=[\d¼-¾⅐-⅞]\s?(?:c|tb?sps?|tbs|tb|t|oz|ozs|lbs?|pkgs?|qts?|pts?|g|kg|ml))\.(?=\s)/giu
 // These are always food. A rack, a loaf or a leaf shape may not be.
@@ -65,8 +80,12 @@ export function namesOf(lines) {
     if (line.swap === 'make' || !line.ingredient) continue
     for (const one of line.ingredient.split(/\s+(?:or|and)\s+|[,/()]/i)) {
       const words = wordsIn(one).map(({ word }) => same(word))
-      const ways = words.length > 1 && (pieces.test(words.at(-1)) || /^(?:cheese|extract|sauce)$/.test(words.at(-1))) ? [words, words.slice(0, -1)] : [words]
-      for (const name of ways.flatMap((way) => way.map((_, i) => way.slice(i).join(' ')))) names.set(name, [...(names.get(name) ?? []), line])
+      const ways =
+        words.length > 1 && (pieces.test(words.at(-1)) || /^(?:cheese|extract|sauce)$/.test(words.at(-1)))
+          ? [words, words.slice(0, -1)]
+          : [words]
+      for (const name of ways.flatMap((way) => way.map((_, i) => way.slice(i).join(' '))))
+        names.set(name, [...(names.get(name) ?? []), line])
     }
   }
   return names
@@ -80,15 +99,25 @@ function foodAt(text, names, hasUnit) {
   const words = wordsIn(text.split(/[,;:.!?()]/)[0])
   for (let i = 0; i < words.length; i++) {
     for (let n = Math.min(5, words.length - i); n > 0; n--) {
-      const lines = names.get(words.slice(i, i + n).map(({ word }) => same(word)).join(' '))
+      const lines = names.get(
+        words
+          .slice(i, i + n)
+          .map(({ word }) => same(word))
+          .join(' '),
+      )
       if (!lines) continue
       let last = i + n - 1
       const next = words[last + 1]?.word ?? ''
       // "2 egg yolks", and "4 garlic cloves" for "4 cloves garlic"
-      if ((same(words[last].word) === 'egg' && eggParts.test(next)) || (pieces.test(next) && lines.some(({ unit }) => unit === same(next)))) last++
+      if ((same(words[last].word) === 'egg' && eggParts.test(next)) || (pieces.test(next) && lines.some(({ unit }) => unit === same(next))))
+        last++
       const after = words[last + 1]?.word
       const { end } = words[last]
-      return { start: words[i].at, end, lines: !after || goesOn.test(after) || wasDone.test(after) || (hasUnit && forms.test(after)) ? lines : null }
+      return {
+        start: words[i].at,
+        end,
+        lines: !after || goesOn.test(after) || wasDone.test(after) || (hasUnit && forms.test(after)) ? lines : null,
+      }
     }
     if (!filler.test(words[i].word)) return null
   }
@@ -110,7 +139,10 @@ const totalOf = (lines, unit) =>
  */
 function amountAt(index, step) {
   const { text, clean, names, by, rules } = step
-  const before = clean.slice(Math.max(0, index - reach), index).split(/[.;!?]\s/).at(-1)
+  const before = clean
+    .slice(Math.max(0, index - reach), index)
+    .split(/[.;!?]\s/)
+    .at(-1)
   // "one 10 ounce cake", "8 x 100 g"
   if (sizeOfOne.test(before) || /(?<!\p{L})[x×]\s*$/iu.test(before)) return null
   const said = clean.slice(index, index + reach).split(/[;:!?]|\.\s+(?=\p{Lu})/u)[0]
@@ -136,7 +168,7 @@ function amountAt(index, step) {
     const second = amountAt(at(end + minus[0].length), step)
     return second && { end: second.end, left: text.slice(index, second.until ?? second.end), until: second.until }
   }
-  const holder = isMeasure(unit) ? clause.slice(end).match(container)?.[0].length ?? 0 : 0
+  const holder = isMeasure(unit) ? (clause.slice(end).match(container)?.[0].length ?? 0) : 0
   if (holder && foodAt(clause.slice(end + holder), names, true)) end += holder
   // "½ cup each milk and sugar"
   const all = clause.slice(end).match(/^\s+each(?:\s+of)?(?=\s+\p{L})/iu)?.[0].length ?? 0
@@ -192,7 +224,9 @@ export function scaleStep(text, lines, by, rules) {
   if (/\d{40}/.test(text)) return { parts: [text], left: [] }
   const names = namesOf(lines)
   // The same length, so that places stay right.
-  const clean = text.replace(harmless, (found, ...rest) => (/^each|\beach$/i.test(found) || isCutIn(found, rest) ? found : '#'.repeat(found.length))).replace(abbreviated, ' ')
+  const clean = text
+    .replace(harmless, (found, ...rest) => (/^each|\beach$/i.test(found) || isCutIn(found, rest) ? found : '#'.repeat(found.length)))
+    .replace(abbreviated, ' ')
   const parts = []
   const left = []
   let [from, seen] = [0, 0]

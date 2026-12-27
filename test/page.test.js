@@ -36,8 +36,12 @@ test('the light and dark switch still works after the build', async () => {
 
 test('the app is kept for offline use, with its fonts', async () => {
   const worker = await readFile(join(outDir, 'sw.js'), 'utf8')
-  for (const part of ['index.html', '.js', '.css', 'bitter-latin-600-normal', 'source-sans-3-latin-400-normal']) expect(worker).toContain(part)
-  expect(JSON.parse(await readFile(join(outDir, 'manifest.webmanifest'), 'utf8'))).toMatchObject({ scope: '/cooktobook/', start_url: '/cooktobook/' })
+  for (const part of ['index.html', '.js', '.css', 'bitter-latin-600-normal', 'source-sans-3-latin-400-normal'])
+    expect(worker).toContain(part)
+  expect(JSON.parse(await readFile(join(outDir, 'manifest.webmanifest'), 'utf8'))).toMatchObject({
+    scope: '/cooktobook/',
+    start_url: '/cooktobook/',
+  })
 })
 
 test('the stylesheet is served from the GitHub Pages path', () => {

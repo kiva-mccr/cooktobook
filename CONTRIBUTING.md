@@ -6,11 +6,12 @@ Needs [Node](https://nodejs.org) 22.12 or newer.
 npm install
 npm run dev       # open the site locally (offline use only works after a build)
 npm test          # run the tests
+npm run format    # lay the code out the standard way, with Prettier
 npm run score     # how well real ingredient lines are read
 npm run previews  # make the sample pages again after changing the book's design
 ```
 
-Changes go through a pull request, with a test for anything new. Merging one updates the site.
+Changes go through a pull request, with a test for anything new. Run `npm run format` first, because the checks fail on other layouts. Merging one updates the site.
 
 ## Where things are
 

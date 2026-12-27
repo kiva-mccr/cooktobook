@@ -2,7 +2,8 @@
 const limit = 0.8
 // Below this it is no better than a guess, and an amount is asked about.
 const guess = 0.5
-const wordsIn = (text) => [...text.matchAll(/\S+/g)].map((found) => ({ word: found[0], from: found.index, to: found.index + found[0].length }))
+const wordsIn = (text) =>
+  [...text.matchAll(/\S+/g)].map((found) => ({ word: found[0], from: found.index, to: found.index + found[0].length }))
 const hasNumber = /[\p{N}%/]/u
 
 /** One entry for each place in a JavaScript string, where some signs take two. */
@@ -34,7 +35,9 @@ export function weakAmount(words, seen) {
 function matches(a, b) {
   const wide = b.length + 1
   const best = new Uint16Array((a.length + 1) * wide)
-  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) best[i * wide + j] = a[i] === b[j] ? best[(i + 1) * wide + j + 1] + 1 : Math.max(best[(i + 1) * wide + j], best[i * wide + j + 1])
+  for (let i = a.length - 1; i >= 0; i--)
+    for (let j = b.length - 1; j >= 0; j--)
+      best[i * wide + j] = a[i] === b[j] ? best[(i + 1) * wide + j + 1] + 1 : Math.max(best[(i + 1) * wide + j], best[i * wide + j + 1])
   const found = []
   for (let i = 0, j = 0; i < a.length; i++) {
     while (j < b.length && a[i] !== b[j] && best[i * wide + j + 1] >= best[(i + 1) * wide + j]) j++

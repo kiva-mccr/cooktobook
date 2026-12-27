@@ -42,8 +42,19 @@ test.each([
 ])('fractions in "%s"', (typed, result) => expect(withFractions(typed)).toBe(result))
 
 test('chapters keep their order, recipes run A to Z, and uncategorised ones come last', () => {
-  const { chapters } = bookPages(sampleBook([{ title: 'Zucchini' }, { title: 'Soup b', category: 'Soups' }, { title: 'Flan', category: 'Desserts' }, { title: 'soup A', category: 'Soups' }]))
-  expect(chapters.map((c) => [c.name, ...c.recipes.map((r) => r.title)])).toEqual([['Soups', 'soup A', 'Soup b'], ['Desserts', 'Flan'], ['Other recipes', 'Zucchini']])
+  const { chapters } = bookPages(
+    sampleBook([
+      { title: 'Zucchini' },
+      { title: 'Soup b', category: 'Soups' },
+      { title: 'Flan', category: 'Desserts' },
+      { title: 'soup A', category: 'Soups' },
+    ]),
+  )
+  expect(chapters.map((c) => [c.name, ...c.recipes.map((r) => r.title)])).toEqual([
+    ['Soups', 'soup A', 'Soup b'],
+    ['Desserts', 'Flan'],
+    ['Other recipes', 'Zucchini'],
+  ])
 })
 
 test('uncategorised recipes join a chapter already called Other recipes', () => {
@@ -87,7 +98,10 @@ test('a batch is one recipe, with its own yield and a note', () => {
   const [recipe] = chapters[0].recipes
   expect(settings).toMatchObject({ whole: false, batch: { name: 'Half batch' } })
   expect(recipe.facts).toEqual([['Makes', '½ × about 24']])
-  expect(recipe.ingredients.map((i) => [i.before, i.grams, i.flag])).toEqual([['½ × ⅛ tsp', '0.1 g', 'Too small for a measuring spoon.'], ['½ cup', '60 g', '']])
+  expect(recipe.ingredients.map((i) => [i.before, i.grams, i.flag])).toEqual([
+    ['½ × ⅛ tsp', '0.1 g', 'Too small for a measuring spoon.'],
+    ['½ cup', '60 g', ''],
+  ])
   expect(cookies.ingredients[1].quantity).toBe(1)
   // A book has no trace of batches, or every sheet in a binder would count as changed.
   expect(Object.keys(bookPages(cookies).chapters[0].recipes[0].ingredients[0])).toEqual(['id', 'section', 'before', 'grams', 'after'])

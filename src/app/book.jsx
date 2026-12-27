@@ -17,7 +17,8 @@ const kinds = ['story', 'tip', 'warning']
 const usual = { title: usualName, subtitle: '', style: usualStyle, paper: 'us-letter', binding: 'binder', sections: 'none', notes: kinds }
 const aboutSections = ({ sections, binding }) => {
   if (sections === 'none') return 'A page before each chapter, such as Appetizers.'
-  if (sections === 'list' && binding === 'binder') return 'Adds no pages: the contents sheet of each chapter moves to the front of that chapter.'
+  if (sections === 'list' && binding === 'binder')
+    return 'Adds no pages: the contents sheet of each chapter moves to the front of that chapter.'
   return 'Adds one page before each chapter. The contents stay at the front.'
 }
 const slot = (id) => (id === first ? 'book' : `book ${id}`)
@@ -58,7 +59,13 @@ const papers = { 'us-letter': 'Letter', a4: 'A4' }
 const noteNames = { story: 'Stories', tip: 'Tips', warning: 'Warnings' }
 /** The choices that are folded away, in a few words. */
 function inWords({ paper, sections, notes }, style) {
-  const kept = notes.length === kinds.length ? 'all notes' : kinds.filter((kind) => notes.includes(kind)).map((kind) => noteNames[kind].toLowerCase()).join(' and ') || 'no notes'
+  const kept =
+    notes.length === kinds.length
+      ? 'all notes'
+      : kinds
+          .filter((kind) => notes.includes(kind))
+          .map((kind) => noteNames[kind].toLowerCase())
+          .join(' and ') || 'no notes'
   return `${style}, ${papers[paper]}, ${sections === 'none' ? 'no chapter pages' : 'chapter pages'}, ${kept}.`
 }
 
@@ -75,7 +82,23 @@ function reached(some, { recipes, ingredients }) {
 // to. `inBinder` are the ids of the recipes in the printed binder, and `keyOf` gives
 // the key of a recipe's record. The title of a
 // book is also its name, so changing one changes the other.
-export function Book({ id = first, styles: mine = [], wears, onWear, onStyle, name, onName, book, linked = [], binder, keyOf = (recipe) => recipe, inBinder = [], onMade, onFiled, onHave }) {
+export function Book({
+  id = first,
+  styles: mine = [],
+  wears,
+  onWear,
+  onStyle,
+  name,
+  onName,
+  book,
+  linked = [],
+  binder,
+  keyOf = (recipe) => recipe,
+  inBinder = [],
+  onMade,
+  onFiled,
+  onHave,
+}) {
   const [look, setLook] = useState(() => ({ ...remembered(id, binder, { wears, styles: mine }), ...(name && { title: name }) }))
   const style = styleOf(look.style, mine)
   // The binder may be in a style that is not on this device, or deleted.
@@ -120,11 +143,16 @@ export function Book({ id = first, styles: mine = [], wears, onWear, onStyle, na
     remember('last look', choices)
   }
   const leaveOut = (ids) => (setWithout(ids), remember(`without ${id}`, ids.length ? ids.map(keyOf) : null), again())
-  const field = (part) => ({ value: look[part], onInput: (e) => (change({ [part]: e.target.value }), part === 'title' && rename(e.target.value.trim())) })
+  const field = (part) => ({
+    value: look[part],
+    onInput: (e) => (change({ [part]: e.target.value }), part === 'title' && rename(e.target.value.trim())),
+  })
   const units = look.units ?? style.units ?? myUnits()
   const title = look.title.trim() || name || usual.title
 
-  const recipes = book.recipes.filter((r) => !linked.includes(r.id)).sort((a, b) => !a.category.trim() - !b.category.trim() || byName(a.category.trim(), b.category.trim()) || byName(a.title, b.title))
+  const recipes = book.recipes
+    .filter((r) => !linked.includes(r.id))
+    .sort((a, b) => !a.category.trim() - !b.category.trim() || byName(a.category.trim(), b.category.trim()) || byName(a.title, b.title))
   const picked = choosing ? recipes.filter((r) => !without.includes(r.id)) : recipes
   // Asked each time, unless they are in the binder already.
   const [along, setAlong] = useState(() => linked.some((r) => inBinder.includes(r)))
@@ -153,34 +181,78 @@ export function Book({ id = first, styles: mine = [], wears, onWear, onStyle, na
       {id === all.id && <p class="narrow">Every recipe from all your books, as one book. A recipe that is in two books prints once.</p>}
       <div class="make">
         <div class="form">
-          <label class="field">Title<input type="text" {...field('title')} /></label>
+          <label class="field">
+            Title
+            <input type="text" {...field('title')} />
+          </label>
           <div class="field">
             Recipes
-            <Choice label="Recipes" options={{ all: `All ${recipes.length}`, some: 'Choose' }} value={choosing ? 'some' : 'all'} onChange={(v) => (setChoosing(v === 'some'), leaveOut([]))} />
-            {choosing && <Choice many label="Which recipes" options={Object.fromEntries(recipes.map((r) => [r.id, r.title]))} value={picked.map((r) => r.id)} onChange={(on) => leaveOut(recipes.map((r) => r.id).filter((id) => !on.includes(id)))} />}
+            <Choice
+              label="Recipes"
+              options={{ all: `All ${recipes.length}`, some: 'Choose' }}
+              value={choosing ? 'some' : 'all'}
+              onChange={(v) => (setChoosing(v === 'some'), leaveOut([]))}
+            />
+            {choosing && (
+              <Choice
+                many
+                label="Which recipes"
+                options={Object.fromEntries(recipes.map((r) => [r.id, r.title]))}
+                value={picked.map((r) => r.id)}
+                onChange={(on) => leaveOut(recipes.map((r) => r.id).filter((id) => !on.includes(id)))}
+              />
+            )}
             {missing.length > 0 && (
               <label class="tick">
                 <input type="checkbox" checked={along} onChange={() => (setAlong(!along), again())} />
-                <span>Also print {missing.length > 3 ? `${missing.length} recipes` : missing.map((r) => r.title).join(', ')}<small>{missing.length === 1 ? 'A recipe here links to it.' : 'Recipes here link to them.'}</small></span>
+                <span>
+                  Also print {missing.length > 3 ? `${missing.length} recipes` : missing.map((r) => r.title).join(', ')}
+                  <small>{missing.length === 1 ? 'A recipe here links to it.' : 'Recipes here link to them.'}</small>
+                </span>
               </label>
             )}
           </div>
           <div class="field">
             It will live in
-            <Choice label="It will live in" options={{ binder: 'A binder', bound: 'A bound book' }} value={look.binding} onChange={(binding) => change({ binding })} />
-            <small>{look.binding === 'binder' ? 'No page numbers, so you can swap or add a page later. Print on one side.' : 'Page numbers run through the whole book.'}</small>
+            <Choice
+              label="It will live in"
+              options={{ binder: 'A binder', bound: 'A bound book' }}
+              value={look.binding}
+              onChange={(binding) => change({ binding })}
+            />
+            <small>
+              {look.binding === 'binder'
+                ? 'No page numbers, so you can swap or add a page later. Print on one side.'
+                : 'Page numbers run through the whole book.'}
+            </small>
           </div>
           <details class="more">
-            <summary>More choices<small>{inWords(look, style.name ?? readyStyles[style])}</small></summary>
+            <summary>
+              More choices<small>{inWords(look, style.name ?? readyStyles[style])}</small>
+            </summary>
             <div class="form">
-              <label class="field">Line under the title<input type="text" placeholder="Recipes from our family" {...field('subtitle')} /></label>
+              <label class="field">
+                Line under the title
+                <input type="text" placeholder="Recipes from our family" {...field('subtitle')} />
+              </label>
               <div class="field">
                 Type style
-                <Choice label="Type style" options={{ ...readyStyles, ...Object.fromEntries(styles.map((s) => [s.id, s.name])) }} value={style.id ?? style} onChange={(id) => change({ style: id, ...(!readyStyles[id] && { units: styleOf(id, styles).units }) })} />
+                <Choice
+                  label="Type style"
+                  options={{ ...readyStyles, ...Object.fromEntries(styles.map((s) => [s.id, s.name])) }}
+                  value={style.id ?? style}
+                  onChange={(id) => change({ style: id, ...(!readyStyles[id] && { units: styleOf(id, styles).units }) })}
+                />
                 {onStyle && (
                   <div class="row">
-                    {mine.includes(style) && <button class="btn" onClick={() => onStyle(style.id)}>Change this style</button>}
-                    <button class="btn" onClick={() => onStyle('')}>Make your own</button>
+                    {mine.includes(style) && (
+                      <button class="btn" onClick={() => onStyle(style.id)}>
+                        Change this style
+                      </button>
+                    )}
+                    <button class="btn" onClick={() => onStyle('')}>
+                      Make your own
+                    </button>
                   </div>
                 )}
               </div>
@@ -188,10 +260,19 @@ export function Book({ id = first, styles: mine = [], wears, onWear, onStyle, na
                 Paper
                 <Choice label="Paper" options={papers} value={look.paper} onChange={(paper) => change({ paper })} />
               </div>
-              <UnitChoice kinds={['food', 'drink'].filter((kind) => recipes.some((r) => isDrink(r) === (kind === 'drink')))} units={units} onChange={(units) => change({ units })} />
+              <UnitChoice
+                kinds={['food', 'drink'].filter((kind) => recipes.some((r) => isDrink(r) === (kind === 'drink')))}
+                units={units}
+                onChange={(units) => change({ units })}
+              />
               <div class="field">
                 Chapter pages
-                <Choice label="Chapter pages" options={{ none: 'None', name: 'Name only', list: 'Name and recipes' }} value={look.sections} onChange={(sections) => change({ sections })} />
+                <Choice
+                  label="Chapter pages"
+                  options={{ none: 'None', name: 'Name only', list: 'Name and recipes' }}
+                  value={look.sections}
+                  onChange={(sections) => change({ sections })}
+                />
                 <small>{aboutSections(look)}</small>
               </div>
               <div class="field">
@@ -201,7 +282,11 @@ export function Book({ id = first, styles: mine = [], wears, onWear, onStyle, na
               {isBinder && !binder?.now && !binder?.made && chosen.length > 0 && maker.state.step !== 'ready' && (
                 <div class="field">
                   <small>Already printed these in this style, and nothing changed since?</small>
-                  <div class="row"><button class="btn" onClick={() => (keepLook(look), onHave([...ids], { ...look, style, units }))}>My binder is up to date</button></div>
+                  <div class="row">
+                    <button class="btn" onClick={() => (keepLook(look), onHave([...ids], { ...look, style, units }))}>
+                      My binder is up to date
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -213,7 +298,18 @@ export function Book({ id = first, styles: mine = [], wears, onWear, onStyle, na
         </div>
         {chosen.length > 0 && (
           <OwnPages have={maker.have} onHave={maker.onHave} book={pages} options={options}>
-            {!style.id && <div class="page" role="img" aria-label="A sample page in this style" style={{ aspectRatio: look.paper === 'a4' ? '210 / 297' : '8.5 / 11', backgroundImage: `url(${pictures[`./previews/${style}-${look.paper}-${look.binding}.webp`]})`, backgroundPosition: `0 ${(page / 7) * 100}%` }} />}
+            {!style.id && (
+              <div
+                class="page"
+                role="img"
+                aria-label="A sample page in this style"
+                style={{
+                  aspectRatio: look.paper === 'a4' ? '210 / 297' : '8.5 / 11',
+                  backgroundImage: `url(${pictures[`./previews/${style}-${look.paper}-${look.binding}.webp`]})`,
+                  backgroundPosition: `0 ${(page / 7) * 100}%`,
+                }}
+              />
+            )}
           </OwnPages>
         )}
       </div>
@@ -226,9 +322,13 @@ export function Book({ id = first, styles: mine = [], wears, onWear, onStyle, na
         )}
         {maker.state.step === 'ready' ? (
           <>
-            <p><strong>Your book is ready.</strong></p>
+            <p>
+              <strong>Your book is ready.</strong>
+            </p>
             <div class="row">
-              <a class="btn go" href={maker.state.url} download={fileName(title)}>Download PDF</a>
+              <a class="btn go" href={maker.state.url} download={fileName(title)}>
+                Download PDF
+              </a>
               {isBinder && <Filed onFiled={() => onFiled(made.current)} />}
             </div>
             {isBinder && <small>Tap the second button once it is printed. After that, you can print only what changes.</small>}

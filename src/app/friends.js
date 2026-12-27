@@ -26,13 +26,28 @@ export function addressOf(token) {
 export const tidyToken = (token) => token.replace(/[^\w-]+$/, '')
 
 const filled = v.pipe(v.string(), v.nonEmpty())
-const Share = v.object({ file: filled, url: v.pipe(v.string(), v.check((url) => URL.canParse(url) && tokenOf(url) !== null)), by: v.string(), stories: v.boolean() })
+const Share = v.object({
+  file: filled,
+  url: v.pipe(
+    v.string(),
+    v.check((url) => URL.canParse(url) && tokenOf(url) !== null),
+  ),
+  by: v.string(),
+  stories: v.boolean(),
+})
 /** One of my shared books, always with its parts in the same order. Throws when it is not one. */
 export const readShare = (share) => v.parse(Share, share)
 
 export function makeFile(name, records, { by, stories }) {
   const sorted = records.map((r) => [`${titleOf(r)} ${idOf(r)}`, r]).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-  return JSON.stringify({ app: 'CookToBook', kind: 'shared book', version, name, by, recipes: sorted.map(([, r]) => ({ changed: r.changed, ...toPlain(r.book, { stories }) })) })
+  return JSON.stringify({
+    app: 'CookToBook',
+    kind: 'shared book',
+    version,
+    name,
+    by,
+    recipes: sorted.map(([, r]) => ({ changed: r.changed, ...toPlain(r.book, { stories }) })),
+  })
 }
 
 const File = v.object({
@@ -49,7 +64,8 @@ export function readFile(text) {
   try {
     data = JSON.parse(text)
   } catch {}
-  if (data?.app === 'CookToBook' && data.version > version) throw new Error('This book was shared by a newer CookToBook. Reload the page and try again.')
+  if (data?.app === 'CookToBook' && data.version > version)
+    throw new Error('This book was shared by a newer CookToBook. Reload the page and try again.')
   const { success, output } = v.safeParse(File, data)
   if (!success) throw new Error('This is not a shared book, or it is damaged. Ask your friend for the link again.')
   const met = {} // Each recipe is a book of its own, so only the ids that addresses use must differ.
@@ -64,7 +80,12 @@ export function readFile(text) {
       return []
     }
   })
-  return { name: output.name, by: output.by, recipes: recipes.sort((a, b) => b.changed - a.changed), unread: output.recipes.length - recipes.length }
+  return {
+    name: output.name,
+    by: output.by,
+    recipes: recipes.sort((a, b) => b.changed - a.changed),
+    unread: output.recipes.length - recipes.length,
+  }
 }
 
 const open = opener('cooktobook-friends', (db) => db.createObjectStore('books'))
@@ -90,12 +111,15 @@ export async function look(token) {
     throw new Error('This book cannot be reached now. Try again when you are online.')
   }
   const response = await fetch(address, { cache: 'no-cache', referrerPolicy: 'no-referrer' }).catch(away)
-  if ([403, 404, 409, 410].includes(response.status)) throw new Error('This link does not work any more. Your friend may have turned it off.')
+  if ([403, 404, 409, 410].includes(response.status))
+    throw new Error('This link does not work any more. Your friend may have turned it off.')
   if (!response.ok) away()
   const text = response.headers.get('content-length') > most.signs ? null : await response.text().catch(away)
   if (text === null || text.length > most.signs) throw new Error('This book is too large to open.')
   const book = readFile(text)
-  await open().then((db) => db.put('books', text, token)).catch(() => {}) // Then it only opens online.
+  await open()
+    .then((db) => db.put('books', text, token))
+    .catch(() => {}) // Then it only opens online.
   return book
 }
 
@@ -104,9 +128,17 @@ export async function startShare(service, pass, id, { by, stories }) {
   const { records, books, shares } = await load()
   const book = books.find((b) => b.id === id)
   if (!book || shares[id]) return
-  const text = makeFile(book.name, records.filter((r) => isIn(r, id)), { by, stories })
+  const text = makeFile(
+    book.name,
+    records.filter((r) => isIn(r, id)),
+    { by, stories },
+  )
   // The name is seen in the user's storage and in the link.
-  const name = `${slug(book.name).replace(/[^a-z\d-]/g, '').slice(0, 40) || 'book'}-${crypto.randomUUID().slice(0, 8)}`
+  const name = `${
+    slug(book.name)
+      .replace(/[^a-z\d-]/g, '')
+      .slice(0, 40) || 'book'
+  }-${crypto.randomUUID().slice(0, 8)}`
   const { file, url } = await service.sharing.make(pass, name, text)
   if (!tokenOf(url)) {
     await service.sharing.stop(pass, { file, url })
@@ -144,7 +176,11 @@ export async function publish(service, pass, { unsure } = {}) {
       await stopShare(service, pass, id)
       continue
     }
-    const text = makeFile(book.name, records.filter((r) => isIn(r, id)), share)
+    const text = makeFile(
+      book.name,
+      records.filter((r) => isIn(r, id)),
+      share,
+    )
     const hash = files.find(({ file }) => file === share.file)?.hash
     if (hash && hash === (await service.sharing.hash(text))) continue
     if (await service.sharing.write(pass, share.file, text)) continue
@@ -153,7 +189,8 @@ export async function publish(service, pass, { unsure } = {}) {
   }
   const used = new Set(Object.values(shares).map(({ file }) => file))
   for (const { file, name, at } of unsure ? [] : files) {
-    if (!used.has(file) && /-[\da-f]{8}\.json$/.test(name) && Date.now() - Date.parse(at) > 3600000) await service.sharing.stop(pass, { file })
+    if (!used.has(file) && /-[\da-f]{8}\.json$/.test(name) && Date.now() - Date.parse(at) > 3600000)
+      await service.sharing.stop(pass, { file })
   }
   return gone
 }

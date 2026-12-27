@@ -22,7 +22,8 @@ const open = () => {
   return render(<App />)
 }
 const titles = async () => (await load()).records.map((r) => r.book.recipes[0].title).sort()
-const three = 'BREADS\n\nSODA BREAD\n4 cups flour\n1 cup milk\n\nStir it all together, then bake it.\n\nCORN BREAD\n1 cup cornmeal\n2 eggs\n\nMix and bake until it is done.\n\nEGG BREAD\n3 cups flour\n3 eggs\n\nMix and bake until it is done.'
+const three =
+  'BREADS\n\nSODA BREAD\n4 cups flour\n1 cup milk\n\nStir it all together, then bake it.\n\nCORN BREAD\n1 cup cornmeal\n2 eggs\n\nMix and bake until it is done.\n\nEGG BREAD\n3 cups flour\n3 eggs\n\nMix and bake until it is done.'
 
 beforeEach(async () => {
   vi.stubGlobal('scrollTo', () => {})

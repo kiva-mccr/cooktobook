@@ -17,19 +17,39 @@ const leaveOut = {
   },
 }
 // The parts of the photo reader: their size, and how much of the download they are.
-const readerFiles = ['public/reader/det.tar', 'public/reader/rec.tar', 'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm', worker].map((name) => {
+const readerFiles = [
+  'public/reader/det.tar',
+  'public/reader/rec.tar',
+  'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm',
+  worker,
+].map((name) => {
   const file = readFileSync(new URL(name, import.meta.url))
   return { bytes: file.length, weight: gzipSync(file, { level: 1 }).length }
 })
-const keep = (cacheName, urlPattern, maxEntries) => ({ urlPattern, handler: 'CacheFirst', options: { cacheName, expiration: { maxEntries }, cacheableResponse: { statuses: [200] } } })
+const keep = (cacheName, urlPattern, maxEntries) => ({
+  urlPattern,
+  handler: 'CacheFirst',
+  options: { cacheName, expiration: { maxEntries }, cacheableResponse: { statuses: [200] } },
+})
 
 export default defineConfig({
   base: '/cooktobook/',
   define: { __READER_FILES__: JSON.stringify(readerFiles), __TYPST_BYTES__: statSync(new URL(typst, import.meta.url)).size },
   worker: { format: 'es' }, // it is in several files
   oxc: { jsx },
-  resolve: { alias: [{ find: /^(?:@techstark\/opencv-js|clipper-lib|onnxruntime-web)$/, replacement: fileURLToPath(new URL('src/app/nothing.js', import.meta.url)) }] },
-  optimizeDeps: { exclude: ['@paddleocr/paddleocr-js'], include: ['@paddleocr/paddleocr-js > js-yaml'], rolldownOptions: { transform: { jsx } } },
+  resolve: {
+    alias: [
+      {
+        find: /^(?:@techstark\/opencv-js|clipper-lib|onnxruntime-web)$/,
+        replacement: fileURLToPath(new URL('src/app/nothing.js', import.meta.url)),
+      },
+    ],
+  },
+  optimizeDeps: {
+    exclude: ['@paddleocr/paddleocr-js'],
+    include: ['@paddleocr/paddleocr-js > js-yaml'],
+    rolldownOptions: { transform: { jsx } },
+  },
   plugins: [
     leaveOut,
     VitePWA({
@@ -53,7 +73,12 @@ export default defineConfig({
         skipWaiting: true,
         globPatterns: ['**/*.{html,js,css,woff2,svg,png}'],
         globIgnores: ['**/worker-entry-*', '**/letter-files-*'],
-        runtimeCaching: [keep('photo reader', /\/(?:reader\/|assets\/(?:worker-entry|ort-wasm))/, 6), keep('typst', /\/assets\/.*\.wasm$/, 2), keep('book', /\/assets\/.*\.(?:ttf|webp)$/, 60), keep('letters', /\/assets\/(?:letter-files-.*\.js|.*\.woff)$/, 1000)],
+        runtimeCaching: [
+          keep('photo reader', /\/(?:reader\/|assets\/(?:worker-entry|ort-wasm))/, 6),
+          keep('typst', /\/assets\/.*\.wasm$/, 2),
+          keep('book', /\/assets\/.*\.(?:ttf|webp)$/, 60),
+          keep('letters', /\/assets\/(?:letter-files-.*\.js|.*\.woff)$/, 1000),
+        ],
       },
     }),
   ],

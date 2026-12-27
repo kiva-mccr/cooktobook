@@ -32,7 +32,8 @@ const shows = (...list) => waitFor(() => expect(titles()).toEqual(list))
 const switchTo = async (from, to) => (await press(from), await press(to))
 const drinks = { id: 'x', name: 'Cocktails', changed: '2026-01-01T00:00:00.000Z' }
 const family = { id: 'first', name: 'Family', changed: '2026-01-01T00:00:00.000Z' }
-const two = () => save({ records: [make('Cider', ['first', 'x']), make('Negroni', ['x']), make('Soup', ['first'])], books: [family, drinks] })
+const two = () =>
+  save({ records: [make('Cider', ['first', 'x']), make('Negroni', ['x']), make('Soup', ['first'])], books: [family, drinks] })
 
 beforeEach(async () => {
   vi.stubGlobal('scrollTo', () => {})
@@ -40,7 +41,12 @@ beforeEach(async () => {
   makePdf.mockReset().mockImplementation(async (book, options) => (bookPages(book, options), new Uint8Array([1])))
   URL.createObjectURL = vi.fn(() => 'blob:book')
   URL.revokeObjectURL = vi.fn()
-  await save({ gone: (await load()).records.map((r) => r.key), choices: noChoices, wears: {}, binders: { first: null, x: null, all: null } })
+  await save({
+    gone: (await load()).records.map((r) => r.key),
+    choices: noChoices,
+    wears: {},
+    binders: { first: null, x: null, all: null },
+  })
   const db = await openDB('cooktobook')
   await db.delete('settings', 'books')
   db.close()
@@ -220,7 +226,8 @@ test('without the id of any service, nothing is said about online storage', asyn
 })
 
 test('a new recipe with the name of a deleted one is printed', async () => {
-  const a = make('Bread'), b = make('Soup')
+  const a = make('Bread'),
+    b = make('Soup')
   await save({ records: [a, b] })
   open('#book')
   await tick('Choose')
@@ -236,7 +243,8 @@ test('a new recipe with the name of a deleted one is printed', async () => {
 })
 
 test('a binder keeps its look when another book is changed', async () => {
-  const s = make('Soup', ['first']), n = make('Negroni', ['x'])
+  const s = make('Soup', ['first']),
+    n = make('Negroni', ['x'])
   const now = wholeBinder([s], { style: 'kitchen-legible', paper: 'us-letter', notes: ['story', 'tip', 'warning'] })
   await save({ records: [s, n], books: [family, drinks], binders: { first: { now, made: null, changed: family.changed } } })
   localStorage.setItem('open book', 'x')
@@ -256,7 +264,9 @@ test('a binder keeps its look when another book is changed', async () => {
 })
 
 test('deleting a book ends selecting', async () => {
-  await two(); localStorage.setItem('open book', 'x'); open()
+  await two()
+  localStorage.setItem('open book', 'x')
+  open()
   await press('Select')
   await tick(/^Negroni/)
   await press('Cocktails')
@@ -266,7 +276,8 @@ test('deleting a book ends selecting', async () => {
 })
 
 test('units chosen for every recipe count in a book without its own', async () => {
-  await two(); localStorage.setItem('open book', 'first')
+  await two()
+  localStorage.setItem('open book', 'first')
   open('#book')
   await tick('Weights')
   open('#recipe/soup')

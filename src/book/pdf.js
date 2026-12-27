@@ -19,7 +19,10 @@ async function fontFile(name) {
   const url = fonts[`./fonts/${name}.ttf`]
   if (url) return download(url)
   const own = await readFont(name)
-  if (!own) throw new FontProblem('The font of this style is not on this device. Sync on the device that has it, then here, or change the style and add the font file again.')
+  if (!own)
+    throw new FontProblem(
+      'The font of this style is not on this device. Sync on the device that has it, then here, or change the style and add the font file again.',
+    )
   return own
 }
 
@@ -72,7 +75,10 @@ async function typeset(book, options, onProgress, make) {
   const compiler = await compilers[key]
   onProgress?.(1) // Someone else may have been told about the download.
   return inTurn(() => {
-    compiler.mapShadow('/book.json', new TextEncoder().encode(JSON.stringify({ ...JSON.parse(text), style, emoji: hasEmoji(text), rightToLeft: hasRightToLeft(text) })))
+    compiler.mapShadow(
+      '/book.json',
+      new TextEncoder().encode(JSON.stringify({ ...JSON.parse(text), style, emoji: hasEmoji(text), rightToLeft: hasRightToLeft(text) })),
+    )
     return make(compiler, pages)
   })
 }
@@ -106,7 +112,11 @@ function getRenderer() {
 /** Returns the pages under each other as one SVG picture, for a book of a page or two. */
 export async function makePicture(book, options, onProgress) {
   const pages = await typeset(book, options, onProgress, as(CompileFormatEnum.vector))
-  return (await getRenderer()).renderSvg({ artifactContent: pages, format: 'vector', data_selection: { body: true, defs: true, css: true, js: false } })
+  return (await getRenderer()).renderSvg({
+    artifactContent: pages,
+    format: 'vector',
+    data_selection: { body: true, defs: true, css: true, js: false },
+  })
 }
 
 /** Which pages to show, from the marks in book.typ: { name: page number }. */
@@ -140,7 +150,12 @@ export async function makePages(book, options, onProgress) {
     for (const [name, page] of Object.entries(places)) {
       const { width, height } = sizes[page - 1]
       const canvas = new OffscreenCanvas(Math.round(width * sharpness), Math.round(height * sharpness))
-      await session.renderCanvas({ canvas: canvas.getContext('2d'), pageOffset: page - 1, pixelPerPt: sharpness, backgroundColor: '#ffffff' }) // or it is black
+      await session.renderCanvas({
+        canvas: canvas.getContext('2d'),
+        pageOffset: page - 1,
+        pixelPerPt: sharpness,
+        backgroundColor: '#ffffff',
+      }) // or it is black
       pictures.push({ name, picture: await canvas.convertToBlob() })
     }
     return pictures

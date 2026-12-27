@@ -72,13 +72,22 @@ async function connect() {
 test('connecting asks for our own folder only, and the key goes to Microsoft Graph only', async () => {
   await ask()
   expect(went.origin + went.pathname).toBe('https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize')
-  expect(Object.fromEntries(went.searchParams)).toMatchObject({ client_id: 'an-id', response_type: 'code', scope: 'openid profile offline_access Files.ReadWrite.AppFolder', code_challenge_method: 'S256', prompt: 'select_account', redirect_uri: `${location.origin}${import.meta.env.BASE_URL}` })
+  expect(Object.fromEntries(went.searchParams)).toMatchObject({
+    client_id: 'an-id',
+    response_type: 'code',
+    scope: 'openid profile offline_access Files.ReadWrite.AppFolder',
+    code_challenge_method: 'S256',
+    prompt: 'select_account',
+    redirect_uri: `${location.origin}${import.meta.env.BASE_URL}`,
+  })
   expect(cloud.calls).toEqual([])
   await allow()
   await screen.findByText(/^Connected\. Your recipes are in your OneDrive\./)
   expect(location.search).toBe('')
   expect(cloud.tab('Recipes').flat()).toContain('Soup')
-  expect(new Set(cloud.sent.filter(({ authorization }) => authorization).map(({ hostname }) => hostname))).toEqual(new Set(['graph.microsoft.com']))
+  expect(new Set(cloud.sent.filter(({ authorization }) => authorization).map(({ hostname }) => hostname))).toEqual(
+    new Set(['graph.microsoft.com']),
+  )
   expect(cloud.sent.every(({ cache }) => cache === 'no-store')).toBe(true)
   await follow('Change')
   expect((await screen.findByRole('link', { name: 'Open the spreadsheet' })).href).toBe('https://onedrive.live.com/open/AB12!file1')

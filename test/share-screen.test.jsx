@@ -71,17 +71,28 @@ test('a recipe goes to a friend by link, and is saved only when they add it', as
 test('a second recipe with the same name is kept beside the first', async () => {
   open('#share/buns')
   const link = await linkOf()
-  await act(() => { location.hash = link.split('#')[1] })
+  await act(() => {
+    location.hash = link.split('#')[1]
+  })
   await screen.findByText(/You already have a recipe called “Buns”/)
   await press('Add to my recipes')
   await waitFor(async () => expect((await load()).records.map((r) => r.book.recipes[0].id).sort()).toEqual(['buns', 'buns-2']))
 })
 
 test('stories ticked for one recipe are not ticked for the next', async () => {
-  await save({ records: [newRecord({ ...makeRecipe({ title: 'Pie', steps: 'Bake.' }), notes: [{ id: 'p', recipeId: 'pie', on: null, kind: 'story', text: 'Private.' }] })] })
+  await save({
+    records: [
+      newRecord({
+        ...makeRecipe({ title: 'Pie', steps: 'Bake.' }),
+        notes: [{ id: 'p', recipeId: 'pie', on: null, kind: 'story', text: 'Private.' }],
+      }),
+    ],
+  })
   open('#share/buns')
   await user.click(await screen.findByLabelText('Include notes marked as stories'))
-  await act(() => { location.hash = '#share/pie' })
+  await act(() => {
+    location.hash = '#share/pie'
+  })
   await screen.findByRole('heading', { name: 'Share Pie' })
   expect(screen.getByLabelText('Include notes marked as stories').checked).toBe(false)
 })
@@ -94,7 +105,9 @@ test('a cut-off link says so', async () => {
 test('a recipe’s link can be pasted on the Friends page', async () => {
   open('#share/buns')
   const link = await linkOf()
-  await act(() => { location.hash = '#friends' })
+  await act(() => {
+    location.hash = '#friends'
+  })
   await user.click(await screen.findByLabelText('Paste a friend’s link'))
   await user.paste(link)
   await press('Open')

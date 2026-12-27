@@ -66,7 +66,8 @@ function widened(photo, wider) {
   const part = Math.min(1, Math.sqrt(12e6 / (from.length * photo.height)))
   const out = canvas(from.length * part, photo.height * part)
   const ink = inkOf(out)
-  for (let i = 0; i < out.width; i++) ink.drawImage(photo, from[Math.min(from.length - 1, Math.floor(i / part))], 0, 1, photo.height, i, 0, 1, out.height)
+  for (let i = 0; i < out.width; i++)
+    ink.drawImage(photo, from[Math.min(from.length - 1, Math.floor(i / part))], 0, 1, photo.height, i, 0, 1, out.height)
   return madeFrom(photo, out, ([x, y]) => [from[Math.max(0, Math.min(from.length - 1, Math.floor(x / part)))], y / part])
 }
 
@@ -100,7 +101,14 @@ function cut(photo, corners, tall, { room, longest }) {
   ink.fillStyle = '#fff'
   ink.fillRect(0, 0, out.width, out.height)
   ink.imageSmoothingQuality = 'high'
-  const turn = new DOMMatrix([(b[0] - a[0]) / across, (b[1] - a[1]) / across, (d[0] - a[0]) / down, (d[1] - a[1]) / down, a[0], a[1]]).inverse()
+  const turn = new DOMMatrix([
+    (b[0] - a[0]) / across,
+    (b[1] - a[1]) / across,
+    (d[0] - a[0]) / down,
+    (d[1] - a[1]) / down,
+    a[0],
+    a[1],
+  ]).inverse()
   ink.setTransform(new DOMMatrix().translate(edge, edge).scale(part).multiply(turn))
   ink.drawImage(photo, 0, 0)
   return out
@@ -156,7 +164,8 @@ function sheetOf(fractions) {
   return sheet
 }
 
-const blobOf = (picture) => new Promise((done, fail) => picture.toBlob((blob) => (blob ? done(blob) : fail(new Error('no picture'))), 'image/jpeg', 0.92))
+const blobOf = (picture) =>
+  new Promise((done, fail) => picture.toBlob((blob) => (blob ? done(blob) : fail(new Error('no picture'))), 'image/jpeg', 0.92))
 
 async function startReader() {
   const { PaddleOCR } = await import('@paddleocr/paddleocr-js')
@@ -168,11 +177,21 @@ async function startReader() {
     textRecognitionModelName: 'PP-OCRv6_small_rec',
     textRecognitionModelAsset: model('rec'),
     textRecognitionBatchSize: 1,
-    ortOptions: { backend: 'wasm', numThreads: 1, wasmPaths: { mjs: new URL(mjs, location.href).href, wasm: new URL(wasm, location.href).href } },
+    ortOptions: {
+      backend: 'wasm',
+      numThreads: 1,
+      wasmPaths: { mjs: new URL(mjs, location.href).href, wasm: new URL(wasm, location.href).href },
+    },
   })
   const read = async (picture) => {
     const [{ items }] = await reader.predict(await blobOf(picture), { text_det_box_thresh: 0.45 })
-    return items.map(({ text, score, sure, steps, poly }) => ({ text, score, sure, steps, corners: poly.map((p) => (Array.isArray(p) ? p : [p.x, p.y])) }))
+    return items.map(({ text, score, sure, steps, poly }) => ({
+      text,
+      score,
+      sure,
+      steps,
+      corners: poly.map((p) => (Array.isArray(p) ? p : [p.x, p.y])),
+    }))
   }
   // Not reader.dispose(): that first waits for the page that is being read.
   return { read, stop: () => reader.transportClient.dispose() }
@@ -188,7 +207,10 @@ function sharesOf({ text, steps, corners: [a, b, , d] }) {
 
 /** Marks the words that the reader was unsure of, in the photo itself. */
 function mark(photo, line) {
-  const { words, corners: [a, b, c, d] } = line
+  const {
+    words,
+    corners: [a, b, c, d],
+  } = line
   const ink = inkOf(photo)
   const across = Math.hypot(b[0] - a[0], b[1] - a[1])
   const down = Math.hypot(d[0] - a[0], d[1] - a[1])
@@ -224,7 +246,8 @@ async function lookAgain(read, photo, lines) {
     const gray = grayOf(picture)
     const found = fractionsIn(gray, picture.width)
     if (found.length) line.seen = 'unclear'
-    else if (/\d\/\d/.test(line.text) && isTyped(gray, picture.width, line.text.match(/[\d\s/]+/)[0].replace(/\s/g, '').length)) line.seen = 'typed'
+    else if (/\d\/\d/.test(line.text) && isTyped(gray, picture.width, line.text.match(/[\d\s/]+/)[0].replace(/\s/g, '').length))
+      line.seen = 'typed'
     fractions.push(...found.map((one) => ({ ...one, line, gray, width: picture.width })))
   }
   if (!fractions.length) return
@@ -238,13 +261,21 @@ async function lookAgain(read, photo, lines) {
       .join('')
       .replace(/\s/g, '')
     const [, before, lower] = text.match(/^(\d+)\/(\d)$/) ?? []
-    if (before?.length === whole.length + 1 && Number(before.slice(-1)) < Number(lower)) line.seen = { whole: Number(before.slice(0, -1)), upper: Number(before.slice(-1)), lower: Number(lower) }
+    if (before?.length === whole.length + 1 && Number(before.slice(-1)) < Number(lower))
+      line.seen = { whole: Number(before.slice(0, -1)), upper: Number(before.slice(-1)), lower: Number(lower) }
   })
 }
 
 /** The same piece as it was in the photo itself, in the shape of `strip`, so that the page stays still when they trade places. */
 function plainOf({ photo, back }, lines, { width, height }) {
-  const spots = lines.flatMap(({ corners: [a, b, c, d] }) => [0, 0.25, 0.5, 0.75, 1].flatMap((part) => [[a, b], [d, c]].map(([p, q]) => back([p[0] + (q[0] - p[0]) * part, p[1] + (q[1] - p[1]) * part]))))
+  const spots = lines.flatMap(({ corners: [a, b, c, d] }) =>
+    [0, 0.25, 0.5, 0.75, 1].flatMap((part) =>
+      [
+        [a, b],
+        [d, c],
+      ].map(([p, q]) => back([p[0] + (q[0] - p[0]) * part, p[1] + (q[1] - p[1]) * part])),
+    ),
+  )
   const [xs, ys] = [0, 1].map((i) => spots.map((spot) => spot[i]))
   const edge = lines[0].tall * 0.2
   const [left, top] = [Math.min(...xs) - edge, Math.min(...ys) - edge]
@@ -281,7 +312,10 @@ function stripOf(photo, lines) {
   const far = ([a, b]) => Math.hypot(a[0] - b[0], a[1] - b[1])
   const tall = Math.min(40, ...lines.map(({ corners: [a, b, , d] }) => (980 * far([a, d])) / far([a, b])))
   const pieces = lines.map((line) => cut(photo, line.corners, tall, { room: 0.2, longest: 1000 }))
-  const out = canvas(Math.max(...pieces.map((p) => p.width)), pieces.reduce((all, p) => all + p.height, 0))
+  const out = canvas(
+    Math.max(...pieces.map((p) => p.width)),
+    pieces.reduce((all, p) => all + p.height, 0),
+  )
   const ink = inkOf(out)
   ink.fillStyle = '#fff'
   ink.fillRect(0, 0, out.width, out.height)
@@ -331,7 +365,13 @@ async function readOne(file, signal, onStep) {
       const again = await read(sized(other, 2e6))
       if (sureness(again) > best) [photo, said, best] = [other, again, sureness(again)]
     }
-    const wider = squeezeOf(said.map((line) => ({ text: line.text, places: sharesOf(line).map((at) => line.corners[0][0] + at * (line.corners[1][0] - line.corners[0][0])) })), photo.width * Math.min(1, Math.sqrt(2e6 / (photo.width * photo.height))))
+    const wider = squeezeOf(
+      said.map((line) => ({
+        text: line.text,
+        places: sharesOf(line).map((at) => line.corners[0][0] + at * (line.corners[1][0] - line.corners[0][0])),
+      })),
+      photo.width * Math.min(1, Math.sqrt(2e6 / (photo.width * photo.height))),
+    )
     if (wider) {
       try {
         const other = flat(widened(photo, wider))
@@ -346,7 +386,15 @@ async function readOne(file, signal, onStep) {
       const at = corners.map(([x, y]) => [x * part, y * part])
       const [xs, ys] = [0, 1].map((i) => at.map((corner) => corner[i]))
       const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
-      return { text, words: readWords(text, sure), steps, corners: at, box, cut: box[0] < 4 || box[2] > photo.width - 4, tall: Math.hypot(at[3][0] - at[0][0], at[3][1] - at[0][1]) }
+      return {
+        text,
+        words: readWords(text, sure),
+        steps,
+        corners: at,
+        box,
+        cut: box[0] < 4 || box[2] > photo.width - 4,
+        tall: Math.hypot(at[3][0] - at[0][0], at[3][1] - at[0][1]),
+      }
     })
     await lookAgain(read, photo, lines)
     stop() // frees its memory
@@ -354,11 +402,15 @@ async function readOne(file, signal, onStep) {
     const original = originals.get(photo) ?? { photo: copyOf(photo), back: (spot) => spot }
     clear(photo)
     lines.forEach((line) => mark(photo, line))
-    return { lines, blurred: sureness(said) < 0.92, piecesOf: (of) => {
-      const some = of.map((i) => lines[i])
-      const strip = stripOf(photo, some)
-      return { strip: addressOf(strip), ...(original.photo && { plain: addressOf(plainOf(original, some, strip)) }) }
-    } }
+    return {
+      lines,
+      blurred: sureness(said) < 0.92,
+      piecesOf: (of) => {
+        const some = of.map((i) => lines[i])
+        const strip = stripOf(photo, some)
+        return { strip: addressOf(strip), ...(original.photo && { plain: addressOf(plainOf(original, some, strip)) }) }
+      },
+    }
   } finally {
     signal?.removeEventListener('abort', stop)
     stop()

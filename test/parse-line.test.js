@@ -103,12 +103,26 @@ test('sums are added up instead of stopping at the first amount', () => {
   expect(parseLine('2 lb 3 oz beef')).toMatchObject({ quantity: expect.closeTo(2.1875, 3), unit: 'pound', ingredient: 'beef' })
 })
 
-test.each(['1 (14 oz) can tomatoes', '1 14-ounce can tomatoes', 'One 14-oz. can tomatoes', '1 can (14 oz) tomatoes'])('package size: %s', (line) => {
-  expect(parseLine(line)).toMatchObject({ quantity: 1, unit: 'can', size: { quantity: 14, unit: 'ounce' }, ingredient: 'tomatoes', doubts: [] })
-})
+test.each(['1 (14 oz) can tomatoes', '1 14-ounce can tomatoes', 'One 14-oz. can tomatoes', '1 can (14 oz) tomatoes'])(
+  'package size: %s',
+  (line) => {
+    expect(parseLine(line)).toMatchObject({
+      quantity: 1,
+      unit: 'can',
+      size: { quantity: 14, unit: 'ounce' },
+      ingredient: 'tomatoes',
+      doubts: [],
+    })
+  },
+)
 
 test('a weight the writer already gave is kept', () => {
-  expect(parseLine('1 1/2 cups (180g) flour')).toMatchObject({ quantity: 1.5, unit: 'cup', also: { quantity: 180, unit: 'gram' }, ingredient: 'flour' })
+  expect(parseLine('1 1/2 cups (180g) flour')).toMatchObject({
+    quantity: 1.5,
+    unit: 'cup',
+    also: { quantity: 180, unit: 'gram' },
+    ingredient: 'flour',
+  })
 })
 
 test.each([
@@ -196,10 +210,24 @@ test('300 real lines: the score holds, and marks never overlap', () => {
   }
 })
 
-test.each(['🧈 1 cup butter', '🧈1 cup butter', '👩‍🍳❤️ 1 cup butter', '1️⃣ 1 cup butter', '1 cup butter 🧈', '1 cup 🧈 butter', '✓ 1 cup butter', '🧈 butter, 1 cup', 'butter 🧈 (1 cup)'])('an emoji changes nothing: %s', (line) => {
+test.each([
+  '🧈 1 cup butter',
+  '🧈1 cup butter',
+  '👩‍🍳❤️ 1 cup butter',
+  '1️⃣ 1 cup butter',
+  '1 cup butter 🧈',
+  '1 cup 🧈 butter',
+  '✓ 1 cup butter',
+  '🧈 butter, 1 cup',
+  'butter 🧈 (1 cup)',
+])('an emoji changes nothing: %s', (line) => {
   const read = parseLine(line)
   expect(read).toMatchObject({ original: line, quantity: 1, unit: 'cup', ingredient: 'butter', preparation: '', brand: '', doubts: [] })
-  expect(Object.fromEntries(read.marks.map((m) => [m.part, line.slice(m.start, m.end)]))).toEqual({ quantity: '1', unit: 'cup', ingredient: 'butter' })
+  expect(Object.fromEntries(read.marks.map((m) => [m.part, line.slice(m.start, m.end)]))).toEqual({
+    quantity: '1',
+    unit: 'cup',
+    ingredient: 'butter',
+  })
 })
 
 test('an emoji stays in a section name, and is no reason to see a brand', () => {
@@ -209,7 +237,8 @@ test('an emoji stays in a section name, and is no reason to see a brand', () => 
 
 test('long junk does not freeze the page', () => {
   const started = performance.now()
-  for (const junk of [', 1 c', '(1 c) ', ' ', '1 ', 'a ', '1/', ', ', '(', 'chopped ', '🧈', '1️⃣ ']) parseLine(`1 cup ${junk.repeat(5000 / junk.length)}x`)
+  for (const junk of [', 1 c', '(1 c) ', ' ', '1 ', 'a ', '1/', ', ', '(', 'chopped ', '🧈', '1️⃣ '])
+    parseLine(`1 cup ${junk.repeat(5000 / junk.length)}x`)
   parseLine('nuts, figs, dill, mint, sage, oil, salt, rum, tea, ham, egg, jam, lime, corn')
   expect(performance.now() - started).toBeLessThan(3000)
 })

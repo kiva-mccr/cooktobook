@@ -14,7 +14,16 @@ const at = (r, changed) => ({ ...r, changed })
 const copyOf = (records, choices = noChoices) => readCopy(makeCopy({ records, choices, books: shelf }))
 
 test('recipes and choices come back as saved, and can be removed', async () => {
-  expect(await load()).toEqual({ records: [], choices: noChoices, books: shelf, styles: [], wears: {}, friends: {}, shares: {}, binders: {} })
+  expect(await load()).toEqual({
+    records: [],
+    choices: noChoices,
+    books: shelf,
+    styles: [],
+    wears: {},
+    friends: {},
+    shares: {},
+    binders: {},
+  })
   const [bread, soup] = [record('Bread'), record('Soup')]
   const choices = pick(noChoices, bread.book.ingredients[0], 'bread flour')
   await save({ records: [bread, soup], choices })
@@ -33,9 +42,20 @@ test('a copy opened on an empty device gives everything back', () => {
 test('of the same recipe, the latest change wins', () => {
   const old = at(record('Bread'), '2026-01-01T00:00:00.000Z')
   const newer = changedRecord(old, { ...old.book, recipes: [{ ...old.book.recipes[0], intro: 'New' }] })
-  expect(mergeCopy(copyOf([newer]), { records: [old], choices: noChoices, books: shelf })).toMatchObject({ records: [newer], count: { updated: 1 } })
-  expect(mergeCopy(copyOf([old]), { records: [newer], choices: noChoices, books: shelf })).toMatchObject({ records: [], count: { kept: 1 } })
-  expect(mergeCopy(copyOf([old]), { records: [old], choices: noChoices, books: shelf }).count).toEqual({ added: 0, updated: 0, kept: 0, unread: 0 })
+  expect(mergeCopy(copyOf([newer]), { records: [old], choices: noChoices, books: shelf })).toMatchObject({
+    records: [newer],
+    count: { updated: 1 },
+  })
+  expect(mergeCopy(copyOf([old]), { records: [newer], choices: noChoices, books: shelf })).toMatchObject({
+    records: [],
+    count: { kept: 1 },
+  })
+  expect(mergeCopy(copyOf([old]), { records: [old], choices: noChoices, books: shelf }).count).toEqual({
+    added: 0,
+    updated: 0,
+    kept: 0,
+    unread: 0,
+  })
 })
 
 test('another recipe with the same name is added beside it, once', () => {
@@ -49,7 +69,11 @@ test('another recipe with the same name is added beside it, once', () => {
 
 test('the choices made here win over those in the copy', () => {
   const [line] = record('X').book.ingredients
-  const { choices } = mergeCopy(copyOf([], pick(noChoices, line, 'cake flour')), { records: [], choices: pick(noChoices, line, 'bread flour'), books: shelf })
+  const { choices } = mergeCopy(copyOf([], pick(noChoices, line, 'cake flour')), {
+    records: [],
+    choices: pick(noChoices, line, 'bread flour'),
+    books: shelf,
+  })
   expect(choices.picks.flour).toBe('bread flour')
 })
 
@@ -60,8 +84,8 @@ test('other files and damaged copies are refused in plain words', () => {
   refuse(() => [1]).toThrow('not a CookToBook backup')
   refuse(() => null).toThrow('not a CookToBook backup')
   refuse((c) => ({ ...c, version: 99 })).toThrow('newer CookToBook')
-  refuse((c) => (c.records[0].book.ingredients[0].grams = 'x', c)).toThrow('damaged')
-  refuse((c) => (c.records[0].book = null, c)).toThrow('damaged')
+  refuse((c) => ((c.records[0].book.ingredients[0].grams = 'x'), c)).toThrow('damaged')
+  refuse((c) => ((c.records[0].book = null), c)).toThrow('damaged')
   refuse((c) => (delete c.choices, c)).toThrow('damaged')
 })
 
@@ -69,11 +93,32 @@ test('one unreadable recipe does not hold back the others', () => {
   const [good, bad] = [record('Bread'), record('Soup')]
   bad.book.ingredients[0].order = 'x'
   const copy = readCopy(makeCopy({ records: [good, bad, good], choices: noChoices }))
-  expect(mergeCopy(copy, { records: [], choices: noChoices, books: shelf })).toMatchObject({ records: [good], count: { added: 1, unread: 2 } })
+  expect(mergeCopy(copy, { records: [], choices: noChoices, books: shelf })).toMatchObject({
+    records: [good],
+    count: { added: 1, unread: 2 },
+  })
 })
 
 test('whatever can be typed can be opened again', () => {
-  const odd = ['2-1 oz squares unsweetened chocolate', '8-1 oz slices cheese', '4-3 cups flour', '12-6 inch tortillas', '1 (0 oz) can beans', '3 cups flour (0 g)', '1/0 cup milk', '0 cups flour', '-1 cup flour', '1,5 cups flour', '½½ cup oil', '...', '()', ':', '🍞', '1 cup 1 cup 1 cup', 'For the top:']
+  const odd = [
+    '2-1 oz squares unsweetened chocolate',
+    '8-1 oz slices cheese',
+    '4-3 cups flour',
+    '12-6 inch tortillas',
+    '1 (0 oz) can beans',
+    '3 cups flour (0 g)',
+    '1/0 cup milk',
+    '0 cups flour',
+    '-1 cup flour',
+    '1,5 cups flour',
+    '½½ cup oil',
+    '...',
+    '()',
+    ':',
+    '🍞',
+    '1 cup 1 cup 1 cup',
+    'For the top:',
+  ]
   const records = odd.map((line, i) => record(`Odd ${i}`, { ingredients: line }))
   expect(copyOf(records).unread).toBe(0)
 })
@@ -134,7 +179,12 @@ test('text and books each have their own date', () => {
   const old = { ...at(record('Cider'), january), books: [first, 'mine'] }
   const edited = { ...old, changed: february, book: { ...old.book, recipes: [{ ...old.book.recipes[0], intro: 'New' }] } }
   const ticked = { ...old, books: [first, 'x'], sorted: march }
-  const opened = (theirs, own) => mergeCopy(readCopy(makeCopy({ records: [theirs], choices: noChoices, books: [family, drinks] })), { records: [own], choices: noChoices, books: [family, mine] })
+  const opened = (theirs, own) =>
+    mergeCopy(readCopy(makeCopy({ records: [theirs], choices: noChoices, books: [family, drinks] })), {
+      records: [own],
+      choices: noChoices,
+      books: [family, mine],
+    })
   // Ticking a book elsewhere never brings an older text, nor leaves a book the copy does not know.
   expect(opened(ticked, edited).records).toEqual([{ ...edited, books: [first, 'x', 'mine'], sorted: march }])
   expect(opened({ ...edited, books: [first] }, ticked).records).toEqual([{ ...edited, books: [first, 'x'], sorted: march }])

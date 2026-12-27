@@ -60,7 +60,11 @@ test('one Edit button leads to every line, and says how many wait for a weight',
   expect(screen.queryByRole('button', { name: /flour/ })).toBe(null)
   await follow('Edit 1')
   const flour = await button('1 cup 120 g flour')
-  expect([...flour.querySelectorAll('u')].map((u) => [u.className, u.textContent])).toEqual([['quantity', '1'], ['unit', 'cup'], ['ingredient', 'flour']])
+  expect([...flour.querySelectorAll('u')].map((u) => [u.className, u.textContent])).toEqual([
+    ['quantity', '1'],
+    ['unit', 'cup'],
+    ['ingredient', 'flour'],
+  ])
   await press('1 tsp salt Which weight?')
   await press('Table')
   await press('Save')
@@ -152,7 +156,14 @@ test('lines are added at the end, and removed', async () => {
 
 test('a removed line leaves its notes at the end, and Undo puts all of it back', async () => {
   const { book: old } = await add('Bread', '1 cup flour\n2 eggs')
-  await save({ records: [{ ...(await load()).records[0], book: { ...old, notes: [{ id: 'n', recipeId: 'bread', on: old.ingredients[1].id, kind: 'tip', text: 'Large.' }] } }] })
+  await save({
+    records: [
+      {
+        ...(await load()).records[0],
+        book: { ...old, notes: [{ id: 'n', recipeId: 'bread', on: old.ingredients[1].id, kind: 'tip', text: 'Large.' }] },
+      },
+    ],
+  })
   open('#lines/bread')
   await press(/^2 eggs/)
   await press('Remove line')
@@ -217,7 +228,10 @@ test('only what was changed here replaces what another tab saved', async () => {
   await press('Save')
   await waitFor(async () => expect((await book()).notes).toHaveLength(2))
   expect(await text()).toBe('3 cups flour\nor 3 cups milk\n4 eggs')
-  expect((await book()).notes.map((n) => [n.on, n.text])).toEqual([[null, 'Old'], [record.book.ingredients[0].id, 'Mine']])
+  expect((await book()).notes.map((n) => [n.on, n.text])).toEqual([
+    [null, 'Old'],
+    [record.book.ingredients[0].id, 'Mine'],
+  ])
 })
 
 test('a line removed in another tab can still be saved', async () => {

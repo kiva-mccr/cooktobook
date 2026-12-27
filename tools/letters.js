@@ -6,13 +6,16 @@ import { woffDecode } from 'woff-lib/woff/decode'
 /** All codes in a .ttf file, from low to high. */
 export function codesIn(file) {
   const font = Buffer.from(file)
-  const table = Array.from({ length: font.readUInt16BE(4) }, (_, i) => 12 + i * 16).find((at) => font.toString('latin1', at, at + 4) === 'cmap')
+  const table = Array.from({ length: font.readUInt16BE(4) }, (_, i) => 12 + i * 16).find(
+    (at) => font.toString('latin1', at, at + 4) === 'cmap',
+  )
   const cmap = font.subarray(font.readUInt32BE(table + 8))
   const parts = Array.from({ length: cmap.readUInt16BE(2) }, (_, i) => cmap.subarray(cmap.readUInt32BE(8 + i * 8)))
   const codes = new Set()
   for (const part of parts) {
     if (part.readUInt16BE(0) === 12) {
-      for (let i = 0; i < part.readUInt32BE(12); i++) for (let code = part.readUInt32BE(16 + i * 12); code <= part.readUInt32BE(20 + i * 12); code++) codes.add(code)
+      for (let i = 0; i < part.readUInt32BE(12); i++)
+        for (let code = part.readUInt32BE(16 + i * 12); code <= part.readUInt32BE(20 + i * 12); code++) codes.add(code)
     }
     if (part.readUInt16BE(0) !== 4) continue
     const size = part.readUInt16BE(6)
@@ -54,4 +57,5 @@ export async function allPieces() {
   return all
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) await writeFile('src/book/letters.json', `${JSON.stringify(await allPieces(), null, 1)}\n`)
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href)
+  await writeFile('src/book/letters.json', `${JSON.stringify(await allPieces(), null, 1)}\n`)

@@ -68,15 +68,27 @@ test.each([
   ['1 cup or 8 oz cream cheese', 2, '1 cup or 8 oz cream cheese', notScaled],
 ])('%s, times %f, is flagged', (line, by, text, flag) => expect(scaled(line, by)).toEqual([text, flag]))
 
-test.each(['One and a half cups flour', 'one to two cups milk', '4 (to 5) cups flour', '1,25 cups butter or margarine', '1-½ cups milk or water', 'quarter cup sugar', 'couple of eggs', 'large egg', '2 1/2 inch cinnamon sticks', '1-inch piece ginger', 'one-third cup sugar'])(
-  'an amount that was not understood stays as written: %s',
-  (line) => expect(scaled(line, 2)).toEqual([line, notScaled]),
-)
+test.each([
+  'One and a half cups flour',
+  'one to two cups milk',
+  '4 (to 5) cups flour',
+  '1,25 cups butter or margarine',
+  '1-½ cups milk or water',
+  'quarter cup sugar',
+  'couple of eggs',
+  'large egg',
+  '2 1/2 inch cinnamon sticks',
+  '1-inch piece ginger',
+  'one-third cup sugar',
+])('an amount that was not understood stays as written: %s', (line) => expect(scaled(line, 2)).toEqual([line, notScaled]))
 
-test.each(['1,5 kg flour', '1-½ cups flour', '1 heaping cup flour', '2 eggs + 1 yolk'])('"No weight" in the checker does not hide a doubt: %s', (line) => {
-  const [row] = makeRecipe({ title: 'Test', ingredients: line }).ingredients
-  expect(scaleLine(leaveOut(row), 2)).toMatchObject({ before: line, flag: notScaled })
-})
+test.each(['1,5 kg flour', '1-½ cups flour', '1 heaping cup flour', '2 eggs + 1 yolk'])(
+  '"No weight" in the checker does not hide a doubt: %s',
+  (line) => {
+    const [row] = makeRecipe({ title: 'Test', ingredients: line }).ingredients
+    expect(scaleLine(leaveOut(row), 2)).toMatchObject({ before: line, flag: notScaled })
+  },
+)
 
 test.each([
   ['1 onion, 2 carrots, 1 celery stalk', '“2 carrots” and “1 celery stalk” are as first written.'],
@@ -87,10 +99,14 @@ test.each([
   ['1 cup sugar, 1/2 for dough', '“1/2 for dough” is as first written.'],
 ])('another number on the line is named: %s', (line, flag) => expect(scaled(line, 2)[1]).toBe(flag))
 
-test.each(['2 cups 2% milk', '1 onion, cut into 8 wedges', '1 lb beef, cut into 1 x 2 inch pieces', '1 can (14 oz) tomatoes', '2 chicken breasts (6 oz each)', '1 cup half and half'])(
-  'numbers that stay true are not flagged: %s',
-  (line) => expect(scaled(line, 2)[1]).toBe(''),
-)
+test.each([
+  '2 cups 2% milk',
+  '1 onion, cut into 8 wedges',
+  '1 lb beef, cut into 1 x 2 inch pieces',
+  '1 can (14 oz) tomatoes',
+  '2 chicken breasts (6 oz each)',
+  '1 cup half and half',
+])('numbers that stay true are not flagged: %s', (line) => expect(scaled(line, 2)[1]).toBe(''))
 
 test.each([
   ['half an onion', 2, '1 onion'],
@@ -113,17 +129,24 @@ test('other countries’ cups and spoons', () => {
 test('whatever the size of the batch, spoons are within 5% or say that they are not', () => {
   const signs = { '⅛': 1 / 8, '¼': 1 / 4, '⅓': 1 / 3, '½': 1 / 2, '⅔': 2 / 3, '¾': 3 / 4 }
   const size = { cup: 48, cups: 48, tbsp: 3, tsp: 1 }
-  const read = (text) => text.split(' + ').reduce((sum, part) => {
-    const [, whole, sign, unit] = part.match(/^(\d*)(\D?) (\w+)$/)
-    return sum + (Number(whole) + (signs[sign] ?? 0)) * size[unit]
-  }, 0)
-  for (const [unit, amounts] of [['cup', [1 / 4, 1 / 3, 1 / 2, 2 / 3, 3 / 4, 1, 1.5, 4]], ['tablespoon', [1, 2, 3]], ['teaspoon', [1 / 8, 1 / 4, 1 / 2, 3 / 4, 1, 2.25]]]) {
-    for (const amount of amounts) for (let by = 0.1; by <= 20; by += 0.05) {
-      const want = amount * by * size[unit === 'cup' ? 'cup' : unit === 'tablespoon' ? 'tbsp' : 'tsp']
-      const found = measure(amount * by, unit)
-      if (!found) expect(want).toBeLessThan(1 / 8)
-      else if (!found.rough) expect(Math.abs(read(found.text) - want) / want, `${amount} ${unit} × ${by}: ${found.text}`).toBeLessThan(0.0501)
-    }
+  const read = (text) =>
+    text.split(' + ').reduce((sum, part) => {
+      const [, whole, sign, unit] = part.match(/^(\d*)(\D?) (\w+)$/)
+      return sum + (Number(whole) + (signs[sign] ?? 0)) * size[unit]
+    }, 0)
+  for (const [unit, amounts] of [
+    ['cup', [1 / 4, 1 / 3, 1 / 2, 2 / 3, 3 / 4, 1, 1.5, 4]],
+    ['tablespoon', [1, 2, 3]],
+    ['teaspoon', [1 / 8, 1 / 4, 1 / 2, 3 / 4, 1, 2.25]],
+  ]) {
+    for (const amount of amounts)
+      for (let by = 0.1; by <= 20; by += 0.05) {
+        const want = amount * by * size[unit === 'cup' ? 'cup' : unit === 'tablespoon' ? 'tbsp' : 'tsp']
+        const found = measure(amount * by, unit)
+        if (!found) expect(want).toBeLessThan(1 / 8)
+        else if (!found.rough)
+          expect(Math.abs(read(found.text) - want) / want, `${amount} ${unit} × ${by}: ${found.text}`).toBeLessThan(0.0501)
+      }
   }
 })
 

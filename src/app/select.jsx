@@ -34,23 +34,39 @@ export function SelectBar({ picked, hidden, others, many, from, onTakeOut, onDel
     return (
       <div class="bar act" role="group" aria-labelledby={question} onKeyDown={(e) => e.key === 'Escape' && no()}>
         <p id={question}>
-          <strong>Delete {one ? `“${titleOf(picked[0])}”` : counted(n)}{many && ' from every book'}?</strong>
+          <strong>
+            Delete {one ? `“${titleOf(picked[0])}”` : counted(n)}
+            {many && ' from every book'}?
+          </strong>
           {hidden > 0 && ` Your search hides ${hidden} of them.`}
           {shared.length > 0 && ` ${which} also in ${names}, and will be gone from there too.`}
         </p>
         <div class="row">
-          <button class="btn stop sure" onClick={() => performance.now() - since.current > 500 && onDelete()}>Delete {one ? 'it' : counted(n)}</button>
-          <button class="btn" ref={keep} aria-describedby={question} onClick={no}>Keep {one ? 'it' : 'them'}</button>
+          <button class="btn stop sure" onClick={() => performance.now() - since.current > 500 && onDelete()}>
+            Delete {one ? 'it' : counted(n)}
+          </button>
+          <button class="btn" ref={keep} aria-describedby={question} onClick={no}>
+            Keep {one ? 'it' : 'them'}
+          </button>
         </div>
       </div>
     )
   }
   return (
     <div class="bar act">
-      <p role="status"><strong>{n ? `${n} selected` : 'Tap the recipes to remove.'}</strong>{hidden > 0 && ` Your search hides ${hidden} of them.`}</p>
+      <p role="status">
+        <strong>{n ? `${n} selected` : 'Tap the recipes to remove.'}</strong>
+        {hidden > 0 && ` Your search hides ${hidden} of them.`}
+      </p>
       <div class="row">
-        {from && <button class="btn" disabled={!n} onClick={onTakeOut}>Take out of {from}</button>}
-        <button class="btn stop" ref={ask} disabled={!n} onClick={() => setAsked(keys)}>{many ? 'Delete from every book' : 'Delete'}</button>
+        {from && (
+          <button class="btn" disabled={!n} onClick={onTakeOut}>
+            Take out of {from}
+          </button>
+        )}
+        <button class="btn stop" ref={ask} disabled={!n} onClick={() => setAsked(keys)}>
+          {many ? 'Delete from every book' : 'Delete'}
+        </button>
       </div>
     </div>
   )

@@ -25,7 +25,12 @@ async function two(service, ...titles) {
 const offline = () => {
   throw new TypeError('Failed to fetch')
 }
-const ways = [['google', 'dropbox'], ['dropbox', 'google'], ['dropbox', 'onedrive'], ['onedrive', 'google']]
+const ways = [
+  ['google', 'dropbox'],
+  ['dropbox', 'google'],
+  ['dropbox', 'onedrive'],
+  ['onedrive', 'google'],
+]
 const all = async (devices, look) => {
   for (const d of devices) await look(d)
 }
@@ -119,7 +124,12 @@ test('a device can stay where it is, and join later', async () => {
 
 test('a move that breaks off anywhere can simply be done again', async () => {
   const breaks = [
-    ['google', 'about'], ['google', 'batchGet'], ['google', ':batchUpdate'], ['dropbox', 'account'], ['dropbox', 'download'], ['dropbox', 'upload'],
+    ['google', 'about'],
+    ['google', 'batchGet'],
+    ['google', ':batchUpdate'],
+    ['dropbox', 'account'],
+    ['dropbox', 'download'],
+    ['dropbox', 'upload'],
     ['dropbox', 'after'], // written, but the answer never came
   ]
   for (const [service, part] of breaks) {
@@ -220,7 +230,7 @@ test.each([5, 40])('staying for %i saves, then joining: no doubles, deleted stay
   await laptop.remove('Pie')
   await laptop.sync()
   await phone.sync()
-  for (let i = 0; i < n; i++) await phone.edit('Bread', { intro: `v${i}` }), await phone.sync({ stay: true })
+  for (let i = 0; i < n; i++) (await phone.edit('Bread', { intro: `v${i}` }), await phone.sync({ stay: true }))
   const { count } = await phone.move('dropbox')
   expect([await phone.titles(), count.both]).toEqual([['Bread', 'Soup'], []])
 })
@@ -298,7 +308,10 @@ test('a file deleted between reading and writing is not “synced”', async () 
   const [laptop] = await two('dropbox', 'Bread')
   await laptop.edit('Bread', { intro: 'New' })
   const real = clouds.dropbox.fetch
-  clouds.dropbox.fetch = async (url, options) => (url.includes('files/upload') && !clouds.dropbox.gone ? ((clouds.dropbox.gone = true), new Response(JSON.stringify({ error_summary: 'path/not_found/..', error: {} }), { status: 409 })) : real(url, options))
+  clouds.dropbox.fetch = async (url, options) =>
+    url.includes('files/upload') && !clouds.dropbox.gone
+      ? ((clouds.dropbox.gone = true), new Response(JSON.stringify({ error_summary: 'path/not_found/..', error: {} }), { status: 409 }))
+      : real(url, options)
   await laptop.sync().catch(() => {})
   clouds.dropbox.fetch = real
   if (!clouds.dropbox.tab('Recipes').flat().includes('New')) expect(await laptop.waiting()).toBe(1)
@@ -330,84 +343,97 @@ test('a page closed between the move and the note: the old place is told later',
   expect((await phone.follow('dropbox')).count.both).toEqual(['Bread'])
 })
 
-test.each([['google', 'dropbox'], ['onedrive', 'google'], ['onedrive', 'dropbox']])('whatever three devices do while the recipes move between %s and %s, no edit is lost and all end up the same', async (one, two) => {
-  // More of them: SEEDS=100-200 npx vitest run test/move.test.js
-  const [low, high] = (process.env.SEEDS ?? '1-20').split('-').map(Number)
-  for (let seed = low; seed <= high; seed++) {
-    reset()
-    let state = seed * 7919
-    const roll = (n) => (state = (state * 48271) % 2147483647) % n
-    const devices = [await device(one), await device(one), await device(one)]
-    const words = []
-    const change = async (d) => {
-      const word = `w${words.length}.`
-      const titles = await d.titles()
-      if (!titles.length || !roll(4)) await d.add(`R${words.length}`, { intro: word })
-      else {
-        const title = titles[roll(titles.length)]
-        await d.edit(title, { intro: (await intro(d, title)) + word })
+test.each([
+  ['google', 'dropbox'],
+  ['onedrive', 'google'],
+  ['onedrive', 'dropbox'],
+])(
+  'whatever three devices do while the recipes move between %s and %s, no edit is lost and all end up the same',
+  async (one, two) => {
+    // More of them: SEEDS=100-200 npx vitest run test/move.test.js
+    const [low, high] = (process.env.SEEDS ?? '1-20').split('-').map(Number)
+    for (let seed = low; seed <= high; seed++) {
+      reset()
+      let state = seed * 7919
+      const roll = (n) => (state = (state * 48271) % 2147483647) % n
+      const devices = [await device(one), await device(one), await device(one)]
+      const words = []
+      const change = async (d) => {
+        const word = `w${words.length}.`
+        const titles = await d.titles()
+        if (!titles.length || !roll(4)) await d.add(`R${words.length}`, { intro: word })
+        else {
+          const title = titles[roll(titles.length)]
+          await d.edit(title, { intro: (await intro(d, title)) + word })
+        }
+        words.push(word)
       }
-      words.push(word)
-    }
-    // As the page does: follows when told that the recipes moved, or stays.
-    const sync = async (d, may) => {
-      let { moved } = await d.sync()
-      if (moved && may && !roll(3)) return d.sync({ stay: true })
-      for (let i = 0; moved && i < 3; i++) {
-        try {
-          ({ moved } = await d.follow(moved))
-        } catch (error) {
-          if (!/are not in the/.test(error.message)) throw error
-          return d.sync({ stay: true }) // That file is in the bin.
+      // As the page does: follows when told that the recipes moved, or stays.
+      const sync = async (d, may) => {
+        let { moved } = await d.sync()
+        if (moved && may && !roll(3)) return d.sync({ stay: true })
+        for (let i = 0; moved && i < 3; i++) {
+          try {
+            ;({ moved } = await d.follow(moved))
+          } catch (error) {
+            if (!/are not in the/.test(error.message)) throw error
+            return d.sync({ stay: true }) // That file is in the bin.
+          }
         }
       }
-    }
-    const other = async (d) => ((await d.load()).drive?.service === two ? one : two)
-    for (const d of devices) await sync(d)
-    for (let step = 0; step < 25; step++) {
-      const [a, b] = [devices[roll(3)], devices[roll(3)]]
-      const what = roll(8)
-      const cloud = clouds[roll(2) ? one : two]
-      // Put in the bin, or no longer reachable when it should be told.
-      if (!roll(25) && cloud.files.length) cloud.files.at(-1).trashed = true
-      if (!roll(12)) clouds[one].fail = (path, sent) => sent && !roll(2) && 'offline'
-      if (what < 3) await change(a)
-      else if (what < 5) await sync(a, true).catch(() => {})
-      else if (what === 5) await a.move(await other(a)).catch(() => {})
-      else if (what === 6 && a !== b) {
-        cloud.before = async (path, sent) => {
-          if (!sent) return
-          cloud.before = null
-          await change(b)
-          await sync(b)
+      const other = async (d) => ((await d.load()).drive?.service === two ? one : two)
+      for (const d of devices) await sync(d)
+      for (let step = 0; step < 25; step++) {
+        const [a, b] = [devices[roll(3)], devices[roll(3)]]
+        const what = roll(8)
+        const cloud = clouds[roll(2) ? one : two]
+        // Put in the bin, or no longer reachable when it should be told.
+        if (!roll(25) && cloud.files.length) cloud.files.at(-1).trashed = true
+        if (!roll(12)) clouds[one].fail = (path, sent) => sent && !roll(2) && 'offline'
+        if (what < 3) await change(a)
+        else if (what < 5) await sync(a, true).catch(() => {})
+        else if (what === 5) await a.move(await other(a)).catch(() => {})
+        else if (what === 6 && a !== b) {
+          cloud.before = async (path, sent) => {
+            if (!sent) return
+            cloud.before = null
+            await change(b)
+            await sync(b)
+          }
+          await a.move(await other(a)).catch((error) => {
+            if (!/[Tt]ry again|Sync again/.test(error.message)) throw error
+          })
+        } else {
+          cloud.after = async () => {
+            cloud.after = null
+            if (roll(2)) offline()
+            await change(a)
+          }
+          await (roll(2) ? sync(a) : a.move(await other(a))).catch(() => {})
         }
-        await a.move(await other(a)).catch((error) => {
-          if (!/[Tt]ry again|Sync again/.test(error.message)) throw error
-        })
-      } else {
-        cloud.after = async () => {
-          cloud.after = null
-          if (roll(2)) offline()
-          await change(a)
-        }
-        await (roll(2) ? sync(a) : a.move(await other(a))).catch(() => {})
+        cloud.before = cloud.after = clouds[one].fail = null
       }
-      cloud.before = cloud.after = clouds[one].fail = null
+      const together = async () => {
+        for (let round = 0; round < 4; round++) for (const d of devices) await sync(d)
+      }
+      const where = async () => Promise.all(devices.map(async (d) => (await d.load()).drive.service))
+      await together()
+      // Some stayed, or their note got lost, because Google has no lock. They are moved by hand.
+      const [place] = await where()
+      for (const [i, one] of (await where()).entries()) if (one !== place) await devices[i].move(place)
+      await together()
+      // Each device's own recipes hold every word that is not on another one.
+      const texts = await Promise.all(
+        devices.map(async (d) => (await d.load()).records.map((r) => `${r.key} ${r.book.recipes[0].intro}`).sort()),
+      )
+      expect(
+        words.filter((word) => !texts.flat().some((text) => text.includes(word))),
+        `seed ${seed}`,
+      ).toEqual([])
+      expect(new Set(await where()).size, `seed ${seed}`).toBe(1)
+      expect(texts[1], `seed ${seed}`).toEqual(texts[0])
+      expect(texts[2], `seed ${seed}`).toEqual(texts[0])
     }
-    const together = async () => {
-      for (let round = 0; round < 4; round++) for (const d of devices) await sync(d)
-    }
-    const where = async () => Promise.all(devices.map(async (d) => (await d.load()).drive.service))
-    await together()
-    // Some stayed, or their note got lost, because Google has no lock. They are moved by hand.
-    const [place] = await where()
-    for (const [i, one] of (await where()).entries()) if (one !== place) await devices[i].move(place)
-    await together()
-    // Each device's own recipes hold every word that is not on another one.
-    const texts = await Promise.all(devices.map(async (d) => (await d.load()).records.map((r) => `${r.key} ${r.book.recipes[0].intro}`).sort()))
-    expect(words.filter((word) => !texts.flat().some((text) => text.includes(word))), `seed ${seed}`).toEqual([])
-    expect(new Set(await where()).size, `seed ${seed}`).toBe(1)
-    expect(texts[1], `seed ${seed}`).toEqual(texts[0])
-    expect(texts[2], `seed ${seed}`).toEqual(texts[0])
-  }
-}, 60000)
+  },
+  60000,
+)

@@ -9,14 +9,16 @@ const fontAt = (hash) => `/Fonts/${hash}.ttf`
 const shared = '/Shared with friends'
 const scopes = ['account_info.read', 'files.metadata.read', 'files.content.read', 'files.content.write', 'sharing.write']
 const kept = keeper('dropbox pass')
-const load = (part) => part().catch(() => {
-  throw offline('Dropbox')
-})
+const load = (part) =>
+  part().catch(() => {
+    throw offline('Dropbox')
+  })
 const sdk = () => load(() => import('dropbox'))
 const excel = () => load(() => import('./excel.js'))
-const send = (...request) => fetch(...request).catch(() => {
-  throw offline('Dropbox')
-})
+const send = (...request) =>
+  fetch(...request).catch(() => {
+    throw offline('Dropbox')
+  })
 
 let client
 /** Does one thing at Dropbox. Undefined when there is no such file. */
@@ -30,8 +32,10 @@ async function call(pass, name, options) {
     const said = String(error.error?.error_summary ?? error.error?.error ?? error.status)
     if (/not_found/.test(said)) return undefined
     if (/conflict/.test(said)) throw new Overtaken()
-    if (/email_not_verified/.test(said)) throw new Trouble('Dropbox makes links only when your email address there is confirmed. Do that at Dropbox, then try again.')
-    if (/insufficient_space/.test(said)) throw new Trouble('Your Dropbox is full. Make some room there, then sync again. Your changes are safe on this device.')
+    if (/email_not_verified/.test(said))
+      throw new Trouble('Dropbox makes links only when your email address there is confirmed. Do that at Dropbox, then try again.')
+    if (/insufficient_space/.test(said))
+      throw new Trouble('Your Dropbox is full. Make some room there, then sync again. Your changes are safe on this device.')
     if (/invalid_grant|invalid_access_token|expired_access_token/.test(said)) throw new SignedOut('dropbox')
     if (/too_many/.test(said) || error.status === 429 || error.status >= 500) throw busy('Dropbox')
     throw new Trouble(`Dropbox refused this: ${said}`)
@@ -67,7 +71,8 @@ export const dropbox = {
     const { result } = await auth.getAccessTokenFromCode(home(), query.get('code')).catch((error) => {
       throw error.status ? new Trouble('Dropbox did not sign you in. Try again.') : error
     })
-    if (!result.refresh_token || !scopes.every((scope) => result.scope.split(' ').includes(scope))) throw new Trouble('Dropbox did not give CookToBook permission to keep its file. Try again.')
+    if (!result.refresh_token || !scopes.every((scope) => result.scope.split(' ').includes(scope)))
+      throw new Trouble('Dropbox did not give CookToBook permission to keep its file. Try again.')
     return { pass: { refresh: result.refresh_token }, then: asked.then }
   },
   leave: (pass) => call(pass, 'authTokenRevoke'),
@@ -85,7 +90,9 @@ export const dropbox = {
     if (found) return found
     // Renamed by the user, perhaps. Their other files here are left alone.
     const { entries } = await call(pass, 'filesListFolder', { path: '' })
-    const files = entries.filter((entry) => entry['.tag'] === 'file' && /\.xlsx$/i.test(entry.name)).sort((a, b) => (a.server_modified < b.server_modified ? 1 : -1))
+    const files = entries
+      .filter((entry) => entry['.tag'] === 'file' && /\.xlsx$/i.test(entry.name))
+      .sort((a, b) => (a.server_modified < b.server_modified ? 1 : -1))
     return firstOurs(files, ({ id }) => get(id))
   },
   async make(pass) {
@@ -94,26 +101,38 @@ export const dropbox = {
   },
   async write(pass, { file, rev, others }, values) {
     const { toExcel } = await excel()
-    const done = await call(pass, 'filesUpload', { path: file, contents: await toExcel(values, others), mode: { '.tag': 'update', update: rev }, mute: true })
+    const done = await call(pass, 'filesUpload', {
+      path: file,
+      contents: await toExcel(values, others),
+      mode: { '.tag': 'update', update: rev },
+      mute: true,
+    })
     if (!done) throw new Overtaken() // Deleted just now.
   },
   fonts: {
     async list(pass) {
       const { entries = [] } = (await call(pass, 'filesListFolder', { path: '/Fonts' })) ?? {}
       // Other files that people put there are left alone.
-      return entries.flatMap((entry) => (entry['.tag'] === 'file' && /^[\da-f]{64}\.ttf$/.test(entry.name) ? [{ hash: entry.name.slice(0, 64), at: entry.server_modified }] : []))
+      return entries.flatMap((entry) =>
+        entry['.tag'] === 'file' && /^[\da-f]{64}\.ttf$/.test(entry.name)
+          ? [{ hash: entry.name.slice(0, 64), at: entry.server_modified }]
+          : [],
+      )
     },
     async read(pass, hash) {
       const file = await call(pass, 'filesDownload', { path: fontAt(hash) })
       return file ? new Uint8Array(file.fileBlob ? await file.fileBlob.arrayBuffer() : file.fileBinary) : null
     },
-    write: (pass, hash, bytes) => call(pass, 'filesUpload', { path: fontAt(hash), contents: new Blob([bytes]), mode: { '.tag': 'overwrite' }, mute: true }),
+    write: (pass, hash, bytes) =>
+      call(pass, 'filesUpload', { path: fontAt(hash), contents: new Blob([bytes]), mode: { '.tag': 'overwrite' }, mute: true }),
     remove: (pass, hash) => call(pass, 'filesDeleteV2', { path: fontAt(hash) }),
   },
   sharing: {
     async list(pass) {
       const { entries = [] } = (await call(pass, 'filesListFolder', { path: shared })) ?? {}
-      return entries.filter((entry) => entry['.tag'] === 'file').map((entry) => ({ file: entry.id, name: entry.name, hash: entry.content_hash, at: entry.server_modified }))
+      return entries
+        .filter((entry) => entry['.tag'] === 'file')
+        .map((entry) => ({ file: entry.id, name: entry.name, hash: entry.content_hash, at: entry.server_modified }))
     },
     // As Dropbox describes it: the hash of the hashes of each 4 MB.
     async hash(text) {
@@ -124,18 +143,25 @@ export const dropbox = {
       return [...(await sha(new Uint8Array(parts)))].map((n) => n.toString(16).padStart(2, '0')).join('')
     },
     async make(pass, name, contents) {
-      const { id: file } = await call(pass, 'filesUpload', { path: `${shared}/${name}.json`, contents, mode: { '.tag': 'add' }, mute: true })
+      const { id: file } = await call(pass, 'filesUpload', {
+        path: `${shared}/${name}.json`,
+        contents,
+        mode: { '.tag': 'add' },
+        mute: true,
+      })
       try {
         const { url, link_permissions } = await call(pass, 'sharingCreateSharedLinkWithSettings', { path: file })
         // A company may let only its own people in.
-        if ((link_permissions?.resolved_visibility?.['.tag'] ?? 'public') !== 'public') throw new Trouble('Your Dropbox does not let everyone open its links, so friends could not see the book. Nothing is shared.')
+        if ((link_permissions?.resolved_visibility?.['.tag'] ?? 'public') !== 'public')
+          throw new Trouble('Your Dropbox does not let everyone open its links, so friends could not see the book. Nothing is shared.')
         return { file, url }
       } catch (error) {
         await call(pass, 'filesDeleteV2', { path: file }).catch(() => {})
         throw error
       }
     },
-    write: async (pass, file, contents) => Boolean(await call(pass, 'filesUpload', { path: file, contents, mode: { '.tag': 'overwrite' }, mute: true })),
+    write: async (pass, file, contents) =>
+      Boolean(await call(pass, 'filesUpload', { path: file, contents, mode: { '.tag': 'overwrite' }, mute: true })),
     async stop(pass, { file, url }) {
       if (url) await call(pass, 'sharingRevokeSharedLink', { url })
       await call(pass, 'filesDeleteV2', { path: file })

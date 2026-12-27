@@ -2,7 +2,19 @@
 import { useState } from 'preact/hooks'
 import { Choice } from './choice.jsx'
 
-const blank = { title: '', intro: '', category: '', yield: '', prepTime: '', cookTime: '', source: '', measures: 'us', kind: 'food', ingredients: '', steps: '' }
+const blank = {
+  title: '',
+  intro: '',
+  category: '',
+  yield: '',
+  prepTime: '',
+  cookTime: '',
+  source: '',
+  measures: 'us',
+  kind: 'food',
+  ingredients: '',
+  steps: '',
+}
 
 /** Whether anything was typed. The choices that are always set do not count. */
 export const isTyped = (text) => Object.entries(text ?? {}).some(([name, value]) => !['measures', 'kind'].includes(name) && value.trim())
@@ -17,7 +29,12 @@ export const Short = ({ field, name, label, hint }) => (
 export const Kind = ({ text, field }) => (
   <div class="field">
     This recipe is a
-    <Choice label="This recipe is a" options={{ food: 'Food', drink: 'Drink' }} value={text.kind} onChange={(kind) => field('kind').onInput({ target: { value: kind } })} />
+    <Choice
+      label="This recipe is a"
+      options={{ food: 'Food', drink: 'Drink' }}
+      value={text.kind}
+      onChange={(kind) => field('kind').onInput({ target: { value: kind } })}
+    />
     {text.kind === 'drink' && <small>“oz” means fluid ounces.</small>}
   </div>
 )
@@ -41,7 +58,11 @@ export const Facts = ({ field, categories }) => (
         </select>
       </label>
     </div>
-    <datalist id="chapters">{categories.map((name) => <option key={name} value={name} />)}</datalist>
+    <datalist id="chapters">
+      {categories.map((name) => (
+        <option key={name} value={name} />
+      ))}
+    </datalist>
   </>
 )
 
@@ -64,7 +85,8 @@ export function Form({ bring, notes = [], onNotes, start, book, categories, chec
       onType(next, from)
     },
   })
-  const same = Boolean(checked) && ['ingredients', 'measures', 'kind'].every((name) => text[name].trim() === (checked[name] ?? blank[name]).trim())
+  const same =
+    Boolean(checked) && ['ingredients', 'measures', 'kind'].every((name) => text[name].trim() === (checked[name] ?? blank[name]).trim())
   const [saving, setSaving] = useState(false)
   async function submit(e) {
     e.preventDefault()
@@ -91,7 +113,10 @@ export function Form({ bring, notes = [], onNotes, start, book, categories, chec
         <Kind {...{ text, field }} />
         <label class="field">
           Ingredients
-          <small>One per line, however you write them. For a heading, end the line with a colon, like “For the icing:”. Start a line with “or” for what can be used instead.</small>
+          <small>
+            One per line, however you write them. For a heading, end the line with a colon, like “For the icing:”. Start a line with “or”
+            for what can be used instead.
+          </small>
           <textarea rows={9} {...field('ingredients')} />
         </label>
         <label class="field">
@@ -104,13 +129,28 @@ export function Form({ bring, notes = [], onNotes, start, book, categories, chec
         {kept.length > 0 && (
           <div class="field">
             {kept.length === 1 ? 'Its note' : 'Its notes'}
-            {kept.map((note, i) => <p key={i} class="row"><small>{note}</small> <button type="button" class="btn plain" aria-label={`Leave out the note “${note}”`} onClick={() => drop(i)}>Leave out</button></p>)}
+            {kept.map((note, i) => (
+              <p key={i} class="row">
+                <small>{note}</small>{' '}
+                <button type="button" class="btn plain" aria-label={`Leave out the note “${note}”`} onClick={() => drop(i)}>
+                  Leave out
+                </button>
+              </p>
+            ))}
           </div>
         )}
         <div class="bar row">
-          <button class="btn go" disabled={saving}>{same ? 'Save recipe' : 'Next: check the weights'}</button>
-          <button type="button" class="btn plain" onClick={onCancel}>Cancel</button>
-          {onDelete && <button type="button" class="btn plain" onClick={onDelete}>Delete recipe</button>}
+          <button class="btn go" disabled={saving}>
+            {same ? 'Save recipe' : 'Next: check the weights'}
+          </button>
+          <button type="button" class="btn plain" onClick={onCancel}>
+            Cancel
+          </button>
+          {onDelete && (
+            <button type="button" class="btn plain" onClick={onDelete}>
+              Delete recipe
+            </button>
+          )}
         </div>
       </form>
     </>

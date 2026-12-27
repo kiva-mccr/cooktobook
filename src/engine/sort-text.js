@@ -23,30 +23,41 @@ const labels = [
 ]
 export const labelOf = (text) => labels.find(([, pattern]) => pattern.test(text.replace(/\s*:$/, '')))?.[0]
 
-const verbs = 'pre-?heat|mix|mash|combine|place|put|add|stir|heat|bake|cook|whisk|beat|pour|pound|cut|cube|drain|bring|simmer|serve|make|melt|let|cover|remove|sift|cream|blend|process|saut[eé]|toss|roll|sprinkle|spread|turn|transfer|fold|knead|divide|set|boil|spoon|arrange|season|wash|peel|soak|brush|grease|line|chill|refrigerate|freeze|repeat|garnish|slice|dice|chop|grate|rinse|store|brown|reduce|take|dissolve|form|shape|stuff|punch|allow|warm|dip|dredge|layer|coat|continue|return|top|strain|marinate|grill|roast|broil|steam|toast|fry|shake|muddle|drop|press|discard|enjoy|crack|open|wrap|scoop|scrape|flip|cool'
+const verbs =
+  'pre-?heat|mix|mash|combine|place|put|add|stir|heat|bake|cook|whisk|beat|pour|pound|cut|cube|drain|bring|simmer|serve|make|melt|let|cover|remove|sift|cream|blend|process|saut[eé]|toss|roll|sprinkle|spread|turn|transfer|fold|knead|divide|set|boil|spoon|arrange|season|wash|peel|soak|brush|grease|line|chill|refrigerate|freeze|repeat|garnish|slice|dice|chop|grate|rinse|store|brown|reduce|take|dissolve|form|shape|stuff|punch|allow|warm|dip|dredge|layer|coat|continue|return|top|strain|marinate|grill|roast|broil|steam|toast|fry|shake|muddle|drop|press|discard|enjoy|crack|open|wrap|scoop|scrape|flip|cool'
 const verb = new RegExp(`^(?:${verbs})\\b`, 'i')
 /** How a step begins. */
-export const cooking = new RegExp(`^(?:${verbs}|in an?|to (?:make|serve)|using|when|while|meanwhile|once|if|after|with an?|on an?|then)\\b`, 'i')
+export const cooking = new RegExp(
+  `^(?:${verbs}|in an?|to (?:make|serve)|using|when|while|meanwhile|once|if|after|with an?|on an?|then)\\b`,
+  'i',
+)
 // "1 pound chicken" is an amount, "1 Pound the chicken" and "1 Slice onions." are steps.
-const alsoNouns = '(?:pound|cube|slice|roll|roast|drop)\\s+(?!(?:the|a|an|each|every|it|them|all|in|into|out|up|with|together|until|over|on|and)\\b)(?!.*[.!]$)|cream cheese|brown (?:onion|egg|sugar)'
-const numbered = new RegExp(`^(?:step\\s*\\d{1,2}\\s*[.):]?\\s+|\\d{1,2}\\s*[.)]\\s+(?![a-z]{1,4}\\.)|\\d{1,2}\\s+(?=(?:${verbs})\\s)(?!${alsoNouns}))`, 'i')
+const alsoNouns =
+  '(?:pound|cube|slice|roll|roast|drop)\\s+(?!(?:the|a|an|each|every|it|them|all|in|into|out|up|with|together|until|over|on|and)\\b)(?!.*[.!]$)|cream cheese|brown (?:onion|egg|sugar)'
+const numbered = new RegExp(
+  `^(?:step\\s*\\d{1,2}\\s*[.):]?\\s+|\\d{1,2}\\s*[.)]\\s+(?![a-z]{1,4}\\.)|\\d{1,2}\\s+(?=(?:${verbs})\\s)(?!${alsoNouns}))`,
+  'i',
+)
 const bullet = /^\s*(?:[•·▢☐◦●▪*]\s*|[-–—]\s+)/u
 const makes = /^(?:makes|serves|yields?|servings?|serving size)\b\s*:?\s*/i
 const someAmount = /\d|\b(?:one|two|three|four|five|six|eight|ten|twelve|dozen|an? (?:loaf|pan|batch|pie|cake|pitcher|crowd))\b/i
-const time = /^(prep(?:aration)?|cook(?:ing)?|bak(?:e|ing))(?: time\b\s*:?|\s*:)\s*(?=(?:about |approx\.? |~)?[\d½¼¾][^.]{0,30}?(?:m|mins?|minutes?|h|hrs?|hours?|days?)\b)/i
+const time =
+  /^(prep(?:aration)?|cook(?:ing)?|bak(?:e|ing))(?: time\b\s*:?|\s*:)\s*(?=(?:about |approx\.? |~)?[\d½¼¾][^.]{0,30}?(?:m|mins?|minutes?|h|hrs?|hours?|days?)\b)/i
 const totalTime = /^total(?: time)?\b\s*:?\s*\d/i
 const from = /^(?:source|from|recipe (?:from|by)|adapted from|courtesy of|by)\b\s*:?\s+(?=\S)/i
 const address = /^(?:https?:\/\/|www\.)\S+$/i
 const ruler = /^[-=_*~|:.\s]+$/
 const quality = /\b(?:free|vegan|vegetarian|keto|easy|quick|optional|spicy|healthy|favou?rite|best)\b/i
 // A part of a recipe, not a recipe, when it is all that a heading says.
-const part = /^(?:the )?(?:cake|cakes|frosting|icing|filling|topping|toppings|sauce|dough|crust|glaze|dressing|marinade|assembly|to assemble|garnish|base|batter|syrup|streusel|pastry|crumble|gravy|stuffing|to serve|for serving)$/i
+const part =
+  /^(?:the )?(?:cake|cakes|frosting|icing|filling|topping|toppings|sauce|dough|crust|glaze|dressing|marinade|assembly|to assemble|garnish|base|batter|syrup|streusel|pastry|crumble|gravy|stuffing|to serve|for serving)$/i
 const remark = /^\(.*\)$/
 const ends = /[.!?:;)”"]$/
 
 const wordsIn = (text) => text.split(/\s+/).length
 // "2 c. Rice" is not two sentences.
-const short = /\b(?:c|t|tb|tbs|tbsp|tbsps|tbl|tblsp|tsp|tsps|oz|ozs|fl|lb|lbs|pkg|pkgs|pt|pts|qt|qts|gal|g|gr|kg|ml|in|sm|med|md|lg|approx|temp|no|dr|mr|mrs|st)\./gi
+const short =
+  /\b(?:c|t|tb|tbs|tbsp|tbsps|tbl|tblsp|tsp|tsps|oz|ozs|fl|lb|lbs|pkg|pkgs|pt|pts|qt|qts|gal|g|gr|kg|ml|in|sm|med|md|lg|approx|temp|no|dr|mr|mrs|st)\./gi
 const hasBreak = (text) => /[.!?]["”)]?\s+\p{Lu}/u.test(text.replace(short, ''))
 const isSentence = (text) => hasBreak(text) || (/[.!?]$/.test(text.replace(short, '')) && wordsIn(text) > 5)
 // Reading a line is slow, and the rules ask about the same one many times.
@@ -54,7 +65,11 @@ let read = new Map()
 const parsed = (text) => read.get(text) ?? (read.set(text, parseLine(text)), read.get(text))
 const isAmount = (text) => !numbered.test(text) && wordsIn(text) <= 22 && !hasBreak(text) && parsed(text).quantity !== null
 /** "1 hour before serving, take it out" starts with a number and is no amount. */
-const isIngredient = ({ text, list }) => list !== 'ol' && (isAmount(text) || (/^\d+[.)]\s+(?=[\d½¼¾⅓⅔])/.test(text) && isAmount(text.replace(numbered, '')))) && !/^\S+\s+(?:minutes?|mins?|hours?|hrs?|days?|nights?)\b/i.test(text) && !makes.test(text)
+const isIngredient = ({ text, list }) =>
+  list !== 'ol' &&
+  (isAmount(text) || (/^\d+[.)]\s+(?=[\d½¼¾⅓⅔])/.test(text) && isAmount(text.replace(numbered, '')))) &&
+  !/^\S+\s+(?:minutes?|mins?|hours?|hrs?|days?|nights?)\b/i.test(text) &&
+  !makes.test(text)
 
 const isShort = (text) => wordsIn(text) <= 10 && text.length <= 80
 const isName = (text) => {
@@ -69,7 +84,10 @@ export function linesOf(text) {
   let gap = false
   const plain = (rest) => rest.replace(/\*\*(?=\S)(.+?)\*\*/g, '$1').replace(/(?<![\p{L}\d])__(?=\S)(.+?)__(?![\p{L}\d])/gu, '$1')
   return text.split(/\r\n|[\n\r\u000b\u2028\u2029]/).flatMap((raw) => {
-    const [, marks, rest] = raw.replace(/^\s*(?:>\s*)+/, '').trim().match(/^(#{1,6}(?=\s|$))?(.*)$/s)
+    const [, marks, rest] = raw
+      .replace(/^\s*(?:>\s*)+/, '')
+      .trim()
+      .match(/^(#{1,6}(?=\s|$))?(.*)$/s)
     const line = { text: plain(rest).replace(/\s+/g, ' ').trim(), level: marks?.length ?? 0, list: '', gap }
     gap = !line.text
     return line.text ? [line] : []
@@ -91,7 +109,12 @@ function tidy(lines) {
     const goesOn = /^[\p{Ll}(]/u.test(line.text) && !isAmount(line.text) && !bullet.test(line.text)
     // Only a line that was full can have been broken.
     const full = before && before.text.length >= 40 && !ends.test(before.text) && !verb.test(line.text) && !isIngredient(before)
-    const open = plain && goesOn && (remark.test(line.text) ? isAmount(before.text) : full || (before.text.length >= 40 && /(?:,|\band|\bor|\bthe|\bof)$/.test(before.text)))
+    const open =
+      plain &&
+      goesOn &&
+      (remark.test(line.text)
+        ? isAmount(before.text)
+        : full || (before.text.length >= 40 && /(?:,|\band|\bor|\bthe|\bof)$/.test(before.text)))
     if (open) Object.assign(before, { text: `${before.text} ${line.text}` }, line.of && { of: [...before.of, ...line.of] })
     else out.push({ ...line })
   }
@@ -114,28 +137,45 @@ function amountsAfter(lines, i) {
 function titleLevel(lines) {
   const count = {}
   lines.forEach((line, i) => {
-    if (line.level && !labelOf(line.text) && !isSection(line.text) && amountsAfter(lines, i)) count[line.level] = (count[line.level] ?? 0) + 1
+    if (line.level && !labelOf(line.text) && !isSection(line.text) && amountsAfter(lines, i))
+      count[line.level] = (count[line.level] ?? 0) + 1
   })
   return Number(Object.keys(count).sort((a, b) => count[b] - count[a] || a - b)[0] ?? 0)
 }
 
-const mayBeTitle = ({ text, list }) => !list && isShort(text) && !/[.,;:]$/.test(text) && /^[\p{Lu}\d“"'‘]/u.test(text) && ![labelOf, isAmount, isSection].some((is) => is(text)) && ![makes, time, totalTime, from, remark, ruler, address, part, /\d\s*°?\s*[FC]\b/].some((is) => is.test(text))
+const mayBeTitle = ({ text, list }) =>
+  !list &&
+  isShort(text) &&
+  !/[.,;:]$/.test(text) &&
+  /^[\p{Lu}\d“"'‘]/u.test(text) &&
+  ![labelOf, isAmount, isSection].some((is) => is(text)) &&
+  ![makes, time, totalTime, from, remark, ruler, address, part, /\d\s*°?\s*[FC]\b/].some((is) => is.test(text))
 
 // Titles and chapters by looks only.
 function byLooks(lines) {
   // Blank lines mean nothing if they are between all lines.
   const gaps = lines.filter((l) => l.gap).length < lines.length * 0.85
   const marks = lines.map((line, i) => {
-    if (i === 0) return line.list || isSentence(line.text.replace(numbered, '')) || labelOf(line.text) || !isShort(line.text) || (isAmount(line.text) && !(isName(line.text) && parsed(line.text).unit === null && amountsAfter(lines, 0) >= 2)) ? '' : 'title'
+    if (i === 0)
+      return line.list ||
+        isSentence(line.text.replace(numbered, '')) ||
+        labelOf(line.text) ||
+        !isShort(line.text) ||
+        (isAmount(line.text) && !(isName(line.text) && parsed(line.text).unit === null && amountsAfter(lines, 0) >= 2))
+        ? ''
+        : 'title'
     if (!mayBeTitle(line) || (numbered.test(line.text) && (cooking.test(line.text.replace(numbered, '')) || !line.gap))) return ''
     const before = lines[i - 1]
     const apart = (gaps && line.gap) || isLoud(line.text) || (/[.!?]$/.test(before.text) && !isAmount(before.text))
     return apart && (isName(line.text) || (gaps && line.gap)) && amountsAfter(lines, i) >= 2 ? 'title' : ''
   })
   // A name right above a title is a chapter.
-  const all = marks.map((mark, i) => (marks[i + 1] === 'title' && (mark || (mayBeTitle(lines[i]) && lines[i].gap && isName(lines[i].text))) ? 'chapter' : mark))
+  const all = marks.map((mark, i) =>
+    marks[i + 1] === 'title' && (mark || (mayBeTitle(lines[i]) && lines[i].gap && isName(lines[i].text))) ? 'chapter' : mark,
+  )
   // But one recipe has no chapters: its first line is the title.
-  if (all.filter((mark) => mark === 'title').length === 1 && all[0] === 'chapter') return all.map((mark, i) => (i === 0 ? 'title' : mark && 'note'))
+  if (all.filter((mark) => mark === 'title').length === 1 && all[0] === 'chapter')
+    return all.map((mark, i) => (i === 0 ? 'title' : mark && 'note'))
   return all
 }
 
@@ -183,11 +223,13 @@ function sortLines(lines) {
     const [, which] = text.match(time) ?? []
     if (which && wordsIn(text) <= 9) return as(/^prep/i.test(which) ? 'prepTime' : 'cookTime', text.replace(time, ''))
     if (totalTime.test(text)) return as('note')
-    if (makes.test(text) && wordsIn(text) <= 9 && someAmount.test(text)) return as('yield', /^serves/i.test(text) ? text : text.replace(makes, (m) => (/^servings?/i.test(m) ? 'Serves ' : '')))
+    if (makes.test(text) && wordsIn(text) <= 9 && someAmount.test(text))
+      return as('yield', /^serves/i.test(text) ? text : text.replace(makes, (m) => (/^servings?/i.test(m) ? 'Serves ' : '')))
     if (/^(?:notes?|tips?)\s*:\s*\S/i.test(text)) return as('note', text.replace(/^notes?\s*:\s*/i, ''))
     if (zone === 'note') return as('note')
     const early = i < 3 && !cooked && zone === '' && wordsIn(text) <= 10
-    if (early && remark.test(text)) return as(quality.test(text) || /\d.*(?:cup|min|serv)/i.test(text) ? 'note' : 'source', text.slice(1, -1).replace(from, '').trim())
+    if (early && remark.test(text))
+      return as(quality.test(text) || /\d.*(?:cup|min|serv)/i.test(text) ? 'note' : 'source', text.slice(1, -1).replace(from, '').trim())
     if (early && from.test(text) && !isSentence(text)) return as('source', text.replace(from, ''))
     if (remark.test(text)) return as('note')
     if (!line.list && (isSection(text) || part.test(text))) return as('heading', text.replace(/\s*:$/, ''))
@@ -196,8 +238,9 @@ function sortLines(lines) {
     const cooks = cooking.test(bare)
     if (zone === 'step') return step()
     // Some number their ingredients.
-    if (zone === 'ingredient' && (isAmount(bare) || (bare !== text && wordsIn(bare) <= 6 && !cooks))) return (begun = true), as('ingredient', isAmount(bare) ? bare : text.replace(/^\d+[.)]\s+/, ''))
-    if (isIngredient({ ...line, text })) return (begun = true), as('ingredient', text.replace(/^\d+[.)]\s+(?=[\d½¼¾⅓⅔])/, ''))
+    if (zone === 'ingredient' && (isAmount(bare) || (bare !== text && wordsIn(bare) <= 6 && !cooks)))
+      return ((begun = true), as('ingredient', isAmount(bare) ? bare : text.replace(/^\d+[.)]\s+/, '')))
+    if (isIngredient({ ...line, text })) return ((begun = true), as('ingredient', text.replace(/^\d+[.)]\s+(?=[\d½¼¾⅓⅔])/, '')))
     if (line.list === 'ol' || bare !== text) return step()
     if (cooks && (/[.!]$/.test(text) || wordsIn(text) > 3)) return step()
     if (isSentence(text) || wordsIn(text) > 12) return i < final && !cooked && !begun && zone === '' ? as('note') : step()
@@ -223,7 +266,11 @@ export function sortText(raw) {
   return regroup(
     recipes.map((all) => {
       const top = all.filter((l) => ['title', 'chapter'].includes(l.kind))
-      const named = top.map(({ kind, text, of }) => ({ kind, text: kind === 'title' ? text.replace(/^\d{1,2}[.)]\s+(?=\p{L})/u, '').replace(/\s*:$/, '') : text, ...(of && { of }) }))
+      const named = top.map(({ kind, text, of }) => ({
+        kind,
+        text: kind === 'title' ? text.replace(/^\d{1,2}[.)]\s+(?=\p{L})/u, '').replace(/\s*:$/, '') : text,
+        ...(of && { of }),
+      }))
       const rest = all.filter((l) => !top.includes(l))
       return { lines: [...named, ...sortLines(rest).map((l, i) => (rest[i].of ? { ...l, of: rest[i].of } : l))] }
     }),
@@ -277,7 +324,15 @@ export function oddity(recipe, have = () => false) {
   if (!lines.some((l) => l.kind === 'ingredient')) return 'No ingredients found'
   // Ingredients, a sentence, then a name with amounts again.
   const begun = lines.findIndex((l) => l.kind === 'ingredient')
-  const second = lines.some((l, i) => i > begun + 1 && ['ingredient', 'step', 'heading'].includes(l.kind) && (lines[i - 1].kind === 'step' || /[.!]$/.test(lines[i - 1].text)) && mayBeTitle({ text: l.text }) && isName(l.text) && lines.slice(i + 1, i + 4).filter((n) => n.kind === 'ingredient').length >= 2)
+  const second = lines.some(
+    (l, i) =>
+      i > begun + 1 &&
+      ['ingredient', 'step', 'heading'].includes(l.kind) &&
+      (lines[i - 1].kind === 'step' || /[.!]$/.test(lines[i - 1].text)) &&
+      mayBeTitle({ text: l.text }) &&
+      isName(l.text) &&
+      lines.slice(i + 1, i + 4).filter((n) => n.kind === 'ingredient').length >= 2,
+  )
   return second ? 'May be two recipes' : ''
 }
 

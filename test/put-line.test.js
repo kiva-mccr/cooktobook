@@ -19,25 +19,34 @@ test('more lines in one become lines after it, in the same section', () => {
   const next = putLine(book, { list: 'ingredients', id: book.ingredients[0].id, text: '1 cup flour\n1 cup milk' })
   expect(said(next)).toBe('For the dough:\n1 cup flour\nor 1 cup rye flour\n1 cup milk\nFor the top:\n2 eggs')
   const steps = putLine(book, { list: 'steps', id: book.steps[0].id, text: 'Mix.\nRest.' }).steps
-  expect(steps.map((s) => [s.order, s.text])).toEqual([[1, 'Mix.'], [2, 'Rest.'], [3, 'Bake.']])
+  expect(steps.map((s) => [s.order, s.text])).toEqual([
+    [1, 'Mix.'],
+    [2, 'Rest.'],
+    [3, 'Bake.'],
+  ])
 })
 
 test('a new line goes under the last heading, also when that had no lines yet', () => {
   const book = recipe('1 cup flour\nFor the top:')
   expect(said(putLine(book, { list: 'ingredients', text: '2 eggs' }))).toBe('1 cup flour\nFor the top:\n2 eggs')
   expect(putLine(book, { list: 'ingredients', text: '2 eggs' }).ingredients).toHaveLength(2)
-  expect(said(putLine(recipe('For the dough:\n1 cup flour'), { list: 'ingredients', text: 'For the top:\n2 eggs' }))).toBe('For the dough:\n1 cup flour\nFor the top:\n2 eggs')
+  expect(said(putLine(recipe('For the dough:\n1 cup flour'), { list: 'ingredients', text: 'For the top:\n2 eggs' }))).toBe(
+    'For the dough:\n1 cup flour\nFor the top:\n2 eggs',
+  )
   expect(said(putLine(recipe(''), { list: 'ingredients', text: '2 eggs' }))).toBe('2 eggs')
 })
 
 test('a line without words is no line, and gets no notes', () => {
   const book = recipe('1 cup flour', 'Mix.')
-  for (const list of ['ingredients', 'steps']) expect(putLine(book, { list, text: ' \n ', notes: [{ id: 'n', kind: 'tip', text: 'Lost' }] })).toEqual(book)
+  for (const list of ['ingredients', 'steps'])
+    expect(putLine(book, { list, text: ' \n ', notes: [{ id: 'n', kind: 'tip', text: 'Lost' }] })).toEqual(book)
 })
 
 test('a note without text is removed, and a whole one stays where it is', () => {
   const book = { ...recipe('1 cup flour'), notes: [{ id: 'a', recipeId: 'bread', on: 'top', kind: 'tip', text: 'A' }] }
-  expect(putLine(book, { notes: [{ id: 'a', kind: 'story', text: 'B' }] }).notes).toEqual([{ id: 'a', recipeId: 'bread', on: 'top', kind: 'story', text: 'B' }])
+  expect(putLine(book, { notes: [{ id: 'a', kind: 'story', text: 'B' }] }).notes).toEqual([
+    { id: 'a', recipeId: 'bread', on: 'top', kind: 'story', text: 'B' },
+  ])
   expect(putLine(book, { notes: [{ id: 'a', kind: 'tip', text: 'A', on: null }] }).notes[0].on).toBe(null)
   expect(putLine(book, { notes: [{ id: 'a', kind: 'tip', text: ' ' }] }).notes).toEqual([])
 })

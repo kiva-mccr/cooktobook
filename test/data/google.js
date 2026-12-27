@@ -27,7 +27,10 @@ export function makeGoogle(account = 'cook@example.com') {
     await google.before?.(pathname, sent)
     if (pathname === '/drive/v3/about') return json({ user: { emailAddress: google.account } })
     if (pathname === '/drive/v3/files') {
-      if (!sent) return json({ files: files.filter((f) => !f.trashed && !f.unlisted && f.appProperties?.cooktobook === 'recipes').map(({ id }) => ({ id })) })
+      if (!sent)
+        return json({
+          files: files.filter((f) => !f.trashed && !f.unlisted && f.appProperties?.cooktobook === 'recipes').map(({ id }) => ({ id })),
+        })
       files.push({ id: `file${files.length + 1}`, ...sent, tabs: [tab('Sheet1', 0)] })
       return json({ id: files.at(-1).id })
     }
@@ -39,7 +42,12 @@ export function makeGoogle(account = 'cook@example.com') {
     const [, id, action] = pathname.match(/^\/v4\/spreadsheets\/(\w+)(.*)$/)
     const file = files.find((f) => f.id === id)
     const named = (range) => file.tabs.find((t) => t.title === range.match(/^'(.+?)'/)[1])
-    if (!action) return json({ sheets: file.tabs.map(({ title, sheetId, rowCount, columnCount }) => ({ properties: { title, sheetId, gridProperties: { rowCount, columnCount } } })) })
+    if (!action)
+      return json({
+        sheets: file.tabs.map(({ title, sheetId, rowCount, columnCount }) => ({
+          properties: { title, sheetId, gridProperties: { rowCount, columnCount } },
+        })),
+      })
     if (action === ':batchUpdate') {
       // Refused as a whole, or done as a whole.
       const tabs = structuredClone(file.tabs)
@@ -64,8 +72,10 @@ export function makeGoogle(account = 'cook@example.com') {
             }
             return row
           })
-          if (cells.length > rowCount || cells.some((row) => row.length > columnCount)) return json({ error: { message: 'outside the grid' } }, 400)
-          if (cells.flat().some((cell) => String(cell).length > 50000)) return json({ error: { message: 'more than the maximum of 50000 characters' } }, 400)
+          if (cells.length > rowCount || cells.some((row) => row.length > columnCount))
+            return json({ error: { message: 'outside the grid' } }, 400)
+          if (cells.flat().some((cell) => String(cell).length > 50000))
+            return json({ error: { message: 'more than the maximum of 50000 characters' } }, 400)
           by(write.range.sheetId).cells = cells
         }
       }
@@ -76,7 +86,9 @@ export function makeGoogle(account = 'cook@example.com') {
     if (action === '/values:batchGet') {
       return json({
         valueRanges: query.getAll('ranges').map((range) => {
-          const rows = named(range).cells.map((row) => row.slice(0, row.findLastIndex((cell) => cell !== '' && cell !== undefined) + 1).map((cell) => cell ?? ''))
+          const rows = named(range).cells.map((row) =>
+            row.slice(0, row.findLastIndex((cell) => cell !== '' && cell !== undefined) + 1).map((cell) => cell ?? ''),
+          )
           const values = rows.slice(0, rows.findLastIndex((row) => row.length) + 1)
           return values.length ? { range, values } : { range }
         }),

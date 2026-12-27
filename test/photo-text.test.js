@@ -114,7 +114,12 @@ const said = (lines) => sortPhoto(lines).map((l) => `${l.kind}: ${l.text}`)
 test('the title: bigger than the rest, with the amounts below it, or none', () => {
   const list = [at(0, 60, '1 cup rice'), at(0, 90, '2 eggs')]
   expect(said([at(0, 0, 'Fried Rice', 40), ...list, at(0, 150, 'More to cook', 60)])[0]).toBe('title: Fried Rice')
-  expect(said([at(0, 0, '3 leeks', 24), ...list, at(0, 120, 'salt and pepper')])).toEqual(['ingredient: 3 leeks', 'ingredient: 1 cup rice', 'ingredient: 2 eggs', 'ingredient: salt and pepper'])
+  expect(said([at(0, 0, '3 leeks', 24), ...list, at(0, 120, 'salt and pepper')])).toEqual([
+    'ingredient: 3 leeks',
+    'ingredient: 1 cup rice',
+    'ingredient: 2 eggs',
+    'ingredient: salt and pepper',
+  ])
   expect(said([at(0, 0, 'ab')])).toHaveLength(1)
 })
 
@@ -130,7 +135,16 @@ test('a second photo has no title of its own', () => {
 })
 
 test('which way to turn a photo', () => {
-  const page = (wide, high, score) => [0, 1, 2].map(() => ({ score, corners: [[0, 0], [wide, 0], [wide, high], [0, high]] }))
+  const page = (wide, high, score) =>
+    [0, 1, 2].map(() => ({
+      score,
+      corners: [
+        [0, 0],
+        [wide, 0],
+        [wide, high],
+        [0, high],
+      ],
+    }))
   expect(turnOf(page(200, 20, 0.97))).toBe(0)
   expect(turnOf(page(200, 20, 0.6))).toBe(180)
   expect(turnOf(page(20, 200, 0.97))).toBe(270)
@@ -139,24 +153,75 @@ test('which way to turn a photo', () => {
 })
 
 test('a screenshot: no clock or buttons among the ingredients, and a title in small letters', () => {
-  const lines = ['9:42', 'November 23', '10:37 PM', 'Edit', 'Corn Cakes', '1 cup flour', 'salt', '2 eggs', 'Mix the flour and eggs in a bowl.'].map((text, i) => at(0, i * 40, text))
-  expect(said(lines)).toEqual(['title: Corn Cakes', 'skip: November 23', 'skip: Edit', 'ingredient: 1 cup flour', 'ingredient: salt', 'ingredient: 2 eggs', 'step: Mix the flour and eggs in a bowl.', 'skip: 9:42', 'skip: 10:37 PM'])
+  const lines = [
+    '9:42',
+    'November 23',
+    '10:37 PM',
+    'Edit',
+    'Corn Cakes',
+    '1 cup flour',
+    'salt',
+    '2 eggs',
+    'Mix the flour and eggs in a bowl.',
+  ].map((text, i) => at(0, i * 40, text))
+  expect(said(lines)).toEqual([
+    'title: Corn Cakes',
+    'skip: November 23',
+    'skip: Edit',
+    'ingredient: 1 cup flour',
+    'ingredient: salt',
+    'ingredient: 2 eggs',
+    'step: Mix the flour and eggs in a bowl.',
+    'skip: 9:42',
+    'skip: 10:37 PM',
+  ])
 })
 
 test('times beside a recipe are notes, not ingredients or steps', () => {
-  const lines = ['Corn Cakes', 'Manual: 10 minutes', '2 hours', '1 hour 5 mins', '1 cup flour', 'Bake for 10 minutes.'].map((text, i) => at(0, i * 40, text))
-  expect(said(lines).filter((line) => !line.startsWith('note'))).toEqual(['title: Corn Cakes', 'ingredient: 1 cup flour', 'step: Bake for 10 minutes.'])
+  const lines = ['Corn Cakes', 'Manual: 10 minutes', '2 hours', '1 hour 5 mins', '1 cup flour', 'Bake for 10 minutes.'].map((text, i) =>
+    at(0, i * 40, text),
+  )
+  expect(said(lines).filter((line) => !line.startsWith('note'))).toEqual([
+    'title: Corn Cakes',
+    'ingredient: 1 cup flour',
+    'step: Bake for 10 minutes.',
+  ])
 })
 
 test('amounts in a column of their own go with the text beside them', () => {
-  const lines = [at(0, 0, 'Corn Cakes', 40), at(0, 80, '2'), at(40, 80, 'cups flour'), at(0, 110, '1¼', 20, small(1, 1, 4)), at(40, 110, 'teaspoons salt'), at(0, 140, '3'), at(40, 140, 'eggs')]
+  const lines = [
+    at(0, 0, 'Corn Cakes', 40),
+    at(0, 80, '2'),
+    at(40, 80, 'cups flour'),
+    at(0, 110, '1¼', 20, small(1, 1, 4)),
+    at(40, 110, 'teaspoons salt'),
+    at(0, 140, '3'),
+    at(40, 140, 'eggs'),
+  ]
   expect(said(lines)).toEqual(['title: Corn Cakes', 'ingredient: 2 cups flour', 'ingredient: 1¼ teaspoons salt', 'ingredient: 3 eggs'])
   expect(sortPhoto(lines).some((line) => line.ask)).toBe(false)
 })
 
 test('an ingredient on two lines: set in, closer together, or left open', () => {
-  const lines = [at(0, 0, 'Corn Cakes', 40), at(0, 80, '1 large onion'), at(20, 100, 'thinly sliced'), at(0, 130, '1 cup cream, or'), at(0, 152, '1 cup milk'), at(0, 182, '2 cups sugar (light'), at(0, 204, 'or dark)'), at(0, 234, 'A few leaves'), at(0, 254, 'for garnish'), at(0, 284, '2 eggs')]
-  expect(said(lines).slice(1)).toEqual(['ingredient: 1 large onion thinly sliced', 'ingredient: 1 cup cream, or 1 cup milk', 'ingredient: 2 cups sugar (light or dark)', 'ingredient: A few leaves for garnish', 'ingredient: 2 eggs'])
+  const lines = [
+    at(0, 0, 'Corn Cakes', 40),
+    at(0, 80, '1 large onion'),
+    at(20, 100, 'thinly sliced'),
+    at(0, 130, '1 cup cream, or'),
+    at(0, 152, '1 cup milk'),
+    at(0, 182, '2 cups sugar (light'),
+    at(0, 204, 'or dark)'),
+    at(0, 234, 'A few leaves'),
+    at(0, 254, 'for garnish'),
+    at(0, 284, '2 eggs'),
+  ]
+  expect(said(lines).slice(1)).toEqual([
+    'ingredient: 1 large onion thinly sliced',
+    'ingredient: 1 cup cream, or 1 cup milk',
+    'ingredient: 2 cups sugar (light or dark)',
+    'ingredient: A few leaves for garnish',
+    'ingredient: 2 eggs',
+  ])
 })
 
 test('a word that was broken at the end of a line is whole again', () => {
@@ -173,12 +238,31 @@ test('the page beside it is left out', () => {
 })
 
 test('what a website puts around a recipe is left out', () => {
-  const lines = [at(0, 0, 'Corn Cakes', 40), ...['Cuisine American', 'corn-cakes.example.com', '2 eggs', '1 cup flour', 'Step 1', 'Mix and bake them.', 'Nutrition', 'Calories: 98kcal | Fat: 3g', 'More corn cakes'].map((text, i) => at(0, 80 + i * 40, text))]
-  expect(said(lines).filter((line) => !line.startsWith('skip'))).toEqual(['title: Corn Cakes', 'ingredient: 2 eggs', 'ingredient: 1 cup flour', 'step: Mix and bake them.'])
+  const lines = [
+    at(0, 0, 'Corn Cakes', 40),
+    ...[
+      'Cuisine American',
+      'corn-cakes.example.com',
+      '2 eggs',
+      '1 cup flour',
+      'Step 1',
+      'Mix and bake them.',
+      'Nutrition',
+      'Calories: 98kcal | Fat: 3g',
+      'More corn cakes',
+    ].map((text, i) => at(0, 80 + i * 40, text)),
+  ]
+  expect(said(lines).filter((line) => !line.startsWith('skip'))).toEqual([
+    'title: Corn Cakes',
+    'ingredient: 2 eggs',
+    'ingredient: 1 cup flour',
+    'step: Mix and bake them.',
+  ])
 })
 
 // Made-up lines under a title. [left, row, text] or [left, row, text, seen].
-const under = (...rows) => sortPhoto([at(0, 0, 'Corn Cakes', 40), ...rows.map(([left, row, text, seen]) => at(left, 80 + row * 30, text, 20, seen))]).slice(1)
+const under = (...rows) =>
+  sortPhoto([at(0, 0, 'Corn Cakes', 40), ...rows.map(([left, row, text, seen]) => at(left, 80 + row * 30, text, 20, seen))]).slice(1)
 const asLines = (lines) => lines.map((line) => `${line.kind}: ${line.text}${line.ask ? ' ?' : ''}`)
 
 test.each([
@@ -194,11 +278,17 @@ test.each([
 })
 
 test('the number of a step in its own column', () => {
-  expect(asLines(under([0, 0, '2 eggs'], [0, 3, '1'], [40, 3, 'Cream the butter and sugar.'])).at(-1)).toBe('step: Cream the butter and sugar.')
+  expect(asLines(under([0, 0, '2 eggs'], [0, 3, '1'], [40, 3, 'Cream the butter and sugar.'])).at(-1)).toBe(
+    'step: Cream the butter and sugar.',
+  )
 })
 
 test('decimal amounts are not clocks, and nothing beside a time is lost', () => {
-  expect(asLines(under([0, 0, '1.25'], [60, 0, 'kg beef'], [0, 1, '2 eggs'], [0, 2, '0.50'], [60, 2, 'kg onions']))).toEqual(['ingredient: 1.25 kg beef', 'ingredient: 2 eggs', 'ingredient: 0.50 kg onions'])
+  expect(asLines(under([0, 0, '1.25'], [60, 0, 'kg beef'], [0, 1, '2 eggs'], [0, 2, '0.50'], [60, 2, 'kg onions']))).toEqual([
+    'ingredient: 1.25 kg beef',
+    'ingredient: 2 eggs',
+    'ingredient: 0.50 kg onions',
+  ])
   expect(asLines(under([0, 3, '2 eggs'], [0, 4, '1 cup flour'], [600, 4, '1:30']))).toContain('ingredient: 1 cup flour')
 })
 
@@ -207,7 +297,16 @@ test('a bracket that is never closed does not swallow the list', () => {
 })
 
 test('food whose name looks like the parts of a website stays', () => {
-  const lines = asLines(under([0, 0, '2 cups cashews'], [0, 1, 'Nutritional yeast'], [0, 2, '1 cup water'], [0, 3, 'Duck fat 100 g'], [0, 4, 'Course sea salt'], [0, 5, 'Step 1:Beat it all.']))
+  const lines = asLines(
+    under(
+      [0, 0, '2 cups cashews'],
+      [0, 1, 'Nutritional yeast'],
+      [0, 2, '1 cup water'],
+      [0, 3, 'Duck fat 100 g'],
+      [0, 4, 'Course sea salt'],
+      [0, 5, 'Step 1:Beat it all.'],
+    ),
+  )
   expect(lines.filter((line) => line.startsWith('skip'))).toEqual([])
   expect(lines.at(-1)).toBe('step: Beat it all.')
 })
@@ -220,7 +319,16 @@ test('a photo that fits tightly keeps its own left column', () => {
 
 test('amounts after a name, and short lines close together, are not notes or joined', () => {
   expect(asLines(under([0, 0, 'Flour: 2 cups'], [0, 1, 'Sugar: 1 cup'], [0, 2, '2 eggs']))[0]).toBe('ingredient: Flour: 2 cups')
-  expect(sortPhoto([at(0, 0, 'Corn Cakes', 40), at(0, 80, '1 cup flour'), at(0, 105, 'salt'), at(0, 130, 'pepper'), at(0, 160, '2 eggs'), at(0, 190, '3 cups milk, or a little more')])).toHaveLength(6)
+  expect(
+    sortPhoto([
+      at(0, 0, 'Corn Cakes', 40),
+      at(0, 80, '1 cup flour'),
+      at(0, 105, 'salt'),
+      at(0, 130, 'pepper'),
+      at(0, 160, '2 eggs'),
+      at(0, 190, '3 cups milk, or a little more'),
+    ]),
+  ).toHaveLength(6)
 })
 
 test('a squeezed fraction that became a whole number is asked about', () => {
@@ -255,7 +363,25 @@ test.each([
 ])('a squeezed fraction further on: %s', (text, ask) => expect(settle(text).ask).toBe(ask))
 
 test('an amount that the reader guessed is asked about', () => {
-  const line = (text, top, unsure) => ({ text, box: [0, top, 200, top + 20], tall: 20, words: [{ word: text.split(' ')[0], guessed: unsure }] })
-  const lines = sortPhoto([line('3 eggs', 0, true), line('2 cups milk', 30, false), line('1.5 lb beef', 45, true), line('1. Beat the eggs until they are light.', 60, true)], true)
-  expect(lines.map((l) => [l.text, Boolean(l.ask)])).toEqual([['3 eggs', true], ['2 cups milk', false], ['1.5 lb beef', true], ['Beat the eggs until they are light.', false]])
+  const line = (text, top, unsure) => ({
+    text,
+    box: [0, top, 200, top + 20],
+    tall: 20,
+    words: [{ word: text.split(' ')[0], guessed: unsure }],
+  })
+  const lines = sortPhoto(
+    [
+      line('3 eggs', 0, true),
+      line('2 cups milk', 30, false),
+      line('1.5 lb beef', 45, true),
+      line('1. Beat the eggs until they are light.', 60, true),
+    ],
+    true,
+  )
+  expect(lines.map((l) => [l.text, Boolean(l.ask)])).toEqual([
+    ['3 eggs', true],
+    ['2 cups milk', false],
+    ['1.5 lb beef', true],
+    ['Beat the eggs until they are light.', false],
+  ])
 })

@@ -4,7 +4,10 @@ import { createCanvas, GlobalFonts } from '@napi-rs/canvas'
 import { expect, test } from 'vitest'
 import { fractionsIn, inkLimit, isTyped } from '../src/app/second-look.js'
 
-GlobalFonts.registerFromPath(fileURLToPath(new URL('../node_modules/@fontsource/source-sans-3/files/source-sans-3-latin-400-normal.woff2', import.meta.url)), 'Test')
+GlobalFonts.registerFromPath(
+  fileURLToPath(new URL('../node_modules/@fontsource/source-sans-3/files/source-sans-3-latin-400-normal.woff2', import.meta.url)),
+  'Test',
+)
 
 // `parts` are [text, size, x, y]: a small fraction is drawn from ordinary digits.
 function draw(parts, extra) {
@@ -29,7 +32,10 @@ const stroke = (x) => (ink) => {
   ink.lineTo(x + 24, 28)
   ink.stroke()
 }
-const twoThirds = (x) => [['2', 44, x, 52], ['3', 44, x + 36, 84]]
+const twoThirds = (x) => [
+  ['2', 44, x, 52],
+  ['3', 44, x + 36, 84],
+]
 
 test('a small fraction, with and without a whole number', () => {
   const [alone] = fractionsIn(draw([...twoThirds(20), ['cup flour', 80, 100, 84]], stroke(36)), 520)

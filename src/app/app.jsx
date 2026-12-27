@@ -105,7 +105,14 @@ export function App() {
   // A recipe deleted in another tab can still be saved from the form or the line open here.
   const atLines = ['lines', 'check'].includes(at.screen) && at.id
   const editing = at.screen === 'edit' && typing.read(typing.read('last'))
-  const record = records.find((r) => idOf(r) === at.id) ?? (editing?.start && idOf({ book: editing.start }) === at.id ? { key: typing.read('last'), books: editing.books, book: editing.start } : undefined) ?? (atLines && onLines.current && idOf(onLines.current) === at.id && typing.here(lineSlot(onLines.current.key))?.touched ? onLines.current : undefined)
+  const record =
+    records.find((r) => idOf(r) === at.id) ??
+    (editing?.start && idOf({ book: editing.start }) === at.id
+      ? { key: typing.read('last'), books: editing.books, book: editing.start }
+      : undefined) ??
+    (atLines && onLines.current && idOf(onLines.current) === at.id && typing.here(lineSlot(onLines.current.key))?.touched
+      ? onLines.current
+      : undefined)
 
   const refresh = () =>
     load().then(
@@ -189,7 +196,12 @@ export function App() {
   }
   const next = (typed, start) => (setDraft(draftFrom(typed, start)), go('check'))
   async function saveChecked({ key, books: into, book, choices: chosen, from, typed, branded = [] }) {
-    const picked = branded.length ? learnBrands(chosen, book.ingredients.filter((line) => branded.includes(line.id))) : chosen
+    const picked = branded.length
+      ? learnBrands(
+          chosen,
+          book.ingredients.filter((line) => branded.includes(line.id)),
+        )
+      : chosen
     const old = records.find((r) => r.key === key)
     // Notes are never changed in a draft, so the saved ones count.
     const notes = settleNotes(old ? old.book.notes : book.notes, book)
@@ -206,8 +218,22 @@ export function App() {
     // With online storage, the change is probably from another device.
     const beside = replaced && drive.on && otherVersion(old, [...records.map(idOf), idOf(saved)])
     const place = shelf.find((b) => isIn(saved, b.id))
-    const said = ['Saved on this device.', !old && !isIn(saved, here.id) && `It is in “${place.name}”.`, replaced && (beside ? 'It was changed elsewhere in the meantime, so both versions are kept.' : 'This replaced a change made in the meantime.'), lines > 0 && `${plural(lines, 'line', 'lines')} in other recipes got a weight too.`, moved > 0 && `${plural(moved, 'note', 'notes')} moved to the end, because the line is gone.`]
-    if (!(await keep({ records: [saved, ...changed, ...(beside ? [beside] : [])], choices: picks }, said.filter(Boolean).join(' '), replaced && !beside ? () => keep({ records: [old] }, 'The other change is back.') : undefined))) return
+    const said = [
+      'Saved on this device.',
+      !old && !isIn(saved, here.id) && `It is in “${place.name}”.`,
+      replaced &&
+        (beside ? 'It was changed elsewhere in the meantime, so both versions are kept.' : 'This replaced a change made in the meantime.'),
+      lines > 0 && `${plural(lines, 'line', 'lines')} in other recipes got a weight too.`,
+      moved > 0 && `${plural(moved, 'note', 'notes')} moved to the end, because the line is gone.`,
+    ]
+    if (
+      !(await keep(
+        { records: [saved, ...changed, ...(beside ? [beside] : [])], choices: picks },
+        said.filter(Boolean).join(' '),
+        replaced && !beside ? () => keep({ records: [old] }, 'The other change is back.') : undefined,
+      ))
+    )
+      return
     if (typed) typing.write(slotOf(key), null)
     setDraft(null)
     go('recipe', idOf(saved))
@@ -221,23 +247,41 @@ export function App() {
       // Deleted in another tab: what was typed is worth keeping, as in the form.
       const old = latest.records.find((r) => r.key === record.key) ?? record
       const picks = form.choices ? addPicks(latest.choices, form.before, form.choices) : latest.choices
-      const known = form.branded ? learnBrands(picks, rowsOf(form).filter((row) => form.branded.includes(row.original))) : picks
+      const known = form.branded
+        ? learnBrands(
+            picks,
+            rowsOf(form).filter((row) => form.branded.includes(row.original)),
+          )
+        : picks
       const book = applyEdit(old.book, form, known)
       if (same(book, old.book)) return asNow(book, old.key)
       let saved = changedRecord(old, book)
       let others = { changed: [], lines: 0 }
       if (form.choices) {
         saved = fillIn([saved], withSalts(known, book.ingredients)).changed[0] ?? saved
-        others = fillIn(latest.records.filter((r) => r.key !== record.key), known)
+        others = fillIn(
+          latest.records.filter((r) => r.key !== record.key),
+          known,
+        )
       }
       const before = [old, ...latest.records.filter((r) => others.changed.some((c) => c.key === r.key))]
-      const said = ['Saved on this device.', others.lines > 0 && `${plural(others.lines, 'line', 'lines')} in other recipes got a weight too.`]
+      const said = [
+        'Saved on this device.',
+        others.lines > 0 && `${plural(others.lines, 'line', 'lines')} in other recipes got a weight too.`,
+      ]
       // The text of the whole recipe may be half typed as well. It must not undo this.
       const whole = typing.read(slotOf(record.key))
       const undo = () =>
         inTurn(async () => {
           const now = await load().catch(() => ({ choices: known }))
-          if ((await keep({ records: before, ...(known !== latest.choices && { choices: dropPicks(now.choices, latest.choices, known) }) }, 'Undone.')) && whole) typing.write(slotOf(record.key), carryOver(typing.read(slotOf(record.key)), saved.book, old.book))
+          if (
+            (await keep(
+              { records: before, ...(known !== latest.choices && { choices: dropPicks(now.choices, latest.choices, known) }) },
+              'Undone.',
+            )) &&
+            whole
+          )
+            typing.write(slotOf(record.key), carryOver(typing.read(slotOf(record.key)), saved.book, old.book))
         })
       const done = await keep({ records: [saved, ...others.changed], choices: known }, said.filter(Boolean).join(' '), undo)
       if (!done) {
@@ -257,7 +301,11 @@ export function App() {
       const whole = typing.read(slotOf(record.key))
       const carry = (from, to) => whole && typing.write(slotOf(record.key), carryOver(typing.read(slotOf(record.key)), from, to))
       const undo = async () => (await keep({ records: [old] }, 'Put back.')) && carry(book, old.book)
-      const done = await keep({ records: [changedRecord(old, book)] }, `Removed.${moved ? ` ${plural(moved, 'note', 'notes')} moved to the end.` : ''}`, undo)
+      const done = await keep(
+        { records: [changedRecord(old, book)] },
+        `Removed.${moved ? ` ${plural(moved, 'note', 'notes')} moved to the end.` : ''}`,
+        undo,
+      )
       if (done) {
         setDraft((now) => (now?.key === record.key ? null : now))
         carry(old.book, book)
@@ -277,15 +325,19 @@ export function App() {
     else if (!isShort(form)) saveLine(left, form)
   }, [at, data])
   const adding = useRef(false)
-  const { found, setFound, photo, have, bring, bringFile, bringPhoto, stopReading, deleteFound, foundGone, checkFound, addFound } = useFound({ typing, records, choices, here, main, adding, savedNow, keep, inTurn, setDraft, setToast, setTrouble })
+  const { found, setFound, photo, have, bring, bringFile, bringPhoto, stopReading, deleteFound, foundGone, checkFound, addFound } =
+    useFound({ typing, records, choices, here, main, adding, savedNow, keep, inTurn, setDraft, setToast, setTrouble })
   /** Saves a recipe from a friend. `read` gives it, for the ids that are in use. */
   const addShared = (read) =>
-    oneAtATime(adding, () => inTurn(async () => {
-      const latest = await savedNow()
-      const book = await read(latest.records.map(idOf))
-      const saved = newRecord(book, here.id === all.id ? [] : [here.id])
-      if (await keep({ records: [saved] }, 'Saved on this device.', () => keep({ gone: [saved.key] }, 'Taken out again.'))) go('recipe', idOf(saved))
-    }))
+    oneAtATime(adding, () =>
+      inTurn(async () => {
+        const latest = await savedNow()
+        const book = await read(latest.records.map(idOf))
+        const saved = newRecord(book, here.id === all.id ? [] : [here.id])
+        if (await keep({ records: [saved] }, 'Saved on this device.', () => keep({ gone: [saved.key] }, 'Taken out again.')))
+          go('recipe', idOf(saved))
+      }),
+    )
   const [greeting, setGreeting] = useState(() => recall('first friend')) // the name of the book
   const greet = (name) => (setGreeting(name), remember('first friend', name))
   const changeFriends = (change, said, undo) =>
@@ -305,7 +357,14 @@ export function App() {
   }
   async function removeFriend(token, name = 'the book') {
     const back = () => changeFriends((all) => ({ ...all, [token]: true }), 'Put back.')
-    if (!(await changeFriends(({ [token]: _, ...rest }) => rest, `Removed ${name === 'the book' ? name : `“${name}”`} from your friends.`, back))) return
+    if (
+      !(await changeFriends(
+        ({ [token]: _, ...rest }) => rest,
+        `Removed ${name === 'the book' ? name : `“${name}”`} from your friends.`,
+        back,
+      ))
+    )
+      return
     if (greeting) greet(null)
     go('friends')
   }
@@ -321,11 +380,13 @@ export function App() {
     inTurn(async () => {
       const latest = await savedNow()
       const taken = latest.records.map(idOf)
-      const back = gone.filter((r) => !latest.records.some((l) => l.key === r.key)).map((r) => {
-        const id = freeId(idOf(r), taken)
-        taken.push(id)
-        return rename(r, id)
-      })
+      const back = gone
+        .filter((r) => !latest.records.some((l) => l.key === r.key))
+        .map((r) => {
+          const id = freeId(idOf(r), taken)
+          taken.push(id)
+          return rename(r, id)
+        })
       if (!(await keep({ records: back }, 'Put back.'))) return
       for (const [key, text] of typed) if (text && !typing.read(key)) typing.write(key, text)
     })
@@ -334,19 +395,21 @@ export function App() {
   // recipe again by then.
   const removing = useRef(false)
   const remove = (keys) =>
-    oneAtATime(removing, () => inTurn(async () => {
-      const latest = await savedNow()
-      const gone = latest.records.filter((r) => keys.includes(r.key))
-      if (!gone.length) return true
-      const what = gone.length === 1 ? `“${titleOf(gone[0])}”` : counted(gone.length)
-      const typed = keys.map((key) => [key, typing.read(key)])
-      if (!(await keep({ gone: keys }, `Deleted ${what}.`, () => putBack(gone, typed)))) return false
-      for (const key of keys) typing.write(key, null)
-      setDraft((now) => (keys.includes(now?.key) ? null : now))
-      go('recipes')
-      main.current?.focus({ preventScroll: true }) // The button is gone.
-      return true
-    }))
+    oneAtATime(removing, () =>
+      inTurn(async () => {
+        const latest = await savedNow()
+        const gone = latest.records.filter((r) => keys.includes(r.key))
+        if (!gone.length) return true
+        const what = gone.length === 1 ? `“${titleOf(gone[0])}”` : counted(gone.length)
+        const typed = keys.map((key) => [key, typing.read(key)])
+        if (!(await keep({ gone: keys }, `Deleted ${what}.`, () => putBack(gone, typed)))) return false
+        for (const key of keys) typing.write(key, null)
+        setDraft((now) => (keys.includes(now?.key) ? null : now))
+        go('recipes')
+        main.current?.focus({ preventScroll: true }) // The button is gone.
+        return true
+      }),
+    )
   // Changes to books are made one after the other, and to what is saved by then:
   // another tab, or a quick second tap, may have changed it.
   const line = useRef(Promise.resolve())
@@ -356,7 +419,40 @@ export function App() {
     return done
   }
   const drive = useDrive({ data, refresh, inTurn, tell: (text) => (setTrouble(''), setToast({ text })), fail: setTrouble })
-  const { openBook, sortRecipes, startBook, nameBook, deleteBook, chooseRecipes, takeOut, styleSlot, saveStyle, wear, deleteStyle, byId, setBinder, madePdf, filed } = useShelf({ at, typing, records, books, binders, styles, wears, shares, here, main, savedNow, keep, inTurn, setData, setOpen, setTrouble })
+  const {
+    openBook,
+    sortRecipes,
+    startBook,
+    nameBook,
+    deleteBook,
+    chooseRecipes,
+    takeOut,
+    styleSlot,
+    saveStyle,
+    wear,
+    deleteStyle,
+    byId,
+    setBinder,
+    madePdf,
+    filed,
+  } = useShelf({
+    at,
+    typing,
+    records,
+    books,
+    binders,
+    styles,
+    wears,
+    shares,
+    here,
+    main,
+    savedNow,
+    keep,
+    inTurn,
+    setData,
+    setOpen,
+    setTrouble,
+  })
   async function openCopy(file) {
     try {
       const copy = readCopy(await file.text())
@@ -368,9 +464,47 @@ export function App() {
       changes.records.push(...changed)
       const before = records.filter((r) => changes.records.some((c) => c.key === r.key))
       const added = changes.records.filter((c) => !records.some((r) => r.key === c.key)).map((c) => c.key)
-      const said = [count.added && `${count.added} added`, count.updated && `${count.updated} updated`, count.kept && `${count.kept} left alone because yours is newer`, lines > 0 && `${plural(lines, 'more line', 'more lines')} got a weight`, changes.books && 'your list of books', changes.styles && 'your book styles', changes.friends && 'your friends', changes.binders && 'what is in your printed binders', count.unread && `${count.unread} could not be read`].filter(Boolean)
+      const said = [
+        count.added && `${count.added} added`,
+        count.updated && `${count.updated} updated`,
+        count.kept && `${count.kept} left alone because yours is newer`,
+        lines > 0 && `${plural(lines, 'more line', 'more lines')} got a weight`,
+        changes.books && 'your list of books',
+        changes.styles && 'your book styles',
+        changes.friends && 'your friends',
+        changes.binders && 'what is in your printed binders',
+        count.unread && `${count.unread} could not be read`,
+      ].filter(Boolean)
       const opened = drive.on ? 'Backup restored' : 'Backup opened'
-      await keep(changes, said.length ? `${opened}: ${said.join(', ')}.` : `${opened}. You already had everything in it.`, said.length ? async () => keep({ records: before, gone: added, choices, ...(changes.friends && { friends }), ...(changes.styles && { styles: [...styles, ...(await load()).styles.filter((s) => ![...styles, ...changes.styles].some((known) => known.id === s.id))] }), ...(changes.books && { books: [...books, ...(await load()).books.filter((b) => ![...books, ...changes.books].some((known) => known.id === b.id))] }), binders: Object.fromEntries(Object.keys(changes.binders ?? {}).map((id) => [id, binders[id]])) }, 'Undone.') : undefined)
+      await keep(
+        changes,
+        said.length ? `${opened}: ${said.join(', ')}.` : `${opened}. You already had everything in it.`,
+        said.length
+          ? async () =>
+              keep(
+                {
+                  records: before,
+                  gone: added,
+                  choices,
+                  ...(changes.friends && { friends }),
+                  ...(changes.styles && {
+                    styles: [
+                      ...styles,
+                      ...(await load()).styles.filter((s) => ![...styles, ...changes.styles].some((known) => known.id === s.id)),
+                    ],
+                  }),
+                  ...(changes.books && {
+                    books: [
+                      ...books,
+                      ...(await load()).books.filter((b) => ![...books, ...changes.books].some((known) => known.id === b.id)),
+                    ],
+                  }),
+                  binders: Object.fromEntries(Object.keys(changes.binders ?? {}).map((id) => [id, binders[id]])),
+                },
+                'Undone.',
+              )
+          : undefined,
+      )
     } catch (error) {
       setTrouble(error.message)
     }
@@ -378,7 +512,9 @@ export function App() {
   async function saveCopy() {
     const fonts = await fontsAsText().catch(() => ({}))
     const link = document.createElement('a')
-    link.href = URL.createObjectURL(new Blob([makeCopy({ records, choices, books, binders, styles, friends, fonts })], { type: 'application/json' }))
+    link.href = URL.createObjectURL(
+      new Blob([makeCopy({ records, choices, books, binders, styles, friends, fonts })], { type: 'application/json' }),
+    )
     const now = new Date()
     link.download = `cooktobook-${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}.json`
     link.click()
@@ -396,14 +532,28 @@ export function App() {
       return (
         <Form
           key={key ?? 'new'}
-          bring={!key && ((empty) => <BringBox empty={empty} waiting={found ? regroup(found).length : 0} onDelete={deleteFound} onFile={bringFile} onPhoto={(file) => bringPhoto(file)} />)}
+          bring={
+            !key &&
+            ((empty) => (
+              <BringBox
+                empty={empty}
+                waiting={found ? regroup(found).length : 0}
+                onDelete={deleteFound}
+                onFile={bringFile}
+                onPhoto={(file) => bringPhoto(file)}
+              />
+            ))
+          }
           notes={key ? undefined : typing.read('new')?.notes}
           onNotes={(notes) => typing.write('new', { ...typing.read('new'), notes })}
           book={typing.read(slotOf(key))?.start ?? (key ? record.book : undefined)}
           start={typing.read(slotOf(key))?.text ?? (draft?.key === key ? typedText(draft.book) : key ? typedText(record.book) : undefined)}
           categories={categories}
           checked={key && draft?.key !== key ? typedText(typing.read(slotOf(key))?.start ?? record.book) : undefined}
-          onType={(text, start) => (typing.write(slotOf(key), { ...typing.read(slotOf(key)), text, start, books: placeOf(slotOf(key)) }), typing.write('last', slotOf(key)))}
+          onType={(text, start) => (
+            typing.write(slotOf(key), { ...typing.read(slotOf(key)), text, start, books: placeOf(slotOf(key)) }),
+            typing.write('last', slotOf(key))
+          )}
           onNext={next}
           onSave={(typed, start) => saveChecked(draftFrom(typed, start))}
           onCancel={() => {
@@ -417,8 +567,23 @@ export function App() {
         />
       )
     }
-    if (at.screen === 'paste') return <Paste start={typing.read('pasted') ?? ''} onType={(text) => typing.write('pasted', text)} onNext={(text) => bring(linesOf(text), text) && go('found')} />
-    if (at.screen === 'photo' && photo) return <Reading photo={photo.file} step={photo.step} since={photo.since} onCancel={() => (stopReading(), go(photo.more && found ? 'found' : 'add'))} />
+    if (at.screen === 'paste')
+      return (
+        <Paste
+          start={typing.read('pasted') ?? ''}
+          onType={(text) => typing.write('pasted', text)}
+          onNext={(text) => bring(linesOf(text), text) && go('found')}
+        />
+      )
+    if (at.screen === 'photo' && photo)
+      return (
+        <Reading
+          photo={photo.file}
+          step={photo.step}
+          since={photo.since}
+          onCancel={() => (stopReading(), go(photo.more && found ? 'found' : 'add'))}
+        />
+      )
     if (at.screen === 'found' && found) {
       // While lines are being corrected nothing is regrouped, or they would jump.
       const one = at.id ? Number(at.id) - 1 : found.length === 1 ? 0 : -1
@@ -429,11 +594,36 @@ export function App() {
         setFound(recipes)
         go('found')
       }
-      return <SortLines key={one} recipe={found[one]} plain={taken} only={found.length === 1} first={one === 0 || Boolean(found[one].apart)} onChange={(lines) => setFound(found.with(one, { ...found[one], lines }))} onNext={done} onDelete={found.length === 1 ? deleteFound : undefined} onPhoto={found.length === 1 && typing.read('found by') === 'photo' ? (file) => bringPhoto(file, true) : undefined} />
+      return (
+        <SortLines
+          key={one}
+          recipe={found[one]}
+          plain={taken}
+          only={found.length === 1}
+          first={one === 0 || Boolean(found[one].apart)}
+          onChange={(lines) => setFound(found.with(one, { ...found[one], lines }))}
+          onNext={done}
+          onDelete={found.length === 1 ? deleteFound : undefined}
+          onPhoto={found.length === 1 && typing.read('found by') === 'photo' ? (file) => bringPhoto(file, true) : undefined}
+        />
+      )
     }
     if (at.screen === 'check' && !at.id && draft) return <Checker key="draft" draft={draft} onChange={setDraft} onSave={saveChecked} />
     if (['lines', 'check'].includes(at.screen) && record) {
-      return <Lines key={record.key} book={record.book} choices={choices} others={othersOf(record)} categories={categories} start={typing.read(lineSlot(record.key))} onType={(form) => typing.write(lineSlot(record.key), form)} onSave={(form) => saveLine(record, form)} onRemove={(form) => removeLine(record, form)} onText={() => (setToast(null), go('edit', idOf(record)))} />
+      return (
+        <Lines
+          key={record.key}
+          book={record.book}
+          choices={choices}
+          others={othersOf(record)}
+          categories={categories}
+          start={typing.read(lineSlot(record.key))}
+          onType={(form) => typing.write(lineSlot(record.key), form)}
+          onSave={(form) => saveLine(record, form)}
+          onRemove={(form) => removeLine(record, form)}
+          onText={() => (setToast(null), go('edit', idOf(record)))}
+        />
+      )
     }
     if (at.screen === 'share' && record) return <Share key={record.key} book={record.book} />
     if (at.screen === 'shared' && at.id) return <Shared key={at.id} packed={at.id} records={records} onAdd={addShared} />
@@ -442,28 +632,139 @@ export function App() {
         const flip = books.find((b) => isIn(record, b.id) !== ids.includes(b.id))
         return sortRecipes([[record.key, ids.includes(flip.id)]], flip.id)
       }
-      return <Recipe key={record.key} from={at.from} book={record.book} look={here.id} binder={binder} styles={styles} wears={wears} books={shelf.length > 1 && books.length > 0 ? Object.fromEntries(books.map((b) => [b.id, b.name])) : undefined} inBooks={books.filter((b) => isIn(record, b.id)).map((b) => b.id)} onBooks={setBooks} others={othersOf(record)} />
+      return (
+        <Recipe
+          key={record.key}
+          from={at.from}
+          book={record.book}
+          look={here.id}
+          binder={binder}
+          styles={styles}
+          wears={wears}
+          books={shelf.length > 1 && books.length > 0 ? Object.fromEntries(books.map((b) => [b.id, b.name])) : undefined}
+          inBooks={books.filter((b) => isIn(record, b.id)).map((b) => b.id)}
+          onBooks={setBooks}
+          others={othersOf(record)}
+        />
+      )
     }
-    if (at.screen === 'book' && mine.length) return <Book key={here.id} id={here.id} styles={styles} wears={wears} onWear={wear} onStyle={(id) => go('style', id)} name={here.id === all.id ? undefined : here.name} onName={here.id === all.id ? undefined : nameBook} book={wholeBook([...mine, ...linked])} linked={linked.map(idOf)} binder={binder} keyOf={(id) => records.find((r) => idOf(r) === id)?.key} inBinder={[...mine.filter((r) => binder?.now?.sheets[r.key]), ...alongIn(binder?.now)].map(idOf)} onMade={(ids, look) => madePdf(wholeBinder(byId(ids), look))} onFiled={filed} onHave={(ids, look) => filed({ ...wholeBinder(byId(ids), look), contents: false })} />
+    if (at.screen === 'book' && mine.length)
+      return (
+        <Book
+          key={here.id}
+          id={here.id}
+          styles={styles}
+          wears={wears}
+          onWear={wear}
+          onStyle={(id) => go('style', id)}
+          name={here.id === all.id ? undefined : here.name}
+          onName={here.id === all.id ? undefined : nameBook}
+          book={wholeBook([...mine, ...linked])}
+          linked={linked.map(idOf)}
+          binder={binder}
+          keyOf={(id) => records.find((r) => idOf(r) === id)?.key}
+          inBinder={[...mine.filter((r) => binder?.now?.sheets[r.key]), ...alongIn(binder?.now)].map(idOf)}
+          onMade={(ids, look) => madePdf(wholeBinder(byId(ids), look))}
+          onFiled={filed}
+          onHave={(ids, look) => filed({ ...wholeBinder(byId(ids), look), contents: false })}
+        />
+      )
     if (at.screen === 'style' && mine.length && (!at.id || styles.some((s) => s.id === at.id) || typing.read(styleSlot))) {
       const was = styles.find((s) => s.id === at.id)
       const { paper, binding, notes } = remembered(here.id, binder, { wears, styles })
       const kinds = ['food', 'drink'].filter((kind) => mine.some((r) => isDrink(r.book.recipes[0]) === (kind === 'drink')))
-      return <StyleMaker key={at.id} start={typing.read(styleSlot) ?? was ?? newStyle(here.id, binder, { wears, styles })} was={Boolean(was)} kinds={kinds} page={{ paper, binding, notes }} onType={(style) => typing.write(styleSlot, style)} onSave={saveStyle} onDelete={() => deleteStyle(was)} />
+      return (
+        <StyleMaker
+          key={at.id}
+          start={typing.read(styleSlot) ?? was ?? newStyle(here.id, binder, { wears, styles })}
+          was={Boolean(was)}
+          kinds={kinds}
+          page={{ paper, binding, notes }}
+          onType={(style) => typing.write(styleSlot, style)}
+          onSave={saveStyle}
+          onDelete={() => deleteStyle(was)}
+        />
+      )
     }
-    if (at.screen === 'changes' && binder?.now) return <Changes key={here.id} own={[...mine, ...alongIn(binder.now)]} linked={linked.filter((r) => !binder.now.sheets[r.key])} binder={binder} onMade={madePdf} onFiled={filed} />
+    if (at.screen === 'changes' && binder?.now)
+      return (
+        <Changes
+          key={here.id}
+          own={[...mine, ...alongIn(binder.now)]}
+          linked={linked.filter((r) => !binder.now.sheets[r.key])}
+          binder={binder}
+          onMade={madePdf}
+          onFiled={filed}
+        />
+      )
     if (at.screen === 'places' && services.length) return <Places drive={drive} onDone={() => go('recipes')} />
-    if (at.screen === 'share-book' && here.id !== all.id && services.length) return <ShareBook key={here.id} book={here} share={shares[here.id]} stories={mine.some((r) => r.book.notes.some((n) => n.kind === 'story'))} usual={Object.values(shares)[0]?.by ?? ''} drive={drive} onChange={changeShare} />
-    if (at.screen === 'friends' && !at.id) return <Friends friends={Object.keys(friends)} mine={services.length && records.length ? books.map(({ id, name }) => ({ id, name, shared: Boolean(shares[id]) })) : []} onShare={(id) => (openBook(id), go('share-book'))} />
+    if (at.screen === 'share-book' && here.id !== all.id && services.length)
+      return (
+        <ShareBook
+          key={here.id}
+          book={here}
+          share={shares[here.id]}
+          stories={mine.some((r) => r.book.notes.some((n) => n.kind === 'story'))}
+          usual={Object.values(shares)[0]?.by ?? ''}
+          drive={drive}
+          onChange={changeShare}
+        />
+      )
+    if (at.screen === 'friends' && !at.id)
+      return (
+        <Friends
+          friends={Object.keys(friends)}
+          mine={services.length && records.length ? books.map(({ id, name }) => ({ id, name, shared: Boolean(shares[id]) })) : []}
+          onShare={(id) => (openBook(id), go('share-book'))}
+        />
+      )
     if (['friend', 'friends'].includes(at.screen)) {
       const token = tidyToken(at.id)
       const own = Object.values(shares).some(({ url }) => tokenOf(url) === token)
-      return <FriendBook key={token} token={token} recipe={at.from[0]} known={Boolean(friends[token])} own={own} onArrive={at.screen === 'friend' && !own ? (book) => addFriend(token, book) : undefined} onAdd={(plain) => addShared((taken) => fromPlain(plain, taken))} onRemove={(name) => removeFriend(token, name)} />
+      return (
+        <FriendBook
+          key={token}
+          token={token}
+          recipe={at.from[0]}
+          known={Boolean(friends[token])}
+          own={own}
+          onArrive={at.screen === 'friend' && !own ? (book) => addFriend(token, book) : undefined}
+          onAdd={(plain) => addShared((taken) => fromPlain(plain, taken))}
+          onRemove={(name) => removeFriend(token, name)}
+        />
+      )
     }
     if (at.screen === 'new') return <NameBook key="new" onName={startBook} />
-    if (at.screen === 'rename' && here.id !== all.id) return <NameBook key={here.id} was={here.name} onName={async (name) => (await nameBook(name, `This book is now called “${name}”.`)) && go('recipes')} />
-    if (at.screen === 'choose' && here.id !== all.id && records.length) return <ChooseRecipes key={here.id} here={here} everything={records} onSave={chooseRecipes} />
-    return <Recipes drive={services.length ? drive : undefined} alone={!pals} shelf={shelf} here={here} everything={records} onOpen={openBook} onDeleteBook={deleteBook} records={mine} sheets={[...mine, ...alongIn(binder?.now)]} binder={binder} onFiled={() => filed(binder.made)} onForget={() => setBinder({ made: null })} onSaveCopy={saveCopy} onOpenCopy={openCopy} onTakeOut={takeOut} onDelete={remove} />
+    if (at.screen === 'rename' && here.id !== all.id)
+      return (
+        <NameBook
+          key={here.id}
+          was={here.name}
+          onName={async (name) => (await nameBook(name, `This book is now called “${name}”.`)) && go('recipes')}
+        />
+      )
+    if (at.screen === 'choose' && here.id !== all.id && records.length)
+      return <ChooseRecipes key={here.id} here={here} everything={records} onSave={chooseRecipes} />
+    return (
+      <Recipes
+        drive={services.length ? drive : undefined}
+        alone={!pals}
+        shelf={shelf}
+        here={here}
+        everything={records}
+        onOpen={openBook}
+        onDeleteBook={deleteBook}
+        records={mine}
+        sheets={[...mine, ...alongIn(binder?.now)]}
+        binder={binder}
+        onFiled={() => filed(binder.made)}
+        onForget={() => setBinder({ made: null })}
+        onSaveCopy={saveCopy}
+        onOpenCopy={openCopy}
+        onTakeOut={takeOut}
+        onDelete={remove}
+      />
+    )
   }
 
   // Where Back goes from a screen: its name and address.
@@ -473,7 +774,8 @@ export function App() {
     if (at.screen === 'found') return found.length > 1 && at.id ? ['Recipes found', '#found'] : ['Add a recipe', '#add']
     if (at.screen === 'recipe') {
       const step = at.from.findIndex((id) => records.some((r) => idOf(r) === id))
-      if (step >= 0) return [titleOf(records.find((r) => idOf(r) === at.from[step])), linkTo('recipe', at.from[step], at.from.slice(step + 1))]
+      if (step >= 0)
+        return [titleOf(records.find((r) => idOf(r) === at.from[step])), linkTo('recipe', at.from[step], at.from.slice(step + 1))]
     }
     if (['lines', 'edit', 'check', 'share'].includes(at.screen)) return [titleOf(record), linkTo('recipe', at.id)]
     if (at.screen === 'style') return ['Print this book', '#book']
@@ -496,25 +798,61 @@ export function App() {
       <header class={up && 'stay'}>
         {up ? (
           <a class="back" href={up} aria-label={`Back to ${name}`} onClick={leave}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H5M11 5l-7 7 7 7" /></svg>
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M20 12H5M11 5l-7 7 7 7" />
+            </svg>
             <span>{name}</span>
           </a>
         ) : (
           <a class="brand" href="#recipes">
-            <svg viewBox="0 0 512 512" aria-hidden="true"><path fill="var(--go)" d="M0 0h512v512H0z" /><path fill="var(--on-go)" d="M256 164c-36-26-84-34-140-30v218c56-4 104 4 140 30 36-26 84-34 140-30V134c-56-4-104 4-140 30z" /><path fill="none" stroke="var(--go)" stroke-width="14" stroke-linecap="round" d="M256 170v204M152 188c24 0 46 4 66 12M152 236c24 0 46 4 66 12M152 284c24 0 46 4 66 12M360 188c-24 0-46 4-66 12M360 236c-24 0-46 4-66 12" /></svg>
+            <svg viewBox="0 0 512 512" aria-hidden="true">
+              <path fill="var(--go)" d="M0 0h512v512H0z" />
+              <path fill="var(--on-go)" d="M256 164c-36-26-84-34-140-30v218c56-4 104 4 140 30 36-26 84-34 140-30V134c-56-4-104 4-140 30z" />
+              <path
+                fill="none"
+                stroke="var(--go)"
+                stroke-width="14"
+                stroke-linecap="round"
+                d="M256 170v204M152 188c24 0 46 4 66 12M152 236c24 0 46 4 66 12M152 284c24 0 46 4 66 12M360 188c-24 0-46 4-66 12M360 236c-24 0-46 4-66 12"
+              />
+            </svg>
             <span class={offer && 'unseen'}>CookToBook</span>
           </a>
         )}
         <div class="row">
           {shown?.type === SortLines && shown.props.recipe.lines.some((line) => line.plain) && <AsTaken on={taken} onChange={setTaken} />}
-          {pals && !up && <a class="btn cloud" href="#friends" aria-label="Friends"><People /><span class="word">Friends</span></a>}
+          {pals && !up && (
+            <a class="btn cloud" href="#friends" aria-label="Friends">
+              <People />
+              <span class="word">Friends</span>
+            </a>
+          )}
           {synced && <SyncButton drive={drive} />}
-          {offer && <a class="btn cloud" href="#places" aria-label="Sync"><Cloud />{pals ? <span class="word">Sync</span> : 'Sync'}</a>}
-          {mine.length > 0 && !up && <a class="btn" href="#book" aria-label="Print this book">Print<span class={(synced || offer) && 'word'}> this book</span></a>}
+          {offer && (
+            <a class="btn cloud" href="#places" aria-label="Sync">
+              <Cloud />
+              {pals ? <span class="word">Sync</span> : 'Sync'}
+            </a>
+          )}
+          {mine.length > 0 && !up && (
+            <a class="btn" href="#book" aria-label="Print this book">
+              Print<span class={(synced || offer) && 'word'}> this book</span>
+            </a>
+          )}
         </div>
         {greeting && pals && !up && (
           <div class="hint" role="status">
-            <p><strong>“{greeting}” is added to your friends.</strong> Find it here any time.</p>
+            <p>
+              <strong>“{greeting}” is added to your friends.</strong> Find it here any time.
+            </p>
             <button onClick={() => greet(null)}>Got it</button>
           </div>
         )}
@@ -523,7 +861,11 @@ export function App() {
         {shown}
       </main>
       <div class="toast" role="status">
-        {trouble && <p class="trouble" role="alert">{trouble} <button onClick={() => setTrouble('')}>Close</button></p>}
+        {trouble && (
+          <p class="trouble" role="alert">
+            {trouble} <button onClick={() => setTrouble('')}>Close</button>
+          </p>
+        )}
         {drive.many > 0 && !trouble && <ManyGone drive={drive} />}
         {toast && !trouble && !drive.many && (
           <p>

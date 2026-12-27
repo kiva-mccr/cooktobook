@@ -10,7 +10,17 @@ const icons = {
 }
 export const Icon = ({ part }) =>
   icons[part] ? (
-    <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 18 18"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
       <path d={icons[part]} />
     </svg>
   ) : null
@@ -24,7 +34,8 @@ export function wordsOf({ original, marks }) {
   const cut = (from, to, part) => {
     const first = words.length
     for (const m of original.slice(from, to).matchAll(/[^\s,;()]+/g)) {
-      if (/[\p{L}\p{N}]/u.test(m[0])) words.push({ start: from + m.index, end: from + m.index + m[0].length, part, on: part !== 'none' && words.length > first })
+      if (/[\p{L}\p{N}]/u.test(m[0]))
+        words.push({ start: from + m.index, end: from + m.index + m[0].length, part, on: part !== 'none' && words.length > first })
     }
     // Such as an ingredient that is only an emoji.
     if (part !== 'none' && words.length === first) words.push({ start: from, end: to, part, on: false })
@@ -36,7 +47,12 @@ export function wordsOf({ original, marks }) {
     at = m.end
   }
   cut(at, original.length, 'none')
-  return words.map((w, i) => ({ ...w, text: original.slice(w.start, w.end), after: original.slice(w.end, words[i + 1]?.start ?? original.length).trim(), before: i ? '' : original.slice(0, w.start).trim() }))
+  return words.map((w, i) => ({
+    ...w,
+    text: original.slice(w.start, w.end),
+    after: original.slice(w.end, words[i + 1]?.start ?? original.length).trim(),
+    before: i ? '' : original.slice(0, w.start).trim(),
+  }))
 }
 
 /** From the first to the last highlighted word. */
@@ -91,9 +107,19 @@ export function Words({ words, held, onHold, children }) {
     return (
       <span key={w.start} class={inside ? '' : 'last'}>
         {w.before}
-        <button type="button" data-word={i} class={`mark ${w.part} ${w.on ? 'on' : ''}`} aria-pressed={i >= first && i <= last} aria-label={`${w.text}, ${w.part === 'none' ? 'not used' : w.part}`} onClick={() => slid.current || onHold(tapped(held, i))}>
+        <button
+          type="button"
+          data-word={i}
+          class={`mark ${w.part} ${w.on ? 'on' : ''}`}
+          aria-pressed={i >= first && i <= last}
+          aria-label={`${w.text}, ${w.part === 'none' ? 'not used' : w.part}`}
+          onClick={() => slid.current || onHold(tapped(held, i))}
+        >
           {!w.on && <Icon part={w.part} />}
-          <span>{w.text}{inside && w.after && ` ${w.after}`}</span>
+          <span>
+            {w.text}
+            {inside && w.after && ` ${w.after}`}
+          </span>
         </button>
         {!inside && w.after}
       </span>
@@ -108,7 +134,15 @@ export function Words({ words, held, onHold, children }) {
   return (
     <div class="text words" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel}>
       {children}
-      {row.map((one) => (Array.isArray(one) ? <span key={`right ${one[0].key}`} class="right" dir="rtl">{one}</span> : one))}
+      {row.map((one) =>
+        Array.isArray(one) ? (
+          <span key={`right ${one[0].key}`} class="right" dir="rtl">
+            {one}
+          </span>
+        ) : (
+          one
+        ),
+      )}
     </div>
   )
 }

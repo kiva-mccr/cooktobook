@@ -7,7 +7,7 @@ export async function download(url, onBytes = () => {}) {
   if (!response.body) return new Uint8Array(await response.arrayBuffer())
   const parts = []
   let size = 0
-  for (const reader = response.body.getReader(); ; ) {
+  for (const reader = response.body.getReader(); ;) {
     const { done, value } = await reader.read()
     if (done) break
     parts.push(value)

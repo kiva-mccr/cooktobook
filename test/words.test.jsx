@@ -9,7 +9,11 @@ import { makeRecipe } from '../src/engine/recipe.js'
 
 const read = (text) => makeRecipe({ title: 'x', ingredients: text }).ingredients[0]
 // Blocks as drawn: words of one block are joined by "+".
-const blocks = (line) => wordsOf(line).map((w) => `${w.on ? '+' : ' '}${w.text}`).join('').trim()
+const blocks = (line) =>
+  wordsOf(line)
+    .map((w) => `${w.on ? '+' : ' '}${w.text}`)
+    .join('')
+    .trim()
 
 test('a line is cut into words, and words of one type are one block', () => {
   expect(blocks(read('1/2 cup sour cream room temperature'))).toBe('1/2 cup sour+cream+room+temperature')
@@ -19,7 +23,9 @@ test('a line is cut into words, and words of one type are one block', () => {
 
 test('nothing of a line is lost between its words', () => {
   for (const text of ['1 - 2 cups flour (sifted), or more', '1 cup 🍋', '½ cup half-and-half', '(optional) 1 tbsp sugar']) {
-    const all = wordsOf(read(text)).map((w) => w.before + w.text + w.after).join('')
+    const all = wordsOf(read(text))
+      .map((w) => w.before + w.text + w.after)
+      .join('')
     expect(all.replace(/\s/g, '')).toBe(text.replace(/\s/g, ''))
   }
 })
@@ -44,7 +50,11 @@ function show(text) {
   return () => now
 }
 const word = (name) => screen.getByRole('button', { name })
-const held = () => screen.getAllByRole('button', { pressed: true }).filter((b) => b.dataset.word).map((b) => b.textContent)
+const held = () =>
+  screen
+    .getAllByRole('button', { pressed: true })
+    .filter((b) => b.dataset.word)
+    .map((b) => b.textContent)
 
 test('sliding across words and picking a type, then putting them back together', () => {
   const line = show('1/2 cup sour cream room temperature')

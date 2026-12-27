@@ -40,7 +40,23 @@ const Options = v.strictObject({
   batch: v.optional(v.pipe(v.number(), v.minValue(0.1), v.maxValue(20))),
 })
 
-const signs = { '1/2': '½', '1/3': '⅓', '2/3': '⅔', '1/4': '¼', '3/4': '¾', '1/5': '⅕', '2/5': '⅖', '3/5': '⅗', '4/5': '⅘', '1/6': '⅙', '5/6': '⅚', '1/8': '⅛', '3/8': '⅜', '5/8': '⅝', '7/8': '⅞' }
+const signs = {
+  '1/2': '½',
+  '1/3': '⅓',
+  '2/3': '⅔',
+  '1/4': '¼',
+  '3/4': '¾',
+  '1/5': '⅕',
+  '2/5': '⅖',
+  '3/5': '⅗',
+  '4/5': '⅘',
+  '1/6': '⅙',
+  '5/6': '⅚',
+  '1/8': '⅛',
+  '3/8': '⅜',
+  '5/8': '⅝',
+  '7/8': '⅞',
+}
 const signed = (typed, a, b) => signs[`${a}/${b}`] ?? typed
 /**
  * "1 1/2 cups" becomes "1½ cups". Dates and other fractions stay as typed. The
@@ -50,7 +66,10 @@ export const withFractions = (line) =>
   line
     .replace(/(?<![\d/⁄.,])(\d)[/⁄](\d)(?![\d/⁄]|[.,]\d)/g, signed)
     .replace(/(?<![\d/⁄.,-])(\d\d?)-(?=[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞])/g, '$1')
-    .replace(/(?<![\d/⁄.,-])(\d\d?)[ \t]+(?=[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞](?!\s*-|\s*(?:oz|ounces?|lbs?|pounds?|inch|inches|in|cm|["”″])(?![a-z])))/gi, '$1')
+    .replace(
+      /(?<![\d/⁄.,-])(\d\d?)[ \t]+(?=[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞](?!\s*-|\s*(?:oz|ounces?|lbs?|pounds?|inch|inches|in|cm|["”″])(?![a-z])))/gi,
+      '$1',
+    )
 
 /**
  * How the words of one recipe are shown. `rows` are all of its lines, steps and notes.
@@ -112,9 +131,20 @@ export function printedLine(saved, { units = usualUnits, measures } = {}) {
   // "1 cup (chopped) walnuts": those words stay when the cup goes.
   const words = aside[1] && !onlyAmount.test(aside[1]) ? aside[1] : ''
   const show = showOf(saved, units)
-  const put = (text) => inUnits({ ...line, before: withFractions(original.slice(0, end)), grams: text, after: withFractions((show === 'other' ? words : '') + original.slice(end)) }, original.slice(0, amounts[0].start), show)
+  const put = (text) =>
+    inUnits(
+      {
+        ...line,
+        before: withFractions(original.slice(0, end)),
+        grams: text,
+        after: withFractions((show === 'other' ? words : '') + original.slice(end)),
+      },
+      original.slice(0, amounts[0].start),
+      show,
+    )
   // "1½ oz (45 ml)" already says both.
-  if (status === 'poured') return also && isPourUnit(also.unit) && isMetricPour(also.unit) !== isMetricPour(unit) ? line : put(beside(saved, 1, measures))
+  if (status === 'poured')
+    return also && isPourUnit(also.unit) && isMetricPour(also.unit) !== isMetricPour(unit) ? line : put(beside(saved, 1, measures))
   const inOunces = units.weight === 'oz'
   // "half a pound of butter"
   if (inOunces && ['ounce', 'pound'].some((one) => one === unit || one === also?.unit)) return line
@@ -129,7 +159,14 @@ export function printedLine(saved, { units = usualUnits, measures } = {}) {
 export function batchLine(line, batch, { units = usualUnits, measures } = {}) {
   if (batch === 1) return printedLine(line, { units, measures })
   const { before, grams, after, flag, lead } = scaleLine(line, batch, measures, units.weight)
-  const scaled = { id: line.id, section: line.section, before: withFractions(before), grams, after: withFractions(after), flag: withFractions(flag) }
+  const scaled = {
+    id: line.id,
+    section: line.section,
+    before: withFractions(before),
+    grams,
+    after: withFractions(after),
+    flag: withFractions(flag),
+  }
   if (lead === undefined) return scaled
   const shown = inUnits({ ...scaled, grams: grams ?? beside(line, batch, measures) }, lead, showOf(line, units))
   // Without the spoons, it does not matter how well they fit.
@@ -142,7 +179,9 @@ export function batchStep(text, recipe, ingredients, batch) {
   const { parts, left } = scaleStep(text, ingredients, batch, rulesOf(recipe))
   return {
     text: parts.map((part) => (part.text ? from + part.text + to : part)).join(''),
-    ...(left.length > 0 && { flag: `${left.map((amount) => `“${amount}”`).join(' and ')} ${left.length > 1 ? 'are' : 'is'} as first written.` }),
+    ...(left.length > 0 && {
+      flag: `${left.map((amount) => `“${amount}”`).join(' and ')} ${left.length > 1 ? 'are' : 'is'} as first written.`,
+    }),
   }
 }
 
@@ -151,9 +190,18 @@ export const batchName = (batch) => batchNames[batch] ?? `${formatNumber(batch)}
 export const batchNote = 'Bold amounts in the method are for this batch too. Pan size, times and amounts in the notes are as first written.'
 /** What to do differently in the oven for a batch (see engine/baking.js), or null. */
 export const batchBaking = (recipe, steps, ingredients, batch, measured) =>
-  isDrink(recipe) ? null : bakingFor({ title: recipe.title, steps: inOrder(steps), ingredients: ingredients.filter((line) => !line.swap).map((line) => line.original) }, batch, measured)
+  isDrink(recipe)
+    ? null
+    : bakingFor(
+        { title: recipe.title, steps: inOrder(steps), ingredients: ingredients.filter((line) => !line.swap).map((line) => line.original) },
+        batch,
+        measured,
+      )
 /** "2 × 24 cookies". What a cook typed here is too free to do sums with. */
-export const batchYield = (made, batch) => (batch === 1 || !made ? made : `${formatNumber(batch)} × ${made.replace(/^(?:About|Around|Approximately)\b/, (word) => word.toLowerCase())}`)
+export const batchYield = (made, batch) =>
+  batch === 1 || !made
+    ? made
+    : `${formatNumber(batch)} × ${made.replace(/^(?:About|Around|Approximately)\b/, (word) => word.toLowerCase())}`
 
 const describing = /^(?:(?:about|very|extra-large|large|medium-size|medium|small|tiny|ripe|fresh|freshly|whole|cold|warm|hot)\s+)+/i
 const foodName = (ingredient) => ingredient.trim().replace(describing, '').toLowerCase()
@@ -170,7 +218,10 @@ function ingredientIndex(recipes, ingredients) {
   }
   return [...entries.values()]
     .sort((a, b) => byName(a.name, b.name))
-    .map(({ name, ids }) => ({ name: name[0].toUpperCase() + name.slice(1), recipes: [...ids].sort((a, b) => order.get(a) - order.get(b)) }))
+    .map(({ name, ids }) => ({
+      name: name[0].toUpperCase() + name.slice(1),
+      recipes: [...ids].sort((a, b) => order.get(a) - order.get(b)),
+    }))
 }
 
 const cups = {
@@ -183,7 +234,16 @@ export function measuring(recipes, units = usualUnits) {
   if (!recipes.length) return []
   const [food, drinks] = [recipes.filter((r) => !isDrink(r)), recipes.filter(isDrink)]
   const used = [...new Set(recipes.map((r) => r.measures))]
-  const cupText = used.length === 1 ? [cups[used[0]]] : used.map((m) => `${cups[m]} Used in: ${recipes.filter((r) => r.measures === m).map((r) => r.title).join(', ')}.`)
+  const cupText =
+    used.length === 1
+      ? [cups[used[0]]]
+      : used.map(
+          (m) =>
+            `${cups[m]} Used in: ${recipes
+              .filter((r) => r.measures === m)
+              .map((r) => r.title)
+              .join(', ')}.`,
+        )
   const inOunces = units.weight === 'oz'
   const [name, cupOfFlour] = inOunces ? ['ounces', '4.2 oz'] : ['grams', '120 g']
   const scaleOnly = inOunces ? ' These are ounces on a scale, not fluid ounces. Amounts under half an ounce have no weight.' : ''
@@ -193,21 +253,44 @@ export function measuring(recipes, units = usualUnits) {
     grams: `Amounts are in ${name}.${scaleOnly} A line without a weight is measured as written.`,
   }[units.food]
   const weighed = food.length > 0 && Boolean(weights)
-  const ounces = { both: 'The millilitres and ounces are the same amount. Use either one.', oz: 'Drinks are in fluid ounces.', ml: 'Drinks are in millilitres.' }[units.drink]
+  const ounces = {
+    both: 'The millilitres and ounces are the same amount. Use either one.',
+    oz: 'Drinks are in fluid ounces.',
+    ml: 'Drinks are in millilitres.',
+  }[units.drink]
   return [
     weighed && { title: 'Weights', text: [weights] },
     { title: 'Cups and spoons', text: used.length === 1 ? [`${cupText[0]} All are level.`] : [...cupText, 'All are level.'] },
     drinks.length > 0 && { title: 'Drinks', text: [`${ounces} An ounce is 30 mL, as on a jigger.`] },
-    weighed && food.some((r) => r.measures === 'us') && { title: 'Flour', text: [`A cup of all-purpose flour is ${cupOfFlour}: fluffed up, spooned into the cup and leveled off. Scooping straight from the bag packs in more.`] },
-    weighed && { title: 'Liquids', text: [drinks.length ? `Except in drinks, liquids are given in ${name} too, so everything can go in one bowl on the scale.` : `Liquids are given in ${name} too, so everything can go in one bowl on the scale.`] },
-    weighed && { title: 'Sources', text: ['Dry ingredients mostly follow the King Arthur Baking ingredient weight chart, and liquids USDA FoodData Central.'] },
-  ].filter(Boolean).map((m) => ({ ...m, text: m.text.map(together) }))
+    weighed &&
+      food.some((r) => r.measures === 'us') && {
+        title: 'Flour',
+        text: [
+          `A cup of all-purpose flour is ${cupOfFlour}: fluffed up, spooned into the cup and leveled off. Scooping straight from the bag packs in more.`,
+        ],
+      },
+    weighed && {
+      title: 'Liquids',
+      text: [
+        drinks.length
+          ? `Except in drinks, liquids are given in ${name} too, so everything can go in one bowl on the scale.`
+          : `Liquids are given in ${name} too, so everything can go in one bowl on the scale.`,
+      ],
+    },
+    weighed && {
+      title: 'Sources',
+      text: ['Dry ingredients mostly follow the King Arthur Baking ingredient weight chart, and liquids USDA FoodData Central.'],
+    },
+  ]
+    .filter(Boolean)
+    .map((m) => ({ ...m, text: m.text.map(together) }))
 }
 
 /** Everything the template needs. `book` is the four lists of recipe.js. */
 export function bookPages(book, options = {}) {
   const parsed = v.safeParse(Options, options)
-  if (!parsed.success) throw new Error(`Book settings: ${parsed.issues.map((issue) => `${v.getDotPath(issue)}: ${issue.message}`).join('; ')}`)
+  if (!parsed.success)
+    throw new Error(`Book settings: ${parsed.issues.map((issue) => `${v.getDotPath(issue)}: ${issue.message}`).join('; ')}`)
   if (!book.recipes.length) throw new Error('There are no recipes to print.')
   const { notes: kinds, batch, ...settings } = parsed.output
   if (batch && book.recipes.length > 1) throw new Error('Only one recipe at a time can be printed as a batch.')
@@ -226,9 +309,15 @@ export function bookPages(book, options = {}) {
       const to = inBook.get(first.to)
       return { make: first.original, ...(to && { to: to.id, ...(chapterOf(to) && { chapter: chapterOf(to) }) }) }
     }
-    return withSwaps(rows(book.ingredients, r.id)).map(({ line, swaps }) => ({ ...printed(line), ...(swaps.length > 0 && { swaps: swaps.map(swapOf) }) }))
+    return withSwaps(rows(book.ingredients, r.id)).map(({ line, swaps }) => ({
+      ...printed(line),
+      ...(swaps.length > 0 && { swaps: swaps.map(swapOf) }),
+    }))
   }
-  const turned = (r) => isRightToLeft([r.title, ...[...rows(book.ingredients, r.id), ...rows(book.steps, r.id)].map((row) => row.original ?? row.text)].join(' '))
+  const turned = (r) =>
+    isRightToLeft(
+      [r.title, ...[...rows(book.ingredients, r.id), ...rows(book.steps, r.id)].map((row) => row.original ?? row.text)].join(' '),
+    )
   const chapters = [...names.filter((name) => name !== others), ...names.filter((name) => name === others)].map((name) => ({
     name,
     recipes: book.recipes
@@ -236,7 +325,11 @@ export function bookPages(book, options = {}) {
       .sort((a, b) => byName(a.title, b.title))
       .map((r) => {
         const ownNotes = book.notes.filter((n) => n.recipeId === r.id)
-        const { measured, words, inLine, inStep } = wordsOf(r, [...rows(book.ingredients, r.id), ...rows(book.steps, r.id), ...ownNotes], settings.units)
+        const { measured, words, inLine, inStep } = wordsOf(
+          r,
+          [...rows(book.ingredients, r.id), ...rows(book.steps, r.id), ...ownNotes],
+          settings.units,
+        )
         const bakingOf = () => {
           const baking = batchBaking(r, rows(book.steps, r.id), rows(book.ingredients, r.id), batch ?? 1, measured)
           return baking && { baking }
@@ -248,22 +341,36 @@ export function bookPages(book, options = {}) {
           ...(turned(r) && { rtl: true }),
           intro: measured(r.intro),
           source: r.source,
-          facts: [['Makes', batchYield(r.yield, batch ?? 1)], ['Prep', r.prepTime], ['Cook', r.cookTime]].filter(([, value]) => value).map(([name, value]) => [name, measured(value)]),
+          facts: [
+            ['Makes', batchYield(r.yield, batch ?? 1)],
+            ['Prep', r.prepTime],
+            ['Cook', r.cookTime],
+          ]
+            .filter(([, value]) => value)
+            .map(([name, value]) => [name, measured(value)]),
           ingredients: linesOf(r, inLine),
           ...bakingOf(),
-          steps: rows(book.steps, r.id).map(({ id, section, text }) => ({ id, section, ...inStep(batchStep(text, r, rows(book.ingredients, r.id), batch ?? 1)) })),
+          steps: rows(book.steps, r.id).map(({ id, section, text }) => ({
+            id,
+            section,
+            ...inStep(batchStep(text, r, rows(book.ingredients, r.id), batch ?? 1)),
+          })),
           notes: ownNotes.filter((n) => kinds.includes(n.kind)).map(({ on, kind, text }) => ({ on, kind, text: words(text) })),
         }
       }),
   }))
-  const lists = only ? only.contents.map(({ name, titles }) => ({ name, recipes: titles.map((title) => ({ id: null, title })) })) : chapters.map(({ name, recipes }) => ({ name, recipes: recipes.map(({ id, title }) => ({ id, title })) }))
+  const lists = only
+    ? only.contents.map(({ name, titles }) => ({ name, recipes: titles.map((title) => ({ id: null, title })) }))
+    : chapters.map(({ name, recipes }) => ({ name, recipes: recipes.map(({ id, title }) => ({ id, title })) }))
   const openerOf = (name) => {
     if (!name || settings.sections === 'none') return null
     if (settings.sections === 'list') return lists.find((list) => list.name === name)?.recipes ?? null
     return !only || only.sections.includes(name) ? [] : null
   }
   // A binder can still have a chapter that no recipe is in now.
-  const older = [...(only?.sections ?? []), ...lists.map((list) => list.name)].filter((name, i, all) => !names.includes(name) && all.indexOf(name) === i)
+  const older = [...(only?.sections ?? []), ...lists.map((list) => list.name)].filter(
+    (name, i, all) => !names.includes(name) && all.indexOf(name) === i,
+  )
   const moved = settings.binding === 'binder' && settings.sections === 'list'
   const recipes = chapters.flatMap((c) => c.recipes).filter((r) => !only || only.index.includes(r.id))
   return {

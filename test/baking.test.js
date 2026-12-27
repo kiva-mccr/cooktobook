@@ -21,7 +21,10 @@ test('a bigger batch keeps the oven, and says how many pans and when to check', 
     ['Oven', '350°F, the same as for one batch.'],
     ['Pans', 'Twice as many, each as full as before.'],
     ['Time', 'Start checking at 55 min. A fuller oven can take a few minutes longer.'],
-    ['One pan', 'If it all goes in one deeper pan, set the oven about 25°F (15°C) lower and bake longer. Go by the center, not by the clock.'],
+    [
+      'One pan',
+      'If it all goes in one deeper pan, set the oven about 25°F (15°C) lower and bake longer. Go by the center, not by the clock.',
+    ],
   ])
 })
 
@@ -52,7 +55,10 @@ test.each([
   ['Bake at 350 for 1 1⁄2 hours.', ['350°F', '1 h 30 min']],
   ['Bake at 350 for about an hour.', ['350°F', '1 h']],
   ['Bake at 350 for 45 min to 1 hour.', ['350°F', '45 min']],
-  ['Preheat the oven to 350°.\nBake for 35 minutes.\nRemove from the oven when golden brown and the center registers 210°.\nCool 10 minutes.', ['350°F', '35 min']],
+  [
+    'Preheat the oven to 350°.\nBake for 35 minutes.\nRemove from the oven when golden brown and the center registers 210°.\nCool 10 minutes.',
+    ['350°F', '35 min'],
+  ],
 ])('reads %s', (text, result) => expect(numbers(text)).toEqual(result))
 
 test.each([
@@ -93,7 +99,18 @@ test('the box goes under the step that bakes', () => {
 test('the stove gets one line, and other recipes nothing', () => {
   expect(say('Mix.\nSimmer for 35 minutes.\nServe.')).toMatchObject({ on: 's2', text: expect.stringMatching(/^A fuller pot takes longer/) })
   expect(say('Simmer for 35 minutes.', 0.5).text).toMatch(/^A smaller amount/)
-  for (const text of ['Mix the chickpeas and tahini.', 'Stir in 1 tsp baking powder.', 'Add 1 cup boiling water.', 'Fry in a dutch oven.', 'Preheat air fryer to 400. Cook 15 min.', 'Once the crust is baked, fill and chill 3 hrs.', 'Add baking soda at 300 degrees.', 'Bring to a boil. Ladle into jars. Process 10 min in boiling water bath.', '']) expect(say(text)).toBeNull()
+  for (const text of [
+    'Mix the chickpeas and tahini.',
+    'Stir in 1 tsp baking powder.',
+    'Add 1 cup boiling water.',
+    'Fry in a dutch oven.',
+    'Preheat air fryer to 400. Cook 15 min.',
+    'Once the crust is baked, fill and chill 3 hrs.',
+    'Add baking soda at 300 degrees.',
+    'Bring to a boil. Ladle into jars. Process 10 min in boiling water bath.',
+    '',
+  ])
+    expect(say(text)).toBeNull()
   expect(say('Bake at 350 for 30 minutes.', 1)).toBeNull()
 })
 

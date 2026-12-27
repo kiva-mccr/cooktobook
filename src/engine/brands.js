@@ -45,10 +45,19 @@ const plainWords = list(`
   msg bpa gmo usda ap a.p. xxx vsop vs xo lb lbs t c f g ml kg ap w approx n.b nb us u.s usa d.o.c d.o.p dop doc aop igp
   baby bell blue brown cherry cherries chicken chile chili chilies chiles chips chocolate cinnamon club coarse cocktail coconut coffee cold corn cream crystallized dark day delight diet dish dry duck fish flake flaked flour garlic ginger gluten-free green greens ham honey horn hungry jalapeño jalapeno kernel lamb lean leaf lemon lettuce lime long meat melted mustard new noodle noodles nut nuts oat oats oil olive orange oyster oysters pepper peppers pie plum pork potato potatoes red rice rose round russet sage salt sea seasoning semisweet serrano short shrimp silken silver sliver sour spice spices spring star steak stick sticks sugar summer sun sweet swordfish table tea thyme toast tomato tomatoes triple truffle turkey unsweetened vanilla veal vinegar water wheat white wine winter wax yellow
 `)
-const tableWords = new Set(table.filter((e) => !/^(?:diamond|morton)/.test(e.names[0])).flatMap((e) => [...e.names, ...(e.prep ?? [])].flatMap((name) => name.split(' '))))
+const tableWords = new Set(
+  table
+    .filter((e) => !/^(?:diamond|morton)/.test(e.names[0]))
+    .flatMap((e) => [...e.names, ...(e.prep ?? [])].flatMap((name) => name.split(' '))),
+)
 
 const kindEnding = /-(?:style|type|process|processed|like|cut|grown|cured|fed|raised|in|on|dry|free|size|sized|inch|bone)$/
-const letters = (word) => word.toLowerCase().replace(/[’`]/g, "'").replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}.]+$/gu, '').replace(/\.$/, '')
+const letters = (word) =>
+  word
+    .toLowerCase()
+    .replace(/[’`]/g, "'")
+    .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}.]+$/gu, '')
+    .replace(/\.$/, '')
 const isKind = (word) => {
   const w = letters(word)
   return kinds.has(w) || kinds.has(w.split('-')[0]) || kindEnding.test(w)
@@ -62,7 +71,8 @@ const isPlain = (word) => {
 const capital = String.raw`\p{Lu}[\p{L}\p{N}'’.-]*`
 const run = new RegExp(`(?<![\\p{L}\\p{N}'’-])${capital}(?: (?:& |e |de |di )?${capital})*(?![\\p{L}\\p{N}])`, 'gu')
 // Too little to be the food by itself: "Tabasco sauce".
-const nothing = /^(?:the|a|of|brand|brands|sauce|sauces|liqueur|liquor|liqueurs|seasoning|seasonings|mix|syrup|powder|product|style|type|style|cereal|cookies?|crackers?|candy|candies|bars?|chips|cubes?|spread|pieces|wafers?|leaves|\W)*$/i
+const nothing =
+  /^(?:the|a|of|brand|brands|sauce|sauces|liqueur|liquor|liqueurs|seasoning|seasonings|mix|syrup|powder|product|style|type|style|cereal|cookies?|crackers?|candy|candies|bars?|chips|cubes?|spread|pieces|wafers?|leaves|\W)*$/i
 
 // How much of a name can be a brand: its length, or undefined.
 function brandIn(name) {
@@ -99,7 +109,10 @@ function guessBrand(text, isStart) {
 function guessBrandAfter(text) {
   const m = text.match(/^\s*[(,;]\s*(?:(?:preferably|ideally|such as|like|i use|we use|e\.g\.,?)\s+)?/iu)
   if (!m) return null
-  const name = text.slice(m[0].length).match(new RegExp(`^${capital}(?: (?:& |e |de |di )?${capital})*(?=\\s*(?:[),;]|$|brand\\b|or\\b))`, 'u'))?.[0].replace(/\.$/, '')
+  const name = text
+    .slice(m[0].length)
+    .match(new RegExp(`^${capital}(?: (?:& |e |de |di )?${capital})*(?=\\s*(?:[),;]|$|brand\\b|or\\b))`, 'u'))?.[0]
+    .replace(/\.$/, '')
   return name && brandIn(name) === name.length ? { start: m[0].length, end: m[0].length + name.length } : null
 }
 
@@ -117,13 +130,16 @@ export function findBrand(line, from, to, { known = {}, brand } = {}) {
     return alone ? { start: i, end: i + name.length } : at(name, i + 1)
   }
   if (brand !== undefined) return brand ? at(brand) : null
-  const told = Object.keys(known).filter((name) => known[name]).sort((a, b) => b.length - a.length)
+  const told = Object.keys(known)
+    .filter((name) => known[name])
+    .sort((a, b) => b.length - a.length)
   for (const name of told) {
     const found = at(name)
     // It must leave a food: "Maldon", by itself, is one.
     if (found && !nothing.test(line.slice(from, Math.min(found.start, to)) + line.slice(Math.min(found.end, to), to))) return found
   }
   const shift = (found, by) => found && { start: found.start + by, end: found.end + by }
-  const guess = shift(guessBrand(line.slice(from, to), !/[\p{L}\p{N}]/u.test(line.slice(0, from))), from) ?? shift(guessBrandAfter(line.slice(to)), to)
+  const guess =
+    shift(guessBrand(line.slice(from, to), !/[\p{L}\p{N}]/u.test(line.slice(0, from))), from) ?? shift(guessBrandAfter(line.slice(to)), to)
   return guess && Object.hasOwn(known, line.slice(guess.start, guess.end)) ? null : guess
 }

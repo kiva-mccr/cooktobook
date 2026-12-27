@@ -6,7 +6,8 @@ import { Trouble } from './trouble.js'
 
 const hour = 3600000
 /** The fonts of the styles, and of the styles that binders were printed in. */
-const usedIn = ({ styles, binders }) => [...styles, ...Object.values(binders).map((binder) => binder?.now?.look.style)].flatMap((style) => style?.font?.files ?? [])
+const usedIn = ({ styles, binders }) =>
+  [...styles, ...Object.values(binders).map((binder) => binder?.now?.look.style)].flatMap((style) => style?.font?.files ?? [])
 
 /** Brings both sides up to date, after a sync. `sheet` is what readSheet() found. */
 export async function carryFonts({ fonts, name }, pass, sheet) {

@@ -20,7 +20,11 @@ export function Sample({ style, paper, binding, notes, units }) {
         if (wanted) setState({ url: URL.createObjectURL(new Blob([picture], { type: 'image/svg+xml' })) })
       } catch (error) {
         console.error(error)
-        if (wanted) setState({ trouble: error instanceof FontProblem ? error.message : 'The sample page could not be made. Check the connection and reload the page.' })
+        if (wanted)
+          setState({
+            trouble:
+              error instanceof FontProblem ? error.message : 'The sample page could not be made. Check the connection and reload the page.',
+          })
       }
     }
     make()
@@ -31,7 +35,13 @@ export function Sample({ style, paper, binding, notes, units }) {
   const { url, share, trouble } = state
   return (
     <div class="page live" style={{ aspectRatio: paper === 'a4' ? '210 / 297' : '8.5 / 11' }}>
-      {url ? <img src={url} alt="A sample page in this style" /> : <p class={trouble && 'wrong'}>{trouble ?? (share < 1 ? `Getting the typesetter, 11 MB, once: ${Math.floor(share * 100)}%` : 'Setting the page…')}</p>}
+      {url ? (
+        <img src={url} alt="A sample page in this style" />
+      ) : (
+        <p class={trouble && 'wrong'}>
+          {trouble ?? (share < 1 ? `Getting the typesetter, 11 MB, once: ${Math.floor(share * 100)}%` : 'Setting the page…')}
+        </p>
+      )}
     </div>
   )
 }

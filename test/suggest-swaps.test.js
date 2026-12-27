@@ -3,7 +3,8 @@ import { expect, test } from 'vitest'
 import { makeRecipe, putSwap, readRow, reviseRecipe, typedText, withSwaps } from '../src/engine/recipe.js'
 import { suggestSwaps, table } from '../src/engine/swaps.js'
 
-const ideas = (original, rules = {}) => suggestSwaps(readRow({ original }, { measures: 'us', ...rules }), rules).map(({ parts }) => parts.join(', '))
+const ideas = (original, rules = {}) =>
+  suggestSwaps(readRow({ original }, { measures: 'us', ...rules }), rules).map(({ parts }) => parts.join(', '))
 
 test.each([
   ['2 cups buttermilk', ['2 cups milk, 2 tbsp lemon juice', '2 cups plain yogurt']],
@@ -17,7 +18,16 @@ test.each([
   ['4 oz unsweetened chocolate', ['¾ cup cocoa powder, ¼ cup butter']],
 ])('%s', (line, expected) => expect(ideas(line)).toEqual(expected))
 
-test.each(['1 cup buttermilk pancake mix', '2 to 3 cups buttermilk', 'juice of 1 lemon', 'butter for the pan', 'a pinch of allspice', '1 cup butter or margarine', '3 cloves garlic', 'buttermilk'])('nothing is suggested for “%s”', (line) => {
+test.each([
+  '1 cup buttermilk pancake mix',
+  '2 to 3 cups buttermilk',
+  'juice of 1 lemon',
+  'butter for the pan',
+  'a pinch of allspice',
+  '1 cup butter or margarine',
+  '3 cloves garlic',
+  'buttermilk',
+])('nothing is suggested for “%s”', (line) => {
   expect(ideas(line)).toEqual([])
 })
 
@@ -41,7 +51,9 @@ test('every suggestion can be used: each part is a line that is read and kept', 
         expect(swap.map((row) => row.original)).toEqual(parts)
         // Salt always asks which one it is, and nobody has weighed the spice mixes.
         for (const row of swap) if (row.status === 'flagged') expect(row.reason, row.original).toMatch(/^which salt\?$/)
-        expect(reviseRecipe(next, { ...typedText(next), title: 'Other' }).ingredients.map((l) => l.original)).toEqual(next.ingredients.map((l) => l.original))
+        expect(reviseRecipe(next, { ...typedText(next), title: 'Other' }).ingredients.map((l) => l.original)).toEqual(
+          next.ingredients.map((l) => l.original),
+        )
       }
     }
   }

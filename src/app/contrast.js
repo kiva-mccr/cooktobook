@@ -30,12 +30,14 @@ export function clearer(data, width, height) {
       inks[cy * wide + cx] = at(0.02)
     }
   }
-  const smooth = (from) => from.map((_, i) => {
-    let [sum, n] = [0, 0]
-    const [cx, cy] = [i % wide, Math.floor(i / wide)]
-    for (let y = Math.max(0, cy - 1); y <= Math.min(high - 1, cy + 1); y++) for (let x = Math.max(0, cx - 1); x <= Math.min(wide - 1, cx + 1); x++) (sum += from[y * wide + x]), n++
-    return sum / n
-  })
+  const smooth = (from) =>
+    from.map((_, i) => {
+      let [sum, n] = [0, 0]
+      const [cx, cy] = [i % wide, Math.floor(i / wide)]
+      for (let y = Math.max(0, cy - 1); y <= Math.min(high - 1, cy + 1); y++)
+        for (let x = Math.max(0, cx - 1); x <= Math.min(wide - 1, cx + 1); x++) ((sum += from[y * wide + x]), n++)
+      return sum / n
+    })
   const [paper, dark] = [smooth(papers), smooth(inks)]
   const between = (from, x, y) => {
     const [u, v] = [Math.min(wide - 1, Math.max(0, x / size - 0.5)), Math.min(high - 1, Math.max(0, y / size - 0.5))]

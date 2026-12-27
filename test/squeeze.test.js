@@ -7,14 +7,29 @@ import { columnsFor, squeezeOf } from '../src/app/squeeze.js'
 const width = 1200
 // The real place of a spot on a page that bends away after 900: more than twice as narrow.
 const bend = (x) => (x < 900 ? x : 900 + 300 * Math.log(1 + (x - 900) / 300))
-const texts = ['Stir the flour into the butter and cook until it is golden brown all over', 'Pour in the milk slowly while you whisk so that no lumps are left in it', 'Season the sauce with salt and nutmeg and keep it warm until it is needed', 'Layer the noodles with the sauce and the cheese and bake for half an hour', 'Let the dish rest for ten minutes before you cut it into large squares', 'roll the dough out on a floured board and cut it into rounds or strips', 'warm the oil in a deep pan and fry a few pieces at a time until crisp', 'mash the beans with a fork and stir them into the soup to thicken it']
-const page = (place, pitch = 17.5) => texts.map((text, n) => {
-  let x = 40 + n * 6
-  return { text, places: [...text].map((sign) => place((x += pitch * (/[iltfrj ]/.test(sign) ? 0.6 : /[mwA-Z]/.test(sign) ? 1.4 : 1)))) }
-})
+const texts = [
+  'Stir the flour into the butter and cook until it is golden brown all over',
+  'Pour in the milk slowly while you whisk so that no lumps are left in it',
+  'Season the sauce with salt and nutmeg and keep it warm until it is needed',
+  'Layer the noodles with the sauce and the cheese and bake for half an hour',
+  'Let the dish rest for ten minutes before you cut it into large squares',
+  'roll the dough out on a floured board and cut it into rounds or strips',
+  'warm the oil in a deep pan and fry a few pieces at a time until crisp',
+  'mash the beans with a fork and stir them into the soup to thicken it',
+]
+const page = (place, pitch = 17.5) =>
+  texts.map((text, n) => {
+    let x = 40 + n * 6
+    return { text, places: [...text].map((sign) => place((x += pitch * (/[iltfrj ]/.test(sign) ? 0.6 : /[mwA-Z]/.test(sign) ? 1.4 : 1)))) }
+  })
 
 test('a flat page, large or small print, and too little text are left alone', () => {
-  expect(squeezeOf(page((x) => x), width)).toBe(null)
+  expect(
+    squeezeOf(
+      page((x) => x),
+      width,
+    ),
+  ).toBe(null)
   expect(squeezeOf([...page((x) => x, 9), ...page((x) => x)], width)).toBe(null)
   expect(squeezeOf(page(bend).slice(0, 2), width)).toBe(null)
   expect(squeezeOf([], width)).toBe(null)
@@ -60,7 +75,8 @@ test('an empty picture stays a picture', () => {
 test('white print on a grey panel stays readable', () => {
   const [w, h] = [320, 160]
   const data = new Uint8ClampedArray(w * h * 4)
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) data.fill(y % 10 < 3 && x % 7 < 2 ? 255 : 150, (y * w + x) * 4, (y * w + x) * 4 + 3)
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) data.fill(y % 10 < 3 && x % 7 < 2 ? 255 : 150, (y * w + x) * 4, (y * w + x) * 4 + 3)
   clearer(data, w, h)
   expect(data[(80 * w + 7) * 4] - data[(85 * w + 4) * 4]).toBeGreaterThan(90)
 })

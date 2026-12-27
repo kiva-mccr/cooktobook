@@ -7,7 +7,8 @@ import { makeRecipe, rulesOf } from '../src/engine/recipe.js'
 import { scaleStep } from '../src/engine/scale-step.js'
 import { sampleBook } from './data/sample-book.js'
 
-const list = '2 1/2 cups all-purpose flour\n1 cup dark brown sugar\n3/4 cup butter, softened\n3 eggs\n1 tbsp pure vanilla extract\n1 lb ground beef\n2 onions\n8 oz pasta\nsalt\n1 can (14 oz) tomatoes'
+const list =
+  '2 1/2 cups all-purpose flour\n1 cup dark brown sugar\n3/4 cup butter, softened\n3 eggs\n1 tbsp pure vanilla extract\n1 lb ground beef\n2 onions\n8 oz pasta\nsalt\n1 can (14 oz) tomatoes'
 /** The step with its new amounts in [brackets], and what is left. */
 const scaled = (text, by = 2, ingredients = list) => {
   const book = makeRecipe({ title: 'Test', ingredients })
@@ -86,9 +87,14 @@ test('a step follows its line: when that is not scaled, neither is the step', ()
 })
 
 test('a batch prints new amounts in bold and says what is left. A book does not', () => {
-  const book = () => sampleBook([{ title: 'Buns', ingredients: '2 cups flour', steps: 'Add 1 1/2 cups flour.\nBoil 1/2 cup water.\nBake at 350.' }])
+  const book = () =>
+    sampleBook([{ title: 'Buns', ingredients: '2 cups flour', steps: 'Add 1 1/2 cups flour.\nBoil 1/2 cup water.\nBake at 350.' }])
   const stepsOf = (options) => bookPages(book(), options).chapters[0].recipes[0].steps.map(({ id, section, ...step }) => step)
-  expect(stepsOf({ batch: 2 })).toEqual([{ text: `Add ${from}3 cups${to} flour.` }, { text: 'Boil ½ cup water.', flag: '“½ cup water” is as first written.' }, { text: 'Bake at 350°F.' }])
+  expect(stepsOf({ batch: 2 })).toEqual([
+    { text: `Add ${from}3 cups${to} flour.` },
+    { text: 'Boil ½ cup water.', flag: '“½ cup water” is as first written.' },
+    { text: 'Bake at 350°F.' },
+  ])
   const written = [{ text: 'Add 1½ cups flour.' }, { text: 'Boil ½ cup water.' }, { text: 'Bake at 350°F.' }]
   expect(stepsOf({ batch: 1 })).toEqual(written)
   expect(stepsOf({})).toEqual(written)

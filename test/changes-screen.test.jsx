@@ -33,7 +33,12 @@ beforeEach(async () => {
   makePdf.mockReset().mockImplementation(async (book, options) => (bookPages(book, options), new Uint8Array([1])))
   URL.createObjectURL = vi.fn(() => 'blob:book')
   URL.revokeObjectURL = vi.fn()
-  await save({ gone: (await load()).records.map((r) => r.key), records: [make('Buns', 'Breads'), make('Soup', 'Soups')], choices: noChoices, binders: { first: null } })
+  await save({
+    gone: (await load()).records.map((r) => r.key),
+    records: [make('Buns', 'Breads'), make('Soup', 'Soups')],
+    choices: noChoices,
+    binders: { first: null },
+  })
 })
 afterEach(() => act(cleanup))
 
@@ -193,7 +198,13 @@ test('a copy also brings the matches to lines waiting here, so the binder stays 
 test('a linked recipe from another book is offered, and printed only when ticked', async () => {
   await printBinder()
   const recipe = (title, category, ingredients, books) => newRecord(makeRecipe({ title, category, ingredients }), books)
-  await save({ records: [recipe('Pancakes', 'Breads', '2 cups buttermilk\nor make Quick buttermilk'), recipe('Quick buttermilk', 'Basics', '1 cup milk\nor make Fresh milk', []), recipe('Fresh milk', 'Basics', '1 cup water', [])] })
+  await save({
+    records: [
+      recipe('Pancakes', 'Breads', '2 cups buttermilk\nor make Quick buttermilk'),
+      recipe('Quick buttermilk', 'Basics', '1 cup milk\nor make Fresh milk', []),
+      recipe('Fresh milk', 'Basics', '1 cup water', []),
+    ],
+  })
   open()
   await screen.findByText('1 recipe has changed since you last printed your binder.')
   await follow('Print the changes')
@@ -220,7 +231,11 @@ test('a linked recipe from another book is offered, and printed only when ticked
   await press('Make the PDF')
   await screen.findByRole('link', { name: 'Download PDF' })
   expect([...printed().recipes].sort()).toEqual(['pancakes', 'quick-buttermilk'])
-  expect(printed().contents.map((c) => c.name).sort()).toEqual(['Basics', 'Breads'])
+  expect(
+    printed()
+      .contents.map((c) => c.name)
+      .sort(),
+  ).toEqual(['Basics', 'Breads'])
   await press('They’re in my binder')
   await screen.findByText('Your binder is up to date, except its indexes.')
 

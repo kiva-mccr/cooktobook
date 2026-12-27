@@ -16,8 +16,16 @@ vi.mock('../src/app/photo.js', () => ({ readPhoto: (file, signal, onStep) => rea
 const user = userEvent.setup()
 const press = async (name) => user.click(await screen.findByRole('button', { name }))
 const at = (top, text, tall = 20, seen) => ({ text, tall, seen, box: [0, top, text.length * 10, top + tall] })
-const page = [at(0, 'Bean Soup', 44), at(60, '½ cup beans', 20, 'unclear'), at(90, '2 carrots'), at(120, '1. Cook the beans until they are soft.')]
-const answer = (lines) => async () => ({ lines, piecesOf: (of) => ({ strip: `data:image/jpeg;base64,${of.join()}`, plain: `data:image/jpeg;base64,plain${of.join()}` }) })
+const page = [
+  at(0, 'Bean Soup', 44),
+  at(60, '½ cup beans', 20, 'unclear'),
+  at(90, '2 carrots'),
+  at(120, '1. Cook the beans until they are soft.'),
+]
+const answer = (lines) => async () => ({
+  lines,
+  piecesOf: (of) => ({ strip: `data:image/jpeg;base64,${of.join()}`, plain: `data:image/jpeg;base64,plain${of.join()}` }),
+})
 const photo = () => new File(['x'], 'page.jpg', { type: 'image/jpeg' })
 const pick = async (name = 'Use a photo') => user.upload(await screen.findByLabelText(name), photo())
 const open = () => {
@@ -67,7 +75,9 @@ test('what was read can be right after all, and another photo adds to the recipe
 })
 
 test('a photo that cannot be read says why', async () => {
-  reader.next = async () => { throw new Unreadable('This picture could not be opened.') }
+  reader.next = async () => {
+    throw new Unreadable('This picture could not be opened.')
+  }
   open()
   await pick()
   await screen.findByText('This picture could not be opened.')
@@ -105,7 +115,10 @@ test('the download is only mentioned when there is one, and the time comes from 
 })
 
 test('words that the reader was unsure of are marked until they are corrected', async () => {
-  const words = readWords('Cook the beens until soft.', [...'Cook the beens until soft.'].map((_, i) => (i === 11 ? 0.4 : 1)))
+  const words = readWords(
+    'Cook the beens until soft.',
+    [...'Cook the beens until soft.'].map((_, i) => (i === 11 ? 0.4 : 1)),
+  )
   reader.next = answer([page[0], page[2], { ...at(120, '1. Cook the beens until soft.'), words }])
   open()
   await pick()

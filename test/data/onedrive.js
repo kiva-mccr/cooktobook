@@ -16,7 +16,10 @@ export function makeOneDrive({ account = 'cook@example.com', locks = true } = {}
   const reply = (body, status = 200) => {
     const file = body instanceof Uint8Array
     // jsdom has a Blob of its own.
-    return Object.assign(new Response(file ? body : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }), file && { blob: async () => new Blob([body]) })
+    return Object.assign(
+      new Response(file ? body : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }),
+      file && { blob: async () => new Blob([body]) },
+    )
   }
   const refuse = (code, status) => reply({ error: { code, message: code } }, status)
   cloud.tab = (title, file = files.at(-1)) => file.tabs.find((t) => t.title === title).cells
@@ -26,7 +29,11 @@ export function makeOneDrive({ account = 'cook@example.com', locks = true } = {}
   }
   const versionOfFile = (file) => `"{${file.id}},${versionOf(file.tabs)}"`
   const facts = (file) => ({
-    id: file.id, name: file.name, file: {}, eTag: versionOfFile(file), lastModifiedDateTime: '2026-12-26T00:00:00Z',
+    id: file.id,
+    name: file.name,
+    file: {},
+    eTag: versionOfFile(file),
+    lastModifiedDateTime: '2026-12-26T00:00:00Z',
     webUrl: `https://onedrive.live.com/open/${file.id}`,
     '@microsoft.graph.downloadUrl': `${cloud.atGraph ? 'https://graph.microsoft.com/beta/me' : 'https://my.microsoftpersonalcontent.com'}/download/${encodeURIComponent(file.id)}`,
   })
@@ -46,7 +53,14 @@ export function makeOneDrive({ account = 'cook@example.com', locks = true } = {}
       const form = new URLSearchParams(body)
       const now = Math.floor(Date.now() / 1000) + cloud.clock
       const about = `${part({ alg: 'RS256', typ: 'JWT' })}.${part({ iss: issuer, aud: form.get('client_id'), sub: 'x', iat: now, nbf: now, exp: now + 3600, preferred_username: cloud.account })}.${part('signature')}`
-      const tokens = { id_token: about, token_type: 'Bearer', access_token: 'short', expires_in: 3600, refresh_token: 'pass', scope: 'openid profile https://graph.microsoft.com/Files.ReadWrite.AppFolder' }
+      const tokens = {
+        id_token: about,
+        token_type: 'Bearer',
+        access_token: 'short',
+        expires_in: 3600,
+        refresh_token: 'pass',
+        scope: 'openid profile https://graph.microsoft.com/Files.ReadWrite.AppFolder',
+      }
       if (form.get('grant_type') === 'authorization_code') {
         const code = cloud.codes[form.get('code')]
         return code && form.get('code_verifier') ? reply({ ...tokens, ...code }) : reply({ error: 'invalid_grant' }, 400)
@@ -54,17 +68,21 @@ export function makeOneDrive({ account = 'cook@example.com', locks = true } = {}
       return form.get('refresh_token') === 'pass' && !cloud.revoked.length ? reply(tokens) : reply({ error: 'invalid_grant' }, 400)
     }
     const download = /\/download\/(.+)$/.exec(pathname)
-    if (hostname === 'graph.microsoft.com' ? authorization !== 'Bearer short' || cloud.revoked.length : authorization) return refuse('InvalidAuthenticationToken', 401)
+    if (hostname === 'graph.microsoft.com' ? authorization !== 'Bearer short' || cloud.revoked.length : authorization)
+      return refuse('InvalidAuthenticationToken', 401)
     await cloud.before?.(pathname, upload)
     if (download) {
       const file = here().find(({ id }) => id === decodeURIComponent(download[1]))
       return file ? reply(await pack(file.tabs)) : refuse('itemNotFound', 404)
     }
     const folder = '/v1.0/me/drive/special/approot'
-    if (pathname === `${folder}/children`) return reply({ value: [{ id: 'photos', name: 'Photos.xlsx', folder: {} }, ...here().map(facts)] })
+    if (pathname === `${folder}/children`)
+      return reply({ value: [{ id: 'photos', name: 'Photos.xlsx', folder: {} }, ...here().map(facts)] })
     if (upload) {
       const named = pathname.startsWith(`${folder}:/`) && decodeURIComponent(/:\/(.+):\/content$/.exec(pathname)[1])
-      const file = here().find((f) => (named ? f.name.toLowerCase() === named.toLowerCase() : pathname === `/v1.0/me/drive/items/${f.id}/content`))
+      const file = here().find((f) =>
+        named ? f.name.toLowerCase() === named.toLowerCase() : pathname === `/v1.0/me/drive/items/${f.id}/content`,
+      )
       if (named && file && search.includes('conflictBehavior=fail')) return refuse('nameAlreadyExists', 409)
       if (!named && !file) return refuse('itemNotFound', 404)
       const tabs = await unpack(body)

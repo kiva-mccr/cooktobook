@@ -14,7 +14,11 @@ import { makeRecipe } from '../src/engine/recipe.js'
 import { sampleBook } from './data/sample-book.js'
 
 beforeAll(() => {
-  vi.stubGlobal('fetch', async (url) => new Response(await readFile(url.startsWith('/src/') || url.startsWith('/node_modules/') ? `.${url}` : url.replace('/@fs', ''))))
+  vi.stubGlobal(
+    'fetch',
+    async (url) =>
+      new Response(await readFile(url.startsWith('/src/') || url.startsWith('/node_modules/') ? `.${url}` : url.replace('/@fs', ''))),
+  )
 })
 
 async function read(pdf) {
@@ -23,7 +27,14 @@ async function read(pdf) {
   for (let n = 1; n <= doc.numPages; n++) {
     const page = await doc.getPage(n)
     const { items } = await page.getTextContent()
-    pages.push({ items, size: page.view.slice(2).map(Math.round), text: items.map((i) => i.str + (i.hasEOL ? ' ' : '')).join('').replace(/\s+/g, ' ') })
+    pages.push({
+      items,
+      size: page.view.slice(2).map(Math.round),
+      text: items
+        .map((i) => i.str + (i.hasEOL ? ' ' : ''))
+        .join('')
+        .replace(/\s+/g, ' '),
+    })
   }
   return pages
 }
@@ -66,7 +77,9 @@ test.each(['kitchen-legible', 'editorial'])('the end of a recipe is never alone 
     Long: [{ source: 'Grandpa', last: `\n${long} well` }, () => ['knead well', 'From Grandpa']],
   }
   const counts = Array.from({ length: 20 }, (_, i) => i + 16)
-  const recipes = Object.entries(ends).flatMap(([name, [{ last = '', ...rest }]]) => counts.map((n) => ({ title: `${name} ${n}`, ingredients: '1 egg', steps: steps(n) + last, ...rest })))
+  const recipes = Object.entries(ends).flatMap(([name, [{ last = '', ...rest }]]) =>
+    counts.map((n) => ({ title: `${name} ${n}`, ingredients: '1 egg', steps: steps(n) + last, ...rest })),
+  )
   const pages = await print({ style }, sampleBook(recipes))
   for (const [name, [, expected]] of Object.entries(ends)) {
     const last = counts.map((n) => [n, pages.find((p) => p.text.trim().startsWith(`${name} ${n}, continued`))]).filter(([, page]) => page)
@@ -77,7 +90,12 @@ test.each(['kitchen-legible', 'editorial'])('the end of a recipe is never alone 
 })
 
 test.each(['kitchen-legible', 'editorial'])('gaps close a little when that keeps a recipe on one page: %s', async (style) => {
-  const recipe = (n) => ({ title: `Stew ${n}`, source: 'Grandpa', ingredients: '1 onion', steps: Array.from({ length: n }, (_, i) => `Cook number ${i + 1}x${' and stir'.repeat(6)}.`).join('\n') })
+  const recipe = (n) => ({
+    title: `Stew ${n}`,
+    source: 'Grandpa',
+    ingredients: '1 onion',
+    steps: Array.from({ length: n }, (_, i) => `Cook number ${i + 1}x${' and stir'.repeat(6)}.`).join('\n'),
+  })
   const counts = Array.from({ length: 26 }, (_, i) => i + 10)
   const pages = await print({ style }, sampleBook(counts.map(recipe)))
   const steps = (n) => {
@@ -109,13 +127,26 @@ test('a long end of a recipe still fills the page before it', async () => {
   const words = (n) => Array.from({ length: n }, (_, i) => `word${i}`).join(' ')
   const source = 'Grandpa'
   const few = 'Stir.\n'.repeat(6)
-  const pages = await print({}, sampleBook([
-    { title: 'One step', source, steps: words(320) },
-    { title: 'Long then short', source, steps: `${words(300)}\nEat.` },
-    { title: 'Long note', source, notes: [['recipe', 0, 'tip', words(350)]] },
-    { title: 'Steps, then a long one', source, steps: few + words(320) },
-    { title: 'Notes on the last steps', source, steps: `${few}Bake.\nEat.`, notes: [['step', 6, 'tip', words(130)], ['step', 7, 'tip', words(130)]] },
-  ].map((r) => ({ ingredients: '1 egg', ...r }))))
+  const pages = await print(
+    {},
+    sampleBook(
+      [
+        { title: 'One step', source, steps: words(320) },
+        { title: 'Long then short', source, steps: `${words(300)}\nEat.` },
+        { title: 'Long note', source, notes: [['recipe', 0, 'tip', words(350)]] },
+        { title: 'Steps, then a long one', source, steps: few + words(320) },
+        {
+          title: 'Notes on the last steps',
+          source,
+          steps: `${few}Bake.\nEat.`,
+          notes: [
+            ['step', 6, 'tip', words(130)],
+            ['step', 7, 'tip', words(130)],
+          ],
+        },
+      ].map((r) => ({ ingredients: '1 egg', ...r })),
+    ),
+  )
   for (const title of ['One step', 'Long then short', 'Long note', 'Steps, then a long one', 'Notes on the last steps']) {
     const first = pages.findIndex((p) => p.text.includes(title) && p.text.includes('1 egg'))
     expect(pages[first].text, title).toContain('word100 ')
@@ -140,9 +171,15 @@ test('a binder has a contents list but no page numbers', async () => {
 test('only the changed sheets print, the same as in the whole binder', async () => {
   const whole = (await print({ binding: 'binder' })).map((p) => p.text)
   const contents = [{ name: 'Cookies', titles: ['Oatmeal raisin cookies'] }]
-  const some = await print({ binding: 'binder', only: { recipes: ['oatmeal-raisin-cookies', 'overnight-cinnamon-rolls'], contents, measuring: [], index: [] } })
+  const some = await print({
+    binding: 'binder',
+    only: { recipes: ['oatmeal-raisin-cookies', 'overnight-cinnamon-rolls'], contents, measuring: [], index: [] },
+  })
   expect(some.map((p) => whole.indexOf(p.text))).toEqual([4, 6, 7, 9])
-  const index = await print({ binding: 'binder', only: { recipes: [], contents: [], measuring: [{ title: 'Buns', measures: 'metric' }], index: ['banana-bread'] } })
+  const index = await print({
+    binding: 'binder',
+    only: { recipes: [], contents: [], measuring: [{ title: 'Buns', measures: 'metric' }], index: ['banana-bread'] },
+  })
   expect(index[0].text).toMatch(/How to measure.*250 mL/)
   expect(index[1].text).toMatch(/Index by title Banana bread[. ]*Breads\s*$/)
   expect(index[2].text).toMatch(/Index by ingredient.*Bananas? Banana bread, Breads/)
@@ -176,9 +213,26 @@ test('a section page of a long chapter stays one page, and changed ones print th
   const pages = await print(options, book)
   for (const title of titles) expect(pages[2].text).toContain(title)
   const name = 'Vegetables, salads and things on the side'
-  const alone = await print({ ...options, only: { recipes: [], contents: [{ name, titles }, { name: 'Gone from the recipes', titles: ['Old one'] }], measuring: [], index: [] } }, book)
+  const alone = await print(
+    {
+      ...options,
+      only: {
+        recipes: [],
+        contents: [
+          { name, titles },
+          { name: 'Gone from the recipes', titles: ['Old one'] },
+        ],
+        measuring: [],
+        index: [],
+      },
+    },
+    book,
+  )
   expect(alone.map((p) => p.text.trim())).toEqual(['Gone from the recipes Old one', pages[2].text.trim()])
-  const named = await print({ ...options, sections: 'name', only: { recipes: [], contents: [], sections: [name], measuring: [], index: [] } }, book)
+  const named = await print(
+    { ...options, sections: 'name', only: { recipes: [], contents: [], sections: [name], measuring: [], index: [] } },
+    book,
+  )
   expect(named.map((p) => p.text.trim())).toEqual([name])
 })
 
@@ -195,7 +249,13 @@ test('awkward recipes print whole', async () => {
   const pages = await print(
     {},
     sampleBook([
-      { title: '#panic("no") *Crème* & $x$', source: 'Grandpa', ingredients: Array.from({ length: 90 }, (_, i) => `${i + 1} cups item${i}x`).join('\n'), steps: words.join(' '), notes: [['step', 0, 'warning', `${words.join(' ').replaceAll('word', 'care')}`]] },
+      {
+        title: '#panic("no") *Crème* & $x$',
+        source: 'Grandpa',
+        ingredients: Array.from({ length: 90 }, (_, i) => `${i + 1} cups item${i}x`).join('\n'),
+        steps: words.join(' '),
+        notes: [['step', 0, 'warning', `${words.join(' ').replaceAll('word', 'care')}`]],
+      },
       { title: 'Nothing but a name' },
       { title: 'Only steps', steps: 'Bake in a 9″ pan.\nCook 1/2 cup at a time.' },
     ]),
@@ -211,16 +271,39 @@ test('awkward recipes print whole', async () => {
 test('long notes on ingredients, and notes of many short lines, print whole', async () => {
   const list = (name, n, join) => Array.from({ length: n }, (_, i) => `${name}${i}x`).join(join)
   const book = sampleBook([
-    { title: 'A title so long that it needs two lines at the top of the next page, because the cook wrote down everything there was to say about it', ingredients: `1 cup milk\n${list('salt', 700, ' ')}`, steps: 'Stir.', notes: [['ingredient', 0, 'warning', list('care', 800, ' ')], ['step', 0, 'warning', list('step', 90, '\n')], ['recipe', 0, 'warning', list('note', 90, '\n')]] },
+    {
+      title:
+        'A title so long that it needs two lines at the top of the next page, because the cook wrote down everything there was to say about it',
+      ingredients: `1 cup milk\n${list('salt', 700, ' ')}`,
+      steps: 'Stir.',
+      notes: [
+        ['ingredient', 0, 'warning', list('care', 800, ' ')],
+        ['step', 0, 'warning', list('step', 90, '\n')],
+        ['recipe', 0, 'warning', list('note', 90, '\n')],
+      ],
+    },
   ])
   const all = (await print({}, book)).map((p) => p.text).join(' ')
-  for (const [name, n] of [['salt', 700], ['care', 800], ['step', 90], ['note', 90]]) for (let i = 0; i < n; i++) expect(all.includes(`${name}${i}x`), `${name} ${i}`).toBe(true)
+  for (const [name, n] of [
+    ['salt', 700],
+    ['care', 800],
+    ['step', 90],
+    ['note', 90],
+  ])
+    for (let i = 0; i < n; i++) expect(all.includes(`${name}${i}x`), `${name} ${i}`).toBe(true)
 })
 
 test('notes at the top print above the ingredients, the others at the end', async () => {
-  const notes = [['recipe', 0, 'tip', 'Freezes well.'], ['top', 0, 'story', 'From Grandpa.'], ['top', 0, 'warning', Array.from({ length: 900 }, (_, i) => `nut${i}x`).join(' ')], ['top', 0, 'tip', 'Start early.']]
+  const notes = [
+    ['recipe', 0, 'tip', 'Freezes well.'],
+    ['top', 0, 'story', 'From Grandpa.'],
+    ['top', 0, 'warning', Array.from({ length: 900 }, (_, i) => `nut${i}x`).join(' ')],
+    ['top', 0, 'tip', 'Start early.'],
+  ]
   for (const style of ['kitchen-legible', 'editorial']) {
-    const all = (await print({ style }, sampleBook([{ title: 'Loaf', ingredients: '1 egg', steps: 'Bake.', notes }]))).map((p) => p.text).join(' ')
+    const all = (await print({ style }, sampleBook([{ title: 'Loaf', ingredients: '1 egg', steps: 'Bake.', notes }])))
+      .map((p) => p.text)
+      .join(' ')
     const places = ['From Grandpa.', 'nut0x', 'nut899x', 'Start early.', '1 egg', 'Bake.', 'Freezes well.'].map((text) => all.indexOf(text))
     expect(places[0]).toBeGreaterThan(-1)
     expect(places).toEqual(places.toSorted((a, b) => a - b))
@@ -233,10 +316,15 @@ test('a section name used twice keeps its place', async () => {
 })
 
 test.each(['kitchen-legible', 'editorial'])('a scaled recipe prints on its own page: %s', async (style) => {
-  const cake = () => sampleBook([{ title: 'Cake', category: 'Cakes', yield: '1 cake', ingredients: '3 eggs\n1/3 cup zest', steps: 'Mix 2 eggs with 1 cup water.' }])
+  const cake = () =>
+    sampleBook([
+      { title: 'Cake', category: 'Cakes', yield: '1 cake', ingredients: '3 eggs\n1/3 cup zest', steps: 'Mix 2 eggs with 1 cup water.' },
+    ])
   const half = await print({ style, batch: 0.5, binding: 'bound' }, cake())
   expect(half).toHaveLength(1)
-  expect(half[0].text).toMatch(/Cake.*Half batch\. Bold amounts in the method.*1 1⁄2 eggs.*Round up or down.*2 tbsp \+ 2 tsp zest.*Mix 1 egg with 1 cup water.*“1 cup water” is as first written/)
+  expect(half[0].text).toMatch(
+    /Cake.*Half batch\. Bold amounts in the method.*1 1⁄2 eggs.*Round up or down.*2 tbsp \+ 2 tsp zest.*Mix 1 egg with 1 cup water.*“1 cup water” is as first written/,
+  )
   const whole = await print({ style, batch: 1 }, cake())
   expect(whole).toHaveLength(1)
   expect(whole[0].text).not.toContain('batch')
@@ -246,15 +334,28 @@ test.each(['kitchen-legible', 'editorial'])('a batch prints what changes in the 
   const loaf = sampleBook([{ title: 'Loaf', ingredients: '1 lb chicken', steps: 'Mix.\nBake at 350 for 40 minutes.\nCool.' }])
   const [page, ...more] = await print({ style, batch: 2 }, loaf)
   expect(more).toHaveLength(0)
-  expect(page.text).toMatch(/40 minutes\..*Baking this bigger batch.*Oven.*350°F, the same.*Pans.*Twice as many.*Time.*40 min.*One pan.*25°F.*Safe.*165°F.*Cool/is)
+  expect(page.text).toMatch(
+    /40 minutes\..*Baking this bigger batch.*Oven.*350°F, the same.*Pans.*Twice as many.*Time.*40 min.*One pan.*25°F.*Safe.*165°F.*Cool/is,
+  )
   expect((await print({ style }, loaf)).map((p) => p.text).join()).not.toContain('Baking this')
 })
 
 test('swaps print under their line, and a linked recipe says where it is', async () => {
-  const book = wholeBook(findLinks([
-    ['p', { title: 'Pancakes', category: 'Breakfast', ingredients: '2 cups buttermilk\nor 2 cups milk + 1 1/2 tbsp lemon juice\nor make Quick buttermilk\n1 egg\nor make Nothing' }],
-    ['b', { title: 'Quick buttermilk', category: 'Basics', ingredients: '1 cup milk' }],
-  ].map(([key, typed]) => ({ key, book: makeRecipe(typed) }))))
+  const book = wholeBook(
+    findLinks(
+      [
+        [
+          'p',
+          {
+            title: 'Pancakes',
+            category: 'Breakfast',
+            ingredients: '2 cups buttermilk\nor 2 cups milk + 1 1/2 tbsp lemon juice\nor make Quick buttermilk\n1 egg\nor make Nothing',
+          },
+        ],
+        ['b', { title: 'Quick buttermilk', category: 'Basics', ingredients: '1 cup milk' }],
+      ].map(([key, typed]) => ({ key, book: makeRecipe(typed) })),
+    ),
+  )
   const [bound, binder] = [await print({}, book), await print({ binding: 'binder' }, book)]
   const of = (pages) => pages.find((p) => p.text.includes('490 g')).text
   expect(of(bound)).toMatch(/490 g buttermilk OR ?2 cups 488 g milk \+ 1 1⁄2 tbsp 23 g lemon juice MAKE IT ?Quick buttermilk, page (\d+)/)
@@ -263,7 +364,10 @@ test('swaps print under their line, and a linked recipe says where it is', async
   expect(of(binder)).toMatch(/MAKE IT ?Nothing\s*(?!,)/)
   const some = await print({ binding: 'binder', only: { recipes: ['pancakes'], contents: [], measuring: [], index: [] } }, book)
   expect([some.length, some[0].text]).toEqual([1, of(binder)])
-  const alone = await print({ binding: 'binder', batch: 0.1 }, wholeBook([{ key: 'p', book: makeRecipe({ title: 'Pancakes', ingredients: '1 cup flour\nor 1/4 tsp baking soda' }) }]))
+  const alone = await print(
+    { binding: 'binder', batch: 0.1 },
+    wholeBook([{ key: 'p', book: makeRecipe({ title: 'Pancakes', ingredients: '1 cup flour\nor 1/4 tsp baking soda' }) }]),
+  )
   expect(alone[0].text).toMatch(/CHECK ?Too small/)
 })
 
@@ -279,7 +383,13 @@ test.each([
   const { places } = await setPages(sampleBook(), options)
   expect(Object.keys(places)).toEqual(names)
   const pages = await print(options)
-  const says = { title: /^The Kitchen Binder/, contents: /^Contents/, chapter: /^Breads/, recipe: /Banana bread.*INGREDIENTS/i, index: /^Index by ingredient/ }
+  const says = {
+    title: /^The Kitchen Binder/,
+    contents: /^Contents/,
+    chapter: /^Breads/,
+    recipe: /Banana bread.*INGREDIENTS/i,
+    index: /^Index by ingredient/,
+  }
   for (const name of names) expect(pages[places[name] - 1].text.trim()).toMatch(says[name])
 })
 

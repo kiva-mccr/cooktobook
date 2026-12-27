@@ -2,7 +2,13 @@
 // real worker file but a stand-in for the typesetter and for the worker itself.
 import { beforeEach, expect, test, vi } from 'vitest'
 
-vi.mock('../src/book/pdf.js', () => ({ makePdf: vi.fn(), makePages: vi.fn(), makePicture: vi.fn(), familyOf: vi.fn(), memoryUsed: vi.fn(() => 0) }))
+vi.mock('../src/book/pdf.js', () => ({
+  makePdf: vi.fn(),
+  makePages: vi.fn(),
+  makePicture: vi.fn(),
+  familyOf: vi.fn(),
+  memoryUsed: vi.fn(() => 0),
+}))
 
 let background
 let workers
@@ -13,21 +19,24 @@ beforeEach(async () => {
   workers = []
   vi.stubGlobal('addEventListener', (_, listener) => (hear = listener))
   // Messages are copied, as in a browser, so a function in one would fail.
-  vi.stubGlobal('Worker', class {
-    constructor() {
-      workers.push(this)
-      vi.stubGlobal('postMessage', (data) => !this.gone && this.onmessage({ data: structuredClone(data) }))
-      this.ready = import('../src/book/worker.js')
-    }
-    async postMessage(data) {
-      const copy = structuredClone(data)
-      await this.ready
-      hear({ data: copy })
-    }
-    terminate() {
-      this.gone = true
-    }
-  })
+  vi.stubGlobal(
+    'Worker',
+    class {
+      constructor() {
+        workers.push(this)
+        vi.stubGlobal('postMessage', (data) => !this.gone && this.onmessage({ data: structuredClone(data) }))
+        this.ready = import('../src/book/worker.js')
+      }
+      async postMessage(data) {
+        const copy = structuredClone(data)
+        await this.ready
+        hear({ data: copy })
+      }
+      terminate() {
+        this.gone = true
+      }
+    },
+  )
   background = await import('../src/book/background.js')
 })
 

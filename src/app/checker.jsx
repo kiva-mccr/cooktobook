@@ -1,7 +1,20 @@
 // Notes: checker.jsx.md
 import { Fragment } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { addOwn, canMatch, leaveOut, ownMark, pick, pickFor, reweigh, search, setPart, suggest, withoutSalts, withSalts } from '../engine/check.js'
+import {
+  addOwn,
+  canMatch,
+  leaveOut,
+  ownMark,
+  pick,
+  pickFor,
+  reweigh,
+  search,
+  setPart,
+  suggest,
+  withoutSalts,
+  withSalts,
+} from '../engine/check.js'
 import { partNames } from '../engine/parse-line.js'
 import { formatMl, formatOz, isMetricPour, toMl } from '../engine/pour.js'
 import { inOrder, rulesOf } from '../engine/recipe.js'
@@ -31,9 +44,18 @@ const reasons = {
 }
 const amounts = { 0.25: '¼ ', 0.5: '½ ', 0.75: '¾ ', 1: '' }
 const rate = ({ grams, amount, unit }) => `${grams} g per ${amounts[amount] ?? `${amount} `}${unit}`
-const saltNames = { 'table salt': 'Table', 'diamond crystal kosher salt': 'Kosher, Diamond Crystal', 'morton kosher salt': 'Kosher, Morton', 'granulated sea salt': 'Sea, not flakes' }
+const saltNames = {
+  'table salt': 'Table',
+  'diamond crystal kosher salt': 'Kosher, Diamond Crystal',
+  'morton kosher salt': 'Kosher, Morton',
+  'granulated sea salt': 'Sea, not flakes',
+}
 export const amountOf = (line, rules) => {
-  if (line.status === 'poured') return [line.quantity, line.quantityMax].filter((n) => n !== null).map((n) => (isMetricPour(line.unit) ? formatOz : formatMl)(toMl(n, line.unit, rules.measures))).join(' to ')
+  if (line.status === 'poured')
+    return [line.quantity, line.quantityMax]
+      .filter((n) => n !== null)
+      .map((n) => (isMetricPour(line.unit) ? formatOz : formatMl)(toMl(n, line.unit, rules.measures)))
+      .join(' to ')
   return `${formatGrams(line.grams)}${line.gramsMax !== null ? ` to ${formatGrams(line.gramsMax)}` : ''}`
 }
 
@@ -46,11 +68,28 @@ export function Underlined({ original, marks, swap, beside }) {
   const amount = marks.findLastIndex((m, i) => ['quantity', 'unit'].includes(m.part) && (name < 0 || i < name))
   const pieces = marks.map((m, i) => {
     const start = Math.max(at, m.start)
-    const piece = <>{original.slice(at, start)}<u class={m.part}>{beside === undefined ? original.slice(start, m.end) : withFractions(original.slice(start, m.end))}</u>{i === amount && beside && <> <strong>{beside}</strong></>}</>
+    const piece = (
+      <>
+        {original.slice(at, start)}
+        <u class={m.part}>{beside === undefined ? original.slice(start, m.end) : withFractions(original.slice(start, m.end))}</u>
+        {i === amount && beside && (
+          <>
+            {' '}
+            <strong>{beside}</strong>
+          </>
+        )}
+      </>
+    )
     at = Math.max(at, m.end)
     return piece
   })
-  return <span><Instead swap={swap} />{pieces}{original.slice(at)}</span>
+  return (
+    <span>
+      <Instead swap={swap} />
+      {pieces}
+      {original.slice(at)}
+    </span>
+  )
 }
 
 /** One quiet row, until it is tapped or has a question. */
@@ -65,7 +104,12 @@ export function Line({ first, ...reading }) {
   useEffect(() => {
     if (open && !first) self.current.focus({ preventScroll: true })
   }, [open])
-  if (open || flagged) return <li><Reading {...reading} self={self} /></li>
+  if (open || flagged)
+    return (
+      <li>
+        <Reading {...reading} self={self} />
+      </li>
+    )
   return (
     <li class="quiet">
       <button type="button" aria-expanded="false" onClick={() => setOpen(true)}>
@@ -111,11 +155,19 @@ export function Reading({ line, rules, choices, onLine, onPick, onOwn, self }) {
   const listed = wanted.trim() ? search(wanted, choices) : suggest(line, choices)
   return (
     <div ref={self} tabIndex={-1} class={`line ${flagged ? 'need' : ''}`}>
-      <Words words={words} held={held} onHold={hold}><Instead swap={line.swap} /></Words>
+      <Words words={words} held={held} onHold={hold}>
+        <Instead swap={line.swap} />
+      </Words>
       {chosen.length > 0 && (
         <div class="types row" role="group" aria-label="What the highlighted words are">
           {[...partNames, 'none'].map((part) => (
-            <button type="button" key={part} class={`mark ${part}`} aria-pressed={chosen.every((w) => w.part === part)} onClick={() => call(part)}>
+            <button
+              type="button"
+              key={part}
+              class={`mark ${part}`}
+              aria-pressed={chosen.every((w) => w.part === part)}
+              onClick={() => call(part)}
+            >
               <Icon part={part} />
               <span>{part === 'none' ? 'none of these' : part}</span>
             </button>
@@ -125,11 +177,27 @@ export function Reading({ line, rules, choices, onLine, onPick, onOwn, self }) {
       <div class="result">
         {flagged ? (
           <>
-            <p><strong>{brand && near.length ? `First time with this brand. Weigh it as plain ${entryName(near[0])}?` : reasons[line.reason] ?? `No weight for “${line.ingredient}”`}</strong></p>
+            <p>
+              <strong>
+                {brand && near.length
+                  ? `First time with this brand. Weigh it as plain ${entryName(near[0])}?`
+                  : (reasons[line.reason] ?? `No weight for “${line.ingredient}”`)}
+              </strong>
+            </p>
             <div class="row">
-              {near.slice(0, salt ? 4 : 1).map((e) => <button type="button" key={entryName(e)} class="btn" onClick={() => use(e)}>{salt ? saltNames[entryName(e)] ?? entryName(e) : brand ? yes(e) : `Use “${entryName(e)}”`}</button>)}
-              {canMatch(line) && <button type="button" class="btn plain" onClick={() => (setChoosing(!choosing), setHeld(null))}>{salt ? 'Other salt' : near.length ? 'Choose another' : 'Choose a match'}</button>}
-              <button type="button" class="btn plain" onClick={() => (stay(), onLine(leaveOut(line)))}>No weight</button>
+              {near.slice(0, salt ? 4 : 1).map((e) => (
+                <button type="button" key={entryName(e)} class="btn" onClick={() => use(e)}>
+                  {salt ? (saltNames[entryName(e)] ?? entryName(e)) : brand ? yes(e) : `Use “${entryName(e)}”`}
+                </button>
+              ))}
+              {canMatch(line) && (
+                <button type="button" class="btn plain" onClick={() => (setChoosing(!choosing), setHeld(null))}>
+                  {salt ? 'Other salt' : near.length ? 'Choose another' : 'Choose a match'}
+                </button>
+              )}
+              <button type="button" class="btn plain" onClick={() => (stay(), onLine(leaveOut(line)))}>
+                No weight
+              </button>
             </div>
           </>
         ) : line.status === 'poured' ? (
@@ -140,21 +208,38 @@ export function Reading({ line, rules, choices, onLine, onPick, onOwn, self }) {
         ) : line.status === 'skipped' ? (
           <p class="soft">
             {reasons[line.reason] ?? line.reason}
-            {line.reason === 'left as written' && <button type="button" class="btn plain small" onClick={() => (stay(), onLine(reweigh(line, { ...rules, choices })))}>Undo</button>}
+            {line.reason === 'left as written' && (
+              <button type="button" class="btn plain small" onClick={() => (stay(), onLine(reweigh(line, { ...rules, choices })))}>
+                Undo
+              </button>
+            )}
           </p>
         ) : (
           <>
             <b>{amountOf(line, rules)}</b>
             <p class="soft">
-              {line.status === 'weighed' && line.match ? `${line.match}${entry ? `, ${rate(entry)}` : ''}${pickFor(line, choices) === line.match && !line.match.endsWith(ownMark) ? ' (your choice)' : ''}` : 'From the weight you wrote'}
-              {line.status === 'weighed' && line.match && <button type="button" class="btn plain small" onClick={() => (setChoosing(!choosing), setHeld(null))}>Change</button>}
+              {line.status === 'weighed' && line.match
+                ? `${line.match}${entry ? `, ${rate(entry)}` : ''}${pickFor(line, choices) === line.match && !line.match.endsWith(ownMark) ? ' (your choice)' : ''}`
+                : 'From the weight you wrote'}
+              {line.status === 'weighed' && line.match && (
+                <button type="button" class="btn plain small" onClick={() => (setChoosing(!choosing), setHeld(null))}>
+                  Change
+                </button>
+              )}
             </p>
           </>
         )}
       </div>
       {choosing && (
         <div class="wide">
-          <input type="search" aria-label="Search the weight table" placeholder={`Search ${table.length} ingredients`} value={wanted} onInput={(e) => setWanted(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()} />
+          <input
+            type="search"
+            aria-label="Search the weight table"
+            placeholder={`Search ${table.length} ingredients`}
+            value={wanted}
+            onInput={(e) => setWanted(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
+          />
           <div class="picks">
             {listed.slice(0, 20).map((e) => (
               <button type="button" key={entryName(e)} class="btn" onClick={() => use(e)}>
@@ -165,8 +250,20 @@ export function Reading({ line, rules, choices, onLine, onPick, onOwn, self }) {
             {!listed.length && <p class="soft">{wanted.trim() ? 'Nothing like that in the table.' : 'Type a name to search.'}</p>}
           </div>
           <div class="row">
-            <label class="own">Or 1 US cup weighs <input type="text" inputMode="decimal" value={grams} onInput={(e) => setGrams(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), own())} /> g</label>
-            <button type="button" class="btn" disabled={!isWeight} onClick={own}>Use my own</button>
+            <label class="own">
+              Or 1 US cup weighs{' '}
+              <input
+                type="text"
+                inputMode="decimal"
+                value={grams}
+                onInput={(e) => setGrams(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), own())}
+              />{' '}
+              g
+            </label>
+            <button type="button" class="btn" disabled={!isWeight} onClick={own}>
+              Use my own
+            </button>
           </div>
         </div>
       )}
@@ -193,17 +290,41 @@ export function Checker({ draft, onChange, onSave }) {
   const [seen, setSeen] = useState(shown)
   const parts = partNames.filter((part) => rest.some((line) => line.marks.some((m) => m.part === part)))
   const fold = () => (setSeen(true), setShown(!shown))
-  const put = (ingredients, next) => onChange({ ...draft, choices: next ? withoutSalts(next) : draft.choices, book: { ...book, ingredients } })
+  const put = (ingredients, next) =>
+    onChange({ ...draft, choices: next ? withoutSalts(next) : draft.choices, book: { ...book, ingredients } })
   // `branded` are the lines whose brand the user changed, to learn from on saving.
-  const onLine = (next, brand) => onChange({ ...draft, ...(brand && { branded: [...(draft.branded ?? []), next.id] }), book: { ...book, ingredients: book.ingredients.map((line) => (line.id === next.id ? next : line)) } })
+  const onLine = (next, brand) =>
+    onChange({
+      ...draft,
+      ...(brand && { branded: [...(draft.branded ?? []), next.id] }),
+      book: { ...book, ingredients: book.ingredients.map((line) => (line.id === next.id ? next : line)) },
+    })
   // The same ingredient further down gets its weight too.
-  const choose = (picked, next) => put(book.ingredients.map((line) => (line.id === picked.id || (line.status === 'flagged' && pickFor(line, next)) ? reweigh(line, { ...rules, choices: next }) : line)), next)
+  const choose = (picked, next) =>
+    put(
+      book.ingredients.map((line) =>
+        line.id === picked.id || (line.status === 'flagged' && pickFor(line, next)) ? reweigh(line, { ...rules, choices: next }) : line,
+      ),
+      next,
+    )
   const list = (some, first) => (
     <ul class="lines">
       {some.map((line, i) => (
         <Fragment key={line.id}>
-          {line.section && line.section !== some[i - 1]?.section && <li><h3>{line.section}</h3></li>}
-          <Line line={line} first={first} rules={rules} choices={choices} onLine={onLine} onPick={(l, name) => choose(l, pick(choices, l, name))} onOwn={(l, grams) => choose(l, addOwn(choices, l, grams))} />
+          {line.section && line.section !== some[i - 1]?.section && (
+            <li>
+              <h3>{line.section}</h3>
+            </li>
+          )}
+          <Line
+            line={line}
+            first={first}
+            rules={rules}
+            choices={choices}
+            onLine={onLine}
+            onPick={(l, name) => choose(l, pick(choices, l, name))}
+            onOwn={(l, grams) => choose(l, addOwn(choices, l, grams))}
+          />
         </Fragment>
       ))}
     </ul>
@@ -214,23 +335,46 @@ export function Checker({ draft, onChange, onSave }) {
         <h1>{title}</h1>
         {lines.length ? (
           <>
-            <p role="status"><strong>{waiting ? `${waiting} ${waiting === 1 ? 'line needs' : 'lines need'} you.` : 'Nothing needs you.'}</strong> <span class="soft">{count('weighed', 'given')} with a weight, {rules.drink && `${count('poured')} in ounces and millilitres, `}{count('skipped')} left as written.</span></p>
-            <p class="soft narrow">Read wrong? Open the line, slide across the words or tap them, and pick what they are. Your words stay as you typed them; this only decides {rules.drink ? 'the amount' : 'the weight'} beside them.</p>
+            <p role="status">
+              <strong>{waiting ? `${waiting} ${waiting === 1 ? 'line needs' : 'lines need'} you.` : 'Nothing needs you.'}</strong>{' '}
+              <span class="soft">
+                {count('weighed', 'given')} with a weight, {rules.drink && `${count('poured')} in ounces and millilitres, `}
+                {count('skipped')} left as written.
+              </span>
+            </p>
+            <p class="soft narrow">
+              Read wrong? Open the line, slide across the words or tap them, and pick what they are. Your words stay as you typed them; this
+              only decides {rules.drink ? 'the amount' : 'the weight'} beside them.
+            </p>
           </>
-        ) : <p>No ingredients to check.</p>}
+        ) : (
+          <p>No ingredients to check.</p>
+        )}
       </div>
       {top.length > 0 && list(top, true)}
       {top.length > 0 && rest.length > 0 && (
-        <div class="row"><button class="btn" aria-expanded={shown} onClick={fold}>{shown ? 'Hide' : 'Show'} {rest.length === 1 ? 'the line that looks' : `the ${rest.length} lines that look`} right</button></div>
+        <div class="row">
+          <button class="btn" aria-expanded={shown} onClick={fold}>
+            {shown ? 'Hide' : 'Show'} {rest.length === 1 ? 'the line that looks' : `the ${rest.length} lines that look`} right
+          </button>
+        </div>
       )}
       {seen && rest.length > 0 && (
         <div hidden={!shown}>
-          <p class="key soft" aria-hidden="true">{parts.map((part) => <u key={part} class={part}>{part}</u>)}</p>
+          <p class="key soft" aria-hidden="true">
+            {parts.map((part) => (
+              <u key={part} class={part}>
+                {part}
+              </u>
+            ))}
+          </p>
           {list(rest)}
         </div>
       )}
       <div class="bar row">
-        <button class="btn go" disabled={saving} onClick={async () => (setSaving(true), await onSave(draft), setSaving(false))}>Save recipe</button>
+        <button class="btn go" disabled={saving} onClick={async () => (setSaving(true), await onSave(draft), setSaving(false))}>
+          Save recipe
+        </button>
         {waiting > 0 && <span class="soft">You can save now. Those lines print without a weight.</span>}
       </div>
     </>

@@ -33,8 +33,16 @@ export function toPlain(book, { stories = false } = {}) {
   const [{ id, photo, ...recipe }] = book.recipes
   const [ingredients, steps] = [inOrder(book.ingredients), inOrder(book.steps)]
   const places = [...ingredients, ...steps].map((row) => row.id)
-  const notes = book.notes.filter((n) => stories || n.kind !== 'story').map((n) => ({ on: isWhole(n) ? n.on : places.indexOf(n.on), kind: n.kind, text: n.text }))
-  return { version: ingredients.some((row) => row.swap) ? version : 2, recipe, ingredients: ingredients.map(bare), steps: steps.map(bare), notes }
+  const notes = book.notes
+    .filter((n) => stories || n.kind !== 'story')
+    .map((n) => ({ on: isWhole(n) ? n.on : places.indexOf(n.on), kind: n.kind, text: n.text }))
+  return {
+    version: ingredients.some((row) => row.swap) ? version : 2,
+    recipe,
+    ingredients: ingredients.map(bare),
+    steps: steps.map(bare),
+    notes,
+  }
 }
 
 /** That recipe as a book of its own again. `taken` are the recipe ids in use. */
@@ -59,7 +67,10 @@ export function fromPlain(data, taken = []) {
 /** The recipe as text for a link. Fails when a friend could not open it. */
 export async function pack(book, options) {
   const bytes = await through(new TextEncoder().encode(JSON.stringify(toPlain(book, options))), new CompressionStream('deflate-raw'))
-  const packed = btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  const packed = btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '')
   await unpack(packed)
   return packed
 }
@@ -68,7 +79,15 @@ export async function pack(book, options) {
 export async function unpack(packed, taken) {
   let data
   try {
-    const bytes = Uint8Array.from(atob(packed.replace(/[^\w-]+$/, '').replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))
+    const bytes = Uint8Array.from(
+      atob(
+        packed
+          .replace(/[^\w-]+$/, '')
+          .replace(/-/g, '+')
+          .replace(/_/g, '/'),
+      ),
+      (c) => c.charCodeAt(0),
+    )
     data = JSON.parse(new TextDecoder().decode(await through(bytes, new DecompressionStream('deflate-raw'))))
   } catch {
     throw new Error(brokenLink)

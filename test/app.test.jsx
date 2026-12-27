@@ -80,7 +80,11 @@ test('questions come first, and the other lines are folded until asked for', asy
   await screen.findByText('Nothing needs you.')
   await press('Show the 2 lines that look right')
   const flour = await button('1 cup flour 120 g')
-  expect([...flour.querySelectorAll('u')].map((u) => [u.className, u.textContent])).toEqual([['quantity', '1'], ['unit', 'cup'], ['ingredient', 'flour']])
+  expect([...flour.querySelectorAll('u')].map((u) => [u.className, u.textContent])).toEqual([
+    ['quantity', '1'],
+    ['unit', 'cup'],
+    ['ingredient', 'flour'],
+  ])
   await user.click(flour)
   await button('flour, ingredient')
   await press('Hide the 2 lines that look right')
@@ -234,7 +238,10 @@ test('the list is by chapter, and can be searched by ingredient', async () => {
   open()
   await screen.findByText('Cakes')
   expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Cakes', 'Other recipes'])
-  const titles = () => within(screen.getByRole('main')).getAllByRole('listitem').map((li) => li.textContent)
+  const titles = () =>
+    within(screen.getByRole('main'))
+      .getAllByRole('listitem')
+      .map((li) => li.textContent)
   expect(titles()).toEqual(['Apple cake', 'Zebra cake', 'Toast'])
   await type('Search recipes', 'apples')
   expect(titles()).toEqual(['Apple cake'])
