@@ -15,6 +15,7 @@ const Pages = v.strictObject({
     notes: v.array(v.picklist(['story', 'tip', 'warning'])),
     sections: v.optional(v.picklist(sectionKinds), 'none'),
     units: v.optional(Units),
+    lines: v.optional(v.boolean()),
   }),
   // One for each recipe, by the key of its record.
   sheets: v.record(
@@ -32,7 +33,14 @@ const Pages = v.strictObject({
 })
 export const Binder = v.strictObject({ now: v.nullable(Pages), made: v.nullable(Pages), changed: v.pipe(v.string(), v.isoTimestamp()) })
 
-const lookOf = ({ style, paper, notes, sections = 'none', units }) => ({ style, paper, notes, sections, ...(units && { units }) })
+const lookOf = ({ style, paper, notes, sections = 'none', units, lines }) => ({
+  style,
+  paper,
+  notes,
+  sections,
+  ...(units && { units }),
+  ...(lines && { lines }),
+})
 
 function sheetsOf(records, look) {
   if (!records.length) return {}

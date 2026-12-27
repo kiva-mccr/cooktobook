@@ -29,6 +29,8 @@ const Options = v.strictObject({
   // The page before each chapter: only its name, or also a list of its recipes.
   sections: v.optional(v.picklist(sectionKinds), 'none'),
   notes: v.optional(v.array(v.picklist(['story', 'tip', 'warning'])), ['story', 'tip', 'warning']),
+  // Ruled lines under a recipe, to write on, where its page has room.
+  lines: v.optional(v.boolean(), false),
   // Leave out for the whole book. An empty list leaves that part out.
   only: v.optional(
     v.strictObject({

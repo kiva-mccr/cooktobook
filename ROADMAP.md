@@ -38,6 +38,7 @@ Each step should leave something usable on its own.
 - [x] **Friends:** a link to a whole book that keeps up with it, and a page with your friends' books. There is no server: the copy is in the sharer's own Dropbox, and friends need no account. A link can also be pasted, because an iPhone opens links in Safari and not in the app on the home screen.
 - [x] **First screen with a finished page:** a picture of a printed recipe, and an example to look around in.
 - [x] **A view for cooking:** large text, lines to cross off, and a screen that stays on.
+- [x] **Lines to write on** under a printed recipe, where its page has room.
 - [ ] **Shared fixes:** ask once, then share ingredient matches anonymously. They only show which names to look up; weights still come from King Arthur or USDA. Build it just before opening to the public.
 - [ ] **Open it to the public.**
 

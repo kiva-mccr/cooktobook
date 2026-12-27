@@ -106,8 +106,8 @@ function Print({ book, batch, disabled, look, binder, styles, wears, units, chil
   const maker = useMaker()
   const name = batch === 1 ? '' : batchName(batch).toLowerCase()
   const make = () => {
-    const { style, paper, notes } = remembered(look, binder, { wears, styles })
-    return maker.make(book, { style: styleOf(style, styles), paper, notes, units, binding: 'binder', batch })
+    const { style, paper, notes, lines } = remembered(look, binder, { wears, styles })
+    return maker.make(book, { style: styleOf(style, styles), paper, notes, lines, units, binding: 'binder', batch })
   }
   return (
     <div class="field">
