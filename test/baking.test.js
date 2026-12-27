@@ -78,6 +78,8 @@ test.each([
   ['Bake at 350 for 30 minutes.\nFlip chicken and cook 20 minutes.', ['350°F', asWritten[1]]],
   ['Bake at 350 for 40 min. Add cheese. Pop back in for 5 min.', ['350°F', asWritten[1]]],
   ['Bake lasagna at 350 for 45 min.\nPull foil and brown 15 min.', ['350°F', asWritten[1]]],
+  ['Bake 35 min at 350. Put under the broiler until bubbly.', ['350°F', asWritten[1]]],
+  ['Bake 30 min at 350, put sauce on, continue till done.', ['350°F', asWritten[1]]],
   ['Rub roast with salt, chill 8 hours.\nCook in 325 oven to 135.', ['325°F', asWritten[1]]],
   ['Bake at 350 till golden and chill 2 hours.', ['350°F', asWritten[1]]],
   ['Bake until the center reads 195°F.\nPut in the oven.', asWritten],

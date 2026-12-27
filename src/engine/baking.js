@@ -64,7 +64,7 @@ const ofElse = /\b(?:chill|refrigerat|fridge|freez|marinat|cool|rest|leav|let\b|
 const joined = /(?:[\d½¼¾⅓⅔]|\b(?:and|plus|to|or|than|between|half|a|one|two|three|four|five|six|ten|fifteen|twenty|thirty|forty|fifty|of)|[&+]) ?[-–—,/~&+]? ?$/i
 const mayFollow = /^[ ).,;]*(?:$|(?:or )?(?:un)?till?\b|(?:or so|@|TT|at|on|in|depending|reversing|rotating|turning)\b)/i
 // What later sentences may not say when the time is all of the baking
-const goesOn = /\b(?:bak(?:e|ing)|cook|broil|roast|toast|brown(?! sugar)|crisp|melt|uncover|foil|lid|flip|rotate|stuffed|frozen|lbs?|pounds?|continue|last|heat|off|more|longer|another|additional|TT)\b/i
+const goesOn = /\b(?:bak(?:e|ing)|cook|broil\w*|roast|toast|brown(?! sugar)|crisp|melt|uncover|foil|lid|flip|rotate|stuffed|frozen|lbs?|pounds?|continue|last|heat|off|more|longer|another|additional|TT)\b/i
 const outOfOven = /\b(?:remove|take|taking|out|from)\b[^.]*\boven\b/i
 const resting = /\b(?:cool|rest|stand|sit|chill|refrigerat\w*|let|leave|set aside|store|keeps?|freeze|wait|serve|serving)\b/i
 
@@ -81,7 +81,7 @@ function bakingIn(sentences) {
   const [{ 0: typed, 1: first, 2: second, 3: name, index }] = times
   const between = words.slice(words.search(bakes), index)
   const after = words.slice(index + typed.length)
-  if (index < words.search(bakes) || ofElse.test(between) || joined.test(between.replace(/TT ?[-–—,]? ?$/, '')) || !mayFollow.test(after) || /\b(?:per|each|every|sides?|batch|then|broil|cover\w*|uncover\w*|foil|lid|more|longer|another|lbs?|pounds?)\b|\d/i.test(after)) return step
+  if (index < words.search(bakes) || ofElse.test(between) || joined.test(between.replace(/TT ?[-–—,]? ?$/, '')) || !mayFollow.test(after) || /\b(?:per|each|every|sides?|batch|then|continue|broil\w*|cover\w*|uncover\w*|foil|lid|more|longer|another|lbs?|pounds?)\b|\d/i.test(after)) return step
   const at = sentences.indexOf(all[0])
   const isClear = sentences.every((one, i) => {
     const hasTime = one.words.search(unit) >= 0
