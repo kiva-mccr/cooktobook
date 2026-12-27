@@ -218,7 +218,7 @@ export function readSheet(values) {
     others,
     moved,
   } = readSettings(values.Settings)
-  if (found > format) throw new Trouble('The spreadsheet was saved by a newer CookToBook. Reload the page and try again.')
+  if (found > format) throw new Trouble('The spreadsheet was saved by a newer Crumbmark. Reload the page and try again.')
   if (!found || !headings)
     throw new Trouble('The “Settings” tab of the spreadsheet is damaged. Bring back an older version of the file, then sync again.')
 

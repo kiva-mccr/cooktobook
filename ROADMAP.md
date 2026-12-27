@@ -60,7 +60,6 @@ Later, maybe: nutrition, baker's percentages.
 
 - Finer styling of the book.
 - Which figure to use for baking soda, yeast and dried cranberries, where the two sources differ most.
-- The project name.
 - Google Drive: opening a spreadsheet that someone shared inside the app. With one spreadsheet for all books, sharing it shares every book.
 
 ## Known problems

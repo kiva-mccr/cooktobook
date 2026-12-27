@@ -65,7 +65,7 @@ export function readFile(text) {
     data = JSON.parse(text)
   } catch {}
   if (data?.app === 'CookToBook' && data.version > version)
-    throw new Error('This book was shared by a newer CookToBook. Reload the page and try again.')
+    throw new Error('This book was shared by a newer Crumbmark. Reload the page and try again.')
   const { success, output } = v.safeParse(File, data)
   if (!success) throw new Error('This is not a shared book, or it is damaged. Ask your friend for the link again.')
   const met = {} // Each recipe is a book of its own, so only the ids that addresses use must differ.
@@ -142,7 +142,7 @@ export async function startShare(service, pass, id, { by, stories }) {
   const { file, url } = await service.sharing.make(pass, name, text)
   if (!tokenOf(url)) {
     await service.sharing.stop(pass, { file, url })
-    throw new Trouble(`${service.name} gave a kind of link that CookToBook does not know, so nothing is shared.`)
+    throw new Trouble(`${service.name} gave a kind of link that Crumbmark does not know, so nothing is shared.`)
   }
   const share = readShare({ file, url, by, stories })
   await update((latest) => ({ shares: { ...latest.shares, [id]: share } }))

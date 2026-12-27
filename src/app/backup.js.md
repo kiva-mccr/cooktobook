@@ -4,6 +4,7 @@ The "Save a backup" file, and putting such a file back.
 
 ## Rules and pitfalls
 
+- The app was once called CookToBook. The file still says so in `app`, and must: older copies are known by it.
 - Opening a copy never loses anything newer: of the same recipe the latest change wins, and a different recipe with the same name is added beside it.
 - The books and what is in their binders go along; the latest change wins. If that part is damaged it is left out, and the recipes still open.
 - Which books a recipe is in has its own date. A copy says nothing about books it does not know, so the recipe stays in those.

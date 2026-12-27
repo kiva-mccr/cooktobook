@@ -142,7 +142,7 @@ test('back names the page one level up, and the list has none', async () => {
   await follow('Back to Our recipes')
   await screen.findByRole('heading', { name: 'Our recipes' })
   expect(screen.queryByRole('link', { name: /^Back/ })).toBe(null)
-  await screen.findByRole('link', { name: 'CookToBook' })
+  await screen.findByRole('link', { name: 'Crumbmark' })
 })
 
 test('an edit that leaves the ingredients alone saves without the weight check', async () => {
@@ -255,7 +255,7 @@ test('opening a copy adds its recipes, and can be undone', async () => {
   await press('Undo')
   await screen.findByText('Add your first recipe')
   await user.upload(await screen.findByLabelText('Open a backup'), new File(['no'], 'copy.json', { type: 'application/json' }))
-  await screen.findByText('This file is not a CookToBook backup.')
+  await screen.findByText('This file is not a Crumbmark backup.')
 })
 
 test('a save that fails says so and loses nothing', async () => {

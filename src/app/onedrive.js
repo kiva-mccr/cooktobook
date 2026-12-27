@@ -17,7 +17,7 @@ const server = {
 }
 const graph = 'https://graph.microsoft.com/'
 const drive = `${graph}v1.0/me/drive`
-const fileName = 'CookToBook recipes.xlsx'
+const fileName = 'Crumbmark recipes.xlsx'
 
 const load = (part) =>
   part().catch(() => {
@@ -125,7 +125,7 @@ export const onedrive = {
       throw new Trouble('Microsoft did not sign you in. Try again.')
     })
     if (!result.refresh_token || !result.scope?.includes(permission))
-      throw new Trouble('Microsoft did not give CookToBook permission to keep its file. Try again.')
+      throw new Trouble('Microsoft did not give Crumbmark permission to keep its file. Try again.')
     const { preferred_username: account } = oauth.getValidatedIdTokenClaims(result)
     return { pass: { refresh: result.refresh_token, until, account }, then: asked.then }
   },

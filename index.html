@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>CookToBook</title>
+    <title>Crumbmark</title>
     <meta name="description" content="Turns typed recipes into a typeset recipe book, with cups converted to grams." />
     <meta name="theme-color" content="#f3f5f2" data-look="light" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#141917" data-look="dark" media="(prefers-color-scheme: dark)" />
@@ -11,12 +11,12 @@
       // Before anything is drawn, so the page never flashes. The rest is in src/app/look.jsx.
       try { document.documentElement.dataset.look = JSON.parse(localStorage.getItem('look')) ?? '' } catch {}
     </script>
-    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/icon-small.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icon-180.png" />
   </head>
   <body>
     <div id="app"></div>
-    <noscript>CookToBook runs in your browser and needs JavaScript.</noscript>
+    <noscript>Crumbmark runs in your browser and needs JavaScript.</noscript>
     <script type="module" src="/src/app/main.jsx"></script>
   </body>
 </html>

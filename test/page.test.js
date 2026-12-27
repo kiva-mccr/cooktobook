@@ -21,7 +21,7 @@ beforeAll(async () => {
 afterAll(() => rm(outDir, { recursive: true, force: true }))
 
 test('the page says what it is and starts the app', () => {
-  expect(html).toContain('<title>CookToBook</title>')
+  expect(html).toContain('<title>Crumbmark</title>')
   expect(html).toMatch(/<script type="module"[^>]* src="\/cooktobook\/assets\//)
 })
 
@@ -41,7 +41,16 @@ test('the app is kept for offline use, with its fonts', async () => {
   expect(JSON.parse(await readFile(join(outDir, 'manifest.webmanifest'), 'utf8'))).toMatchObject({
     scope: '/cooktobook/',
     start_url: '/cooktobook/',
+    name: 'Crumbmark',
+    short_name: 'Crumbmark',
   })
+})
+
+test('every icon that the page and the home screen ask for is there', async () => {
+  const { icons } = JSON.parse(await readFile(join(outDir, 'manifest.webmanifest'), 'utf8'))
+  const linked = [...html.matchAll(/<link rel="[a-z-]*icon" href="\/cooktobook\/([^"]+)"/g)].map((m) => m[1])
+  expect(linked).toHaveLength(2)
+  for (const file of [...linked, ...icons.map((i) => i.src), 'icon.svg']) expect(existsSync(join(outDir, file))).toBe(true)
 })
 
 test('the stylesheet is served from the GitHub Pages path', () => {

@@ -127,11 +127,13 @@ header .brand {
   text-decoration: none;
   padding: 8px 0;
 }
-header .brand svg {
+header .brand img {
   width: 34px;
   height: 34px;
   flex: none;
   border-radius: 7px;
+  /* The tile is as dark as the dark look's page, and needs an edge there. */
+  box-shadow: 0 0 0 1px light-dark(transparent, #56635c);
 }
 header .btn {
   flex: none;

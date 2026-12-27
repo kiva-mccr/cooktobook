@@ -72,7 +72,7 @@ export const dropbox = {
       throw error.status ? new Trouble('Dropbox did not sign you in. Try again.') : error
     })
     if (!result.refresh_token || !scopes.every((scope) => result.scope.split(' ').includes(scope)))
-      throw new Trouble('Dropbox did not give CookToBook permission to keep its file. Try again.')
+      throw new Trouble('Dropbox did not give Crumbmark permission to keep its file. Try again.')
     return { pass: { refresh: result.refresh_token }, then: asked.then }
   },
   leave: (pass) => call(pass, 'authTokenRevoke'),

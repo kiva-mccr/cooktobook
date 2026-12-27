@@ -65,7 +65,7 @@ export function CopyToApp({ hash }) {
   return (
     <div class="tip">
       <p>
-        <strong>Is CookToBook on your home screen?</strong> It can’t see what you open here. Copy this link, then paste it there under “What
+        <strong>Is Crumbmark on your home screen?</strong> It can’t see what you open here. Copy this link, then paste it there under “What
         friends are making”.
       </p>
       <div class="row">

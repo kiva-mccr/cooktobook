@@ -92,6 +92,8 @@ test('connecting to Dropbox asks for our own folder only, and stays connected', 
   await screen.findByText(/^Connected\. Your recipes are in your Dropbox\./)
   expect(location.search).toBe('')
   expect(dropbox.tab('Recipes').flat()).toContain('Soup')
+  // The old name of the app, or devices that synced before would not find their file.
+  expect(dropbox.files.map((f) => f.path)).toEqual(['/CookToBook recipes.xlsx'])
   // Another day, in another tab.
   sessionStorage.clear()
   await add('Tea')
@@ -167,7 +169,7 @@ test('refusing, a code from elsewhere, and too little permission change nothing'
   await follow('Keep them in more places')
   await press('Connect Dropbox')
   await allow('account_info.read')
-  await screen.findByText(/did not give CookToBook permission/)
+  await screen.findByText(/did not give Crumbmark permission/)
   expect([(await load()).drive, dropbox.files]).toEqual([undefined, []])
 })
 

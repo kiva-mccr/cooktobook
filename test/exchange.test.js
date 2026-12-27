@@ -322,7 +322,7 @@ describe.each(kinds)('%s (%#)', (service, make, locks) => {
     await breaks((_, file) => file.tabs.splice(2, 1), 'The tab “Steps” is missing')
     await breaks((tabs) => (tabs.Ingredients[0][tabs.Ingredients[0].indexOf('section')] = 'part'), 'The heading “section” is missing')
     await breaks((tabs) => tabs.Settings.splice(0), '“Settings” tab')
-    await breaks((tabs) => (tabs.Settings.find((r) => r[0] === 'format')[1] = 99), 'newer CookToBook')
+    await breaks((tabs) => (tabs.Settings.find((r) => r[0] === 'format')[1] = 99), 'newer Crumbmark')
     await breaks((tabs) => tabs.Recipes.push([...tabs.Recipes[1]]), 'twice')
     await breaks((tabs) => (tabs.Steps[1][tabs.Steps[0].indexOf('recipeId')] = 'bred'), 'lines for “bred”')
     await breaks((tabs) => (tabs.Steps[1][tabs.Steps[0].indexOf('recipeId')] = ''), 'does not say which recipe')

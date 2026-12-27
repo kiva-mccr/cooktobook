@@ -124,7 +124,7 @@ test('refusing, a code from elsewhere, a code that fails and too little permissi
 
   await ask()
   await allow({ scope: 'openid profile' })
-  await screen.findByText(/did not give CookToBook permission/)
+  await screen.findByText(/did not give Crumbmark permission/)
   expect([(await load()).drive, cloud.files, localStorage.getItem('onedrive pass')]).toEqual([undefined, [], null])
 }, 20000)
 
