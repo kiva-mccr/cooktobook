@@ -1,0 +1,10 @@
+// How Cloudflare serves the site: the files in dist, at our own address. The headers are in public/_headers.
+{
+  "name": "crumbmark",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist" },
+  "routes": [{ "pattern": "crumbmark.kivamccr.xyz", "custom_domain": true }],
+  // Browsers keep recipes for one address, so there is only one.
+  "workers_dev": false,
+  "preview_urls": false,
+}
