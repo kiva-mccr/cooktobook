@@ -1,6 +1,6 @@
 // Notes: recipe.jsx.md
 import { Fragment } from 'preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useLayoutEffect, useState } from 'preact/hooks'
 import { batchBaking, batchLine, batchName, batchNote, batchStep, batchYield, withFractions, wordsOf } from '../book/pages.js'
 import { from as opens, to as closes } from '../engine/metric.js'
 import { parseLine } from '../engine/parse-line.js'
@@ -148,9 +148,8 @@ export function Recipe({ book, cooking = false, from = [], look, binder, styles,
   const [typedSize, setTypedSize] = useState(was?.typedSize ?? '')
   const [done, setDone] = useState(was?.done ?? [])
   const awake = useAwake(cooking)
-  useEffect(() => {
-    if (cooking) setDone(whereWas(recipe.id)?.done ?? [])
-  }, [cooking])
+  // Also on leaving, so that the next time never starts with old lines crossed off.
+  useLayoutEffect(() => setDone(whereWas(recipe.id)?.done ?? []), [cooking])
   const keepPlace = (next) => (setDone(next), cookingAt(recipe.id, { size, typedSize, done: next }))
   const own = readSize(typedSize)
   const batch = size === 'other' ? (own ?? 1) : Number(size.slice(1))
