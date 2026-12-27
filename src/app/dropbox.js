@@ -79,7 +79,7 @@ export const dropbox = {
   leave: (pass) => call(pass, 'authTokenRevoke'),
 
   // Only an app's own folder is seen, whatever it is called in the user's language.
-  link: () => 'https://www.dropbox.com/home/Apps/CookToBook',
+  link: () => 'https://www.dropbox.com/home/Apps/Crumbmark',
   account: async (pass) => (await call(pass, 'usersGetCurrentAccount')).email,
   async read(pass, known) {
     const { fromExcel } = await excel()
