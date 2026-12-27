@@ -66,10 +66,10 @@ export function readCopy(text) {
   try {
     data = JSON.parse(text)
   } catch {
-    throw new Error('This file is not a CookToBook backup.')
+    throw new Error('This file is not a Crumbmark backup.')
   }
-  if (data?.app !== 'CookToBook') throw new Error('This file is not a CookToBook backup.')
-  if (data.version > version) throw new Error('This backup was saved by a newer CookToBook. Reload the page and try again.')
+  if (data?.app !== 'CookToBook') throw new Error('This file is not a Crumbmark backup.')
+  if (data.version > version) throw new Error('This backup was saved by a newer Crumbmark. Reload the page and try again.')
   const { success, output } = v.safeParse(Copy, data)
   // One recipe that cannot be read never holds back the others.
   const seen = new Set()

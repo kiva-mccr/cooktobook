@@ -47,7 +47,7 @@ export function toPlain(book, { stories = false } = {}) {
 
 /** That recipe as a book of its own again. `taken` are the recipe ids in use. */
 export function fromPlain(data, taken = []) {
-  if (data?.version > version) throw new Error('This was shared by a newer CookToBook. Reload the page and try again.')
+  if (data?.version > version) throw new Error('This was shared by a newer Crumbmark. Reload the page and try again.')
   try {
     const recipeId = freeId(slug(data.recipe.title), taken)
     const rows = (list) => list.map((row, i) => ({ ...row, id: newId(), recipeId, order: i + 1 }))

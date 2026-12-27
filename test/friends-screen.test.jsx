@@ -77,7 +77,7 @@ test('a friend opens the link once, the book stays, and a recipe can be added', 
   const link = await shareIt()
   await clear()
   await open()
-  await press(/^Our recipes|CookToBook/).catch(() => {})
+  await press(/^Our recipes|Crumbmark/).catch(() => {})
   await open(`#${link}`)
   await screen.findByRole('heading', { name: 'Our recipes' })
   await screen.findByText('Nora')

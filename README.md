@@ -1,10 +1,10 @@
-# CookToBook
+# Crumbmark
 
 **Type a recipe. Print a book.**
 
-CookToBook turns the recipes you type into a typeset cookbook, and adds the weight in grams beside your cups and spoons. It is free, needs no account, and runs in your browser.
+Crumbmark turns the recipes you type into a typeset cookbook, and adds the weight in grams beside your cups and spoons. It is free, needs no account, and runs in your browser.
 
-**[Open CookToBook](https://kiva-mccr.github.io/cooktobook/)**
+**[Open Crumbmark](https://kiva-mccr.github.io/cooktobook/)**
 
 ![The same banana bread recipe printed in the two type styles, with grams beside the cups](docs/pages.webp)
 
@@ -27,7 +27,7 @@ Recipes are kept in your browser, on your device. Nothing is uploaded, so nobody
 
 ## Where it stands
 
-CookToBook is new. So far it has only been tested in Chromium, the browser that Chrome and Edge are built on, and not yet in Safari, in Firefox or on real phones. Sync between devices and sharing a whole book with friends are being worked on. The [roadmap](ROADMAP.md) has the rest, with the known problems.
+Crumbmark is new. So far it has only been tested in Chromium, the browser that Chrome and Edge are built on, and not yet in Safari, in Firefox or on real phones. Sync between devices and sharing a whole book with friends are being worked on. The [roadmap](ROADMAP.md) has the rest, with the known problems.
 
 Found a weight that looks wrong, or a line it misread? [Open an issue](https://github.com/kiva-mccr/cooktobook/issues). To work on the code, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -41,4 +41,4 @@ Found a weight that looks wrong, or a line it misread? [Open an issue](https://g
 - **Book fonts:** Atkinson Hyperlegible, Newsreader, IBM Plex Sans, Source Serif 4, Source Sans 3, EB Garamond, Fraunces, Figtree and Courier Prime, and for other alphabets and emoji Noto Sans and Noto Emoji (SIL Open Font License, [licences here](src/book/fonts)).
 - **Test data:** ingredient lines from the [New York Times ingredient phrase tagger](https://github.com/NYTimes/ingredient-phrase-tagger) (Apache 2.0).
 
-CookToBook itself is under the [MIT licence](LICENSE).
+Crumbmark itself is under the [MIT licence](LICENSE).

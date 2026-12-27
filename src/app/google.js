@@ -39,7 +39,7 @@ function askGoogle({ account, choose }) {
           if (answer.error === 'access_denied') resolve(null)
           else if (answer.error) reject(new Trouble(`Google did not sign you in (${answer.error}). Try again.`))
           else if (!oauth.hasGrantedAllScopes(answer, scope))
-            reject(new Trouble('CookToBook needs your permission to keep its files in your Drive. Try again and tick that box.'))
+            reject(new Trouble('Crumbmark needs your permission to keep its files in your Drive. Try again and tick that box.'))
           else resolve({ token: answer.access_token, until: Date.now() + (Number(answer.expires_in) - 60) * 1000 })
         },
         error_callback: ({ type }) =>
@@ -96,7 +96,7 @@ async function findFile(pass, known) {
 const make = async (pass) =>
   (
     await call(pass, `${files}?fields=id`, {
-      name: 'CookToBook recipes',
+      name: 'Crumbmark recipes',
       mimeType: 'application/vnd.google-apps.spreadsheet',
       appProperties: { cooktobook: 'recipes' },
     })

@@ -56,15 +56,15 @@ export default defineConfig({
       registerType: 'autoUpdate',
       injectRegister: 'script-defer',
       manifest: {
-        name: 'CookToBook',
-        short_name: 'CookToBook',
+        name: 'Crumbmark',
+        short_name: 'Crumbmark',
         description: 'Turns typed recipes into a typeset recipe book, with cups converted to grams.',
         theme_color: '#1b6e45',
         background_color: '#f3f5f2',
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
-          { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: 'icon-round.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
       workbox: {

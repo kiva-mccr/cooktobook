@@ -516,7 +516,7 @@ export function App() {
       new Blob([makeCopy({ records, choices, books, binders, styles, friends, fonts })], { type: 'application/json' }),
     )
     const now = new Date()
-    link.download = `cooktobook-${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}.json`
+    link.download = `crumbmark-${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}.json`
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 60000)
   }
@@ -813,18 +813,8 @@ export function App() {
           </a>
         ) : (
           <a class="brand" href="#recipes">
-            <svg viewBox="0 0 512 512" aria-hidden="true">
-              <path fill="var(--go)" d="M0 0h512v512H0z" />
-              <path fill="var(--on-go)" d="M256 164c-36-26-84-34-140-30v218c56-4 104 4 140 30 36-26 84-34 140-30V134c-56-4-104 4-140 30z" />
-              <path
-                fill="none"
-                stroke="var(--go)"
-                stroke-width="14"
-                stroke-linecap="round"
-                d="M256 170v204M152 188c24 0 46 4 66 12M152 236c24 0 46 4 66 12M152 284c24 0 46 4 66 12M360 188c-24 0-46 4-66 12M360 236c-24 0-46 4-66 12"
-              />
-            </svg>
-            <span class={offer && 'unseen'}>CookToBook</span>
+            <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" />
+            <span class={offer && 'unseen'}>Crumbmark</span>
           </a>
         )}
         <div class="row">

@@ -4,6 +4,7 @@ Whole books that friends share. Each shared book is a file in the sharer's own o
 
 ## Rules and pitfalls
 
+- The app was once called CookToBook. The file still says so in `app`, or books shared before would no longer open.
 - There is no server and no list of people. A friend is only the address of their file, and `shares` says which of my books have such a file.
 - The file is made from what is saved, right after a sync, by whichever device synced. It must come out the same on every device, so nothing in it may depend on the time or the device. What is in the storage says whether it is up to date, never a note on this device: another device may have written since.
 - A file that no share knows of is a link that nobody can turn off, so it is deleted. Not in its first hour: the device that made it may not have synced yet.

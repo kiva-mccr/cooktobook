@@ -77,13 +77,17 @@ test('the choices made here win over those in the copy', () => {
   expect(choices.picks.flour).toBe('bread flour')
 })
 
+test('copies still carry the old name, by which every version of the app knows them', () => {
+  expect(JSON.parse(makeCopy({ records: [], choices: noChoices })).app).toBe('CookToBook')
+})
+
 test('other files and damaged copies are refused in plain words', () => {
   const good = JSON.parse(makeCopy({ records: [record('Bread')], choices: noChoices }))
   const refuse = (change) => expect(() => readCopy(JSON.stringify(change(structuredClone(good)))))
-  expect(() => readCopy('hello')).toThrow('not a CookToBook backup')
-  refuse(() => [1]).toThrow('not a CookToBook backup')
-  refuse(() => null).toThrow('not a CookToBook backup')
-  refuse((c) => ({ ...c, version: 99 })).toThrow('newer CookToBook')
+  expect(() => readCopy('hello')).toThrow('not a Crumbmark backup')
+  refuse(() => [1]).toThrow('not a Crumbmark backup')
+  refuse(() => null).toThrow('not a Crumbmark backup')
+  refuse((c) => ({ ...c, version: 99 })).toThrow('newer Crumbmark')
   refuse((c) => ((c.records[0].book.ingredients[0].grams = 'x'), c)).toThrow('damaged')
   refuse((c) => ((c.records[0].book = null), c)).toThrow('damaged')
   refuse((c) => (delete c.choices, c)).toThrow('damaged')

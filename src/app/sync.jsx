@@ -497,7 +497,7 @@ export function Places({ drive, onDone }) {
       </ul>
       <ul class="points">
         <li>Your recipes go into one spreadsheet that belongs to you.</li>
-        <li>CookToBook sees only the file it made, nothing else you keep there.</li>
+        <li>Crumbmark sees only the file it made, nothing else you keep there.</li>
         <li>You can move or disconnect at any time. Your recipes stay on this device, and the spreadsheet stays where it is.</li>
       </ul>
     </>

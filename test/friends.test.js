@@ -42,6 +42,7 @@ test('the file has the recipes with their weights, and stories only when ticked'
   const text = makeFile('Family', [soup, bread], { by: 'Nora', stories: false })
   expect(text).toBe(makeFile('Family', [bread, soup], { by: 'Nora', stories: false }))
   expect(text).not.toContain('secret')
+  expect(JSON.parse(text).app).toBe('CookToBook') // the old name, which every version knows
   expect(text).not.toContain(bread.key)
   expect(makeFile('Family', [bread], { by: '', stories: true })).toContain('secret')
   const book = readFile(text)
