@@ -8,7 +8,8 @@
 // - Nothing of a friend is in one's own recipes before "Add to my recipes".
 // - What was seen last time shows first, and the book as it is now replaces it.
 import { useEffect, useState } from 'preact/hooks'
-import { linkTo } from './app.jsx'
+import { Chapters } from './chapters.jsx'
+import { linkTo } from './place.js'
 import { lastSeen, look, tokenOf } from './friends.js'
 import { CopyToApp, PasteLink } from './paste.jsx'
 import { Recipe } from './recipe.jsx'
@@ -21,7 +22,6 @@ export const People = () => (
   </svg>
 )
 
-const { compare: byName } = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
 const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 const lastOf = ({ recipes }) => recipes[0]?.changed ?? 0
 
@@ -103,8 +103,6 @@ export function FriendBook({ token, recipe, known, own, onArrive, onAdd, onRemov
       </Recipe>
     )
   }
-  const chapterOf = (r) => r.book.recipes[0].category.trim()
-  const chapters = [...new Set(book.recipes.map(chapterOf))].sort((a, b) => !a - !b || byName(a, b))
   return (
     <>
       <div class="title">
@@ -116,12 +114,7 @@ export function FriendBook({ token, recipe, known, own, onArrive, onAdd, onRemov
       </div>
       {sent && <CopyToApp hash={linkTo('friend', token)} />}
       <div class="contents">
-        {chapters.map((name) => (
-          <section class="chapter" key={name}>
-            <h2>{name || 'Other recipes'}</h2>
-            <ul>{book.recipes.filter((r) => chapterOf(r) === name).sort((a, b) => byName(a.title, b.title)).map((r) => <li key={r.id}><a href={linkTo('friends', token, [r.id])}><span>{r.title}</span></a></li>)}</ul>
-          </section>
-        ))}
+        <Chapters recipes={book.recipes} row={(r) => <li key={r.id}><a href={linkTo('friends', token, [r.id])}><span>{r.title}</span></a></li>} />
         {!book.recipes.length && <p>Nothing in this book yet.</p>}
       </div>
       {known && <div class="keep"><button class="btn plain" onClick={() => onRemove(book.name)}>Remove from my friends</button></div>}

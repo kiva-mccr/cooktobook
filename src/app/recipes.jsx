@@ -1,14 +1,13 @@
 // Purpose: the list of recipes, laid out like the book's contents page.
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { linkTo } from './app.jsx'
+import { linkTo } from './place.js'
 import { all, idOf, isIn, titleOf } from './books.js'
 import { BinderLine } from './changes.jsx'
+import { byName, Chapters } from './chapters.jsx'
 import { Choice } from './choice.jsx'
 import { LookButton } from './look.jsx'
 import { counted, SelectBar } from './select.jsx'
 import { Moved, stateOf } from './sync.jsx'
-
-const { compare: byName } = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
 
 /** The name of the open book. Tapping it lists the others, and what can be done with this one. */
 function Switcher({ shelf, here, everything, sharing, alone, onOpen, onDeleteBook }) {
@@ -142,9 +141,7 @@ export function Recipes({ drive, alone, shelf, here, everything, onOpen, onDelet
   }
   const text = wanted.trim().toLowerCase()
   const has = (r) => [titleOf(r), ...r.book.ingredients.map((i) => i.original)].some((t) => t.toLowerCase().includes(text))
-  const chapterOf = (r) => r.book.recipes[0].category.trim()
-  const found = records.filter(has).sort((a, b) => byName(titleOf(a), titleOf(b)))
-  const chapters = [...new Set(found.map(chapterOf))].sort((a, b) => !a - !b || byName(a, b))
+  const found = records.filter(has)
   const waiting = (r) => r.book.ingredients.filter((i) => i.status === 'flagged').length
   const inSight = found.map((r) => r.key)
   // Another tab may have removed some meanwhile.
@@ -192,16 +189,7 @@ export function Recipes({ drive, alone, shelf, here, everything, onOpen, onDelet
         </div>
       )}
       <div class="contents">
-        {chapters.map((name) => (
-          <section class="chapter" key={name}>
-            <h2>{name || 'Other recipes'}</h2>
-            <ul>
-              {found.filter((r) => chapterOf(r) === name).map((r) => (
-                <li key={r.key}>{row(r)}</li>
-              ))}
-            </ul>
-          </section>
-        ))}
+        <Chapters recipes={found} row={(r) => <li key={r.key}>{row(r)}</li>} />
         {!records.length && <p class="narrow">Nothing in this book yet.{everything.length > 0 && <> Add a new recipe, or <a href="#choose">choose some you already have</a>.</>}</p>}
         {records.length > 0 && !found.length && <p>No recipe has “{wanted}” in it.</p>}
       </div>

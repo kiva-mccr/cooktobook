@@ -1,39 +1,34 @@
 // Purpose: holds the recipes while the app is open, and shows the right screen.
 //
 // Rules and pitfalls:
-// - The address after # is the screen: "#recipe/banana-bread".
+// - The address after # is the screen, see place.js. What is brought in is in
+//   found.js, and changes to books, styles and binders are in shelf.js.
 // - Change the screen only after a save has worked. When it fails, whatever the
 //   user typed must still be there.
 // - Back always goes one level up, to the page named beside the arrow. It is not
 //   the browser's own back, which may lead out of the app. A recipe opened from
-//   another one goes back to that: "#recipe/buttermilk/pancakes/brunch" is
-//   buttermilk, opened from pancakes, opened from brunch.
+//   another one goes back to that.
 // - Which book is open is not in the address. `mine` are its recipes, `records`
 //   all of them: ids and names must be unique in all books.
 // - Two tabs may be open. A draft is saved onto the latest records, keeping the
 //   notes and picks made in the other tab.
-// - What was pasted or opened is kept the same way, under "pasted" and "found",
-//   until it is added. It never replaces a recipe that is being typed, or others
-//   that wait. Only the same text, pasted again with changes, replaces itself.
 // - Notes that came with a new recipe are not in its text. They are kept beside
 //   it, and the form shows them.
 // - What is being typed is kept in localStorage until it is saved, because
 //   phones close pages in the background.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { addPicks, dropPicks, learnBrands, noChoices, pickFor, reweigh, withSalts } from '../engine/check.js'
-import { dropLine, freeId, isDrink, makeRecipe, newId, reviseRecipe, rulesOf, settleNotes, slug, typedText } from '../engine/recipe.js'
-import { sortPhoto } from '../engine/photo-text.js'
-import { isOn, linesOf, regroup, sortText, titleOf as foundTitle, typedOf } from '../engine/sort-text.js'
-import { addFontText, fontsAsText, keepFonts } from '../book/own-fonts.js'
-import { freeName, usualStyle } from '../book/style.js'
+import { dropLine, freeId, isDrink, makeRecipe, newId, reviseRecipe, rulesOf, settleNotes, typedText } from '../engine/recipe.js'
+import { linesOf, regroup } from '../engine/sort-text.js'
+import { addFontText, fontsAsText } from '../book/own-fonts.js'
 import { makeCopy, mergeCopy, readCopy, rename } from './backup.js'
 import { wholeBinder } from './binder.js'
-import { all, idOf, isIn, shelfOf, titleOf, withBook } from './books.js'
-import { Book, newStyle, remembered, useStyle } from './book.jsx'
+import { all, idOf, isIn, shelfOf, titleOf } from './books.js'
+import { Book, newStyle, remembered } from './book.jsx'
 import { AsTaken, BringBox, Found, Paste, Reading, SortLines } from './bring.jsx'
 import { Changes } from './changes.jsx'
 import { Checker } from './checker.jsx'
-import { Form, isTyped } from './form.jsx'
+import { Form } from './form.jsx'
 import { applyEdit, carryOver, isBlank, isShort, rowsOf } from './line-edit.js'
 import { Lines } from './lines.jsx'
 import { Recipe } from './recipe.jsx'
@@ -42,16 +37,17 @@ import { otherVersion, textOf } from './merge.js'
 import { FriendBook, Friends, People, ShareBook } from './friends.jsx'
 import { tidy, tidyToken, tokenOf } from './friends.js'
 import { findLinks, linkedFrom } from './links.js'
-import { marksFor } from '../engine/unsure.js'
 import { recall, remember } from './remember.js'
 import { counted } from './select.jsx'
 import { Share, Shared } from './share.jsx'
 import { fromPlain } from './share.js'
-import { changedRecord, load, newRecord, onOtherTab, save, update, wholeBook } from './store.js'
+import { changedRecord, load, newRecord, onOtherTab, save, wholeBook } from './store.js'
 import { services } from './services.js'
 import { StyleMaker } from './style.jsx'
 import { Cloud, ManyGone, Places, SyncButton, useDrive } from './sync.jsx'
-import { readFile, Unreadable } from './word.js'
+import { useFound } from './found.js'
+import { go, linkTo, place } from './place.js'
+import { useShelf } from './shelf.js'
 
 // One slot for each recipe being typed, so they never replace each other. This
 // tab's own copy comes first: another tab may be using the same slot.
@@ -71,19 +67,6 @@ function typingStore() {
 }
 const slotOf = (key) => key ?? 'new'
 
-const place = () => {
-  const [screen, id = '', ...from] = location.hash.slice(1).split('/')
-  try {
-    return { screen: screen || 'recipes', id: decodeURIComponent(id), from: from.map(decodeURIComponent) }
-  } catch {
-    return { screen: 'recipes', id: '', from: [] }
-  }
-}
-/** `from` is the recipes that Back returns to, the nearest first. */
-export const linkTo = (screen, id, from = []) => `#${[screen, id, ...from].filter(Boolean).map(encodeURIComponent).join('/')}`
-const go = (screen, id) => {
-  location.hash = linkTo(screen, id)
-}
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 
 // Lines in other recipes that were waiting for a match the user has now picked.
@@ -114,15 +97,6 @@ export function App() {
   const [toast, setToast] = useState(null) // { text, undo }
   const [trouble, setTrouble] = useState('')
   const [typing] = useState(typingStore)
-  const [found, setFoundNow] = useState(() => typing.read('found')) // recipes brought in, not added yet
-  const setFound = (recipes) => {
-    setFoundNow(recipes)
-    if (typing.write('found', recipes)) return
-    // The recipes matter more than the photo as it was taken.
-    const lighter = recipes.map((r) => ({ ...r, lines: r.lines.map(({ plain, ...line }) => line) }))
-    if (typing.write('found', lighter)) setFoundNow(lighter)
-    else setTrouble('This is too much for the browser to remember. Add these recipes before you close the page, or they are gone.')
-  }
   const [taken, setTaken] = useState(false) // the photo as it was taken, while checking its text
   useLayoutEffect(() => setTaken(false), [at])
   const main = useRef()
@@ -314,165 +288,8 @@ export function App() {
     if (isBlank(form)) typing.write(lineSlot(left.key), null)
     else if (!isShort(form)) saveLine(left, form)
   }, [at, data])
-  const titles = new Set(records.map((r) => slug(titleOf(r))))
-  const have = (title) => titles.has(slug(title))
-  const halfTyped = () => isTyped(typing.read('new')?.text)
-  /** Sorts lines that were pasted or opened. Returns whether there were any. */
-  function bring(lines, pasted) {
-    const batch = pasted && newId() // Which text it came from.
-    const recipes = sortText(lines).map((recipe) => (pasted ? { ...recipe, pasted: batch } : recipe))
-    if (!recipes.length) return setTrouble('There is no text in it.')
-    setTrouble('')
-    const now = typing.read('found') ?? []
-    // The field still holds what was pasted before. Unchanged, the corrections stay.
-    if (pasted && now.some((r) => r.pasted) && typing.read('sorted') === pasted) return true
-    const names = recipes.map((r) => slug(foundTitle(r)))
-    const again = (old) => pasted && old.pasted && now.filter((r) => r.pasted === old.pasted).every((r) => foundTitle(r) && names.includes(slug(foundTitle(r))))
-    beside(now.filter((r) => !again(r)), recipes, pasted ? 'paste' : 'file')
-    if (pasted) typing.write('sorted', pasted)
-    return true
-  }
-  /** Puts recipes after those that wait already. */
-  function beside(waiting, [first, ...rest], by) {
-    // The pasted text is forgotten when nothing waits any more, so remember that there is some.
-    typing.write('found by', waiting.length && typing.read('found by') === 'paste' ? 'paste' : by)
-    setFound([...waiting, waiting.length ? { ...first, apart: true } : first, ...rest])
-  }
-  async function bringFile(file) {
-    try {
-      if (!bring(await readFile(file))) return
-      // Reading takes a moment. Do not pull someone away from what they do now.
-      if (place().screen === 'add' && !halfTyped()) go('found')
-      else setToast({ text: 'The file has been read. It is waiting under “Add a recipe”.' })
-    } catch (error) {
-      setTrouble(error instanceof Unreadable ? error.message : 'This file could not be opened. Try again, or copy the text and paste it.')
-    }
-  }
-  const [photo, setPhoto] = useState(null) // { file, more, step, since } being read
-  const reading = useRef() // stops it
-  function stopReading() {
-    reading.current?.abort()
-    reading.current = null
-    setPhoto(null)
-  }
-  /** Reads a photo, of a new recipe or `more` of the one that was found. */
-  async function bringPhoto(file, more = false) {
-    stopReading()
-    const mine = (reading.current = new AbortController())
-    const before = typing.read('found')
-    setPhoto({ file, more })
-    setTrouble('')
-    go('photo')
-    let said = ''
-    let vague = false
-    try {
-      const { readPhoto } = await import('./photo.js')
-      let step = {}
-      let since
-      const { lines, blurred, piecesOf } = await readPhoto(file, mine.signal, (now) => {
-        if (mine.signal.aborted) return
-        if (!since || 'had' in now) since = Date.now()
-        step = now
-        setPhoto({ file, more, step, since })
-      })
-      if (mine.signal.aborted) return
-      // Right after a download it takes longer than it will the next time.
-      if (step.had) remember('photo times', [...(recall('photo times') ?? []), (Date.now() - since) / 1000].slice(-5))
-      vague = blurred
-      const sorted = sortPhoto(lines, more).map(({ of, ...line }) => (of ? { ...line, ...piecesOf(of), marks: marksFor(line.text, of.flatMap((i) => lines[i].words ?? [])) } : line))
-      const now = typing.read('found')
-      if (!sorted.some((line) => line.kind !== 'skip')) said = 'No text was found in this photo. Try one that is sharper, or closer to the page.'
-      // Reading takes a while, and this one may have been added or deleted.
-      else if (more && !(now?.length === 1 && typing.read('found by') === 'photo' && foundTitle(now[0]) === foundTitle(before[0]))) said = 'The recipe this photo belongs to is not waiting here any more, so its lines were not added.'
-      else if (more) setFound([{ ...now[0], lines: [...now[0].lines, ...sorted] }])
-      else {
-        const named = !now || sorted.some((line) => line.kind === 'title') ? sorted : [{ kind: 'title', text: 'Recipe from a photo' }, ...sorted]
-        beside(now ?? [], regroup([{ lines: named }]), 'photo')
-      }
-    } catch (error) {
-      if (mine.signal.aborted) return
-      said = error instanceof Unreadable ? error.message : 'This photo could not be read. The reader may not have downloaded, or this device may not have enough memory for it. Try again, or use a computer.'
-    }
-    stopReading()
-    if (said || vague) setTrouble(said || 'This photo was hard to read: it is small or blurred, so expect mistakes. The original, or a closer photo, works better.')
-    // Do not pull someone away from what they do now. Replaced, so that Back does
-    // not lead to a page for a photo that was read.
-    if (place().screen === 'photo') location.replace(linkTo(typing.read('found') && (!said || more) ? 'found' : 'add'))
-    else if (!said) setToast({ text: 'The photo has been read. It is waiting under “Add a recipe”.' })
-  }
-  function forgetFound() {
-    if (typing.read('found by') === 'paste') typing.write('pasted', null)
-    typing.write('sorted', null)
-    setFound(null)
-  }
-  /** Deletes what was brought in. Undo brings it back, after what came in meanwhile. */
-  const foundGone = useRef(0) // when
-  function deleteFound() {
-    const gone = typing.read('found')
-    if (!gone) return // The second half of a double tap.
-    const [pasted, by] = [typing.read('pasted'), typing.read('found by')]
-    let undone = false
-    const undo = () => {
-      if (undone) return
-      undone = true
-      const now = typing.read('found')
-      setToast({ text: 'Put back.' })
-      beside(now ?? [], gone, by)
-      if (!now && by === 'paste' && !typing.read('pasted')) typing.write('pasted', pasted)
-    }
-    const recipes = regroup(gone)
-    forgetFound()
-    setTrouble('')
-    setToast({ text: `Deleted ${recipes.length === 1 ? `“${foundTitle(recipes[0]) || recipes[0].lines[0].text}”` : counted(recipes.length)}.`, undo })
-    foundGone.current = Date.now()
-    go('add')
-    main.current?.focus({ preventScroll: true }) // The button is gone.
-  }
-  // One recipe goes through the same check as a typed one.
-  function checkFound([recipe]) {
-    if (halfTyped()) return setTrouble('There is a half-typed recipe under “Add a recipe”. Save or cancel that one first. This one waits here.')
-    const { typed, notes } = typedOf(recipe)
-    const books = here.id === all.id ? [] : [here.id]
-    const book = typed.title && makeRecipe(typed, { taken: records.map(idOf), choices })
-    typing.write('new', { text: book ? typedText(book) : typed, books, notes })
-    typing.write('last', 'new')
-    forgetFound()
-    if (!book) return setDraft(null), go('add')
-    book.notes = notes.map((text) => ({ id: newId(), recipeId: book.recipes[0].id, on: null, kind: 'story', text }))
-    setDraft({ key: null, books, book, choices, from: { choices }, typed: true })
-    go('check')
-  }
   const adding = useRef(false)
-  async function addFound(recipes) {
-    if (adding.current) return
-    adding.current = true
-    await inTurn(async () => {
-      const latest = await load().catch(() => ({ records }))
-      const taken = latest.records.map(idOf)
-      // Another tab may have added some of them meanwhile.
-      const there = new Set(latest.records.map((r) => slug(titleOf(r))))
-      const added = recipes.filter((r) => isOn(r, (title) => there.has(slug(title)))).map((recipe) => {
-        const { typed, notes } = typedOf(foundTitle(recipe) ? recipe : { ...recipe, lines: recipe.lines.with(0, { ...recipe.lines[0], kind: 'title' }) })
-        const book = makeRecipe(typed, { taken, choices })
-        const id = book.recipes[0].id
-        taken.push(id)
-        return newRecord({ ...book, notes: notes.map((text) => ({ id: newId(), recipeId: id, on: null, kind: 'story', text })) }, here.id === all.id ? [] : [here.id])
-      })
-      const waiting = added.filter((r) => r.book.ingredients.some((l) => l.status === 'flagged')).length
-      const before = [typing.read('pasted'), typing.read('found by')]
-      const undo = async () => {
-        if (!(await keep({ gone: added.map((r) => r.key) }, 'Taken out again. They wait under “Add a recipe”.')) || typing.read('found')) return
-        typing.write('pasted', before[0])
-        typing.write('found by', before[1])
-        setFound(recipes)
-      }
-      const said = added.length ? `Added ${counted(added.length)}.${waiting ? ` ${waiting === 1 ? '1 has' : `${waiting} have`} lines to check.` : ''}` : 'You already have these. Nothing was added.'
-      if (!(await keep({ records: added }, said, added.length ? undo : undefined))) return
-      forgetFound()
-      go('recipes')
-    })
-    adding.current = false
-  }
+  const { found, setFound, photo, have, bring, bringFile, bringPhoto, stopReading, deleteFound, foundGone, checkFound, addFound } = useFound({ typing, records, choices, here, main, adding, keep, inTurn, setDraft, setToast, setTrouble })
   /** Saves a recipe from a friend. `read` gives it, for the ids that are in use. */
   async function addShared(read) {
     if (adding.current) return
@@ -551,18 +368,6 @@ export function App() {
     removing.current = false
     return done
   }
-  async function takeOut(keys) {
-    const what = keys.length === 1 ? `“${titleOf(records.find((r) => r.key === keys[0]))}”` : counted(keys.length)
-    if (!(await sortRecipes(keys.map((key) => [key, false]), here.id, `Took ${what} out of ${here.name}. Still under All recipes.`))) return false
-    main.current?.focus({ preventScroll: true })
-    return true
-  }
-  function openBook(id) {
-    setOpen(id)
-    try {
-      localStorage.setItem('open book', id)
-    } catch {}
-  }
   // Changes to books are made one after the other, and to what is saved by then:
   // another tab, or a quick second tap, may have changed it.
   const line = useRef(Promise.resolve())
@@ -572,105 +377,7 @@ export function App() {
     return done
   }
   const drive = useDrive({ data, refresh, inTurn, tell: (text) => (setTrouble(''), setToast({ text })), fail: setTrouble })
-  const keepBooks = (change, said, { binders, worn, undo } = {}) =>
-    inTurn(async () => {
-      const latest = await load().catch(() => ({ books }))
-      return keep({ books: change(latest.books), binders, ...(worn && { wears: { ...latest.wears, ...worn } }) }, said, undo)
-    })
-  /** Puts recipes in a book or takes them out. `moves` are pairs of a key and whether it is in. */
-  const sortRecipes = (moves, id, said) =>
-    inTurn(async () => {
-      const latest = await load().catch(() => ({ records }))
-      const changed = moves.flatMap(([key, on]) => latest.records.filter((r) => r.key === key && isIn(r, id) !== on).map((r) => withBook(r, id, on)))
-      return keep({ records: changed }, said, () => sortRecipes(moves.map(([key, on]) => [key, !on]), id, 'Undone.'))
-    })
-  async function startBook(name) {
-    const book = { id: crypto.randomUUID(), name, changed: new Date().toISOString() }
-    if (!(await keepBooks((list) => [...list, book], `Started “${name}”.`))) return
-    openBook(book.id)
-    go('recipes')
-  }
-  const nameBook = (name, said) => keepBooks((list) => list.map((b) => (b.id === here.id ? { ...b, name, changed: new Date().toISOString() } : b)), said)
-  async function deleteBook() {
-    const at = books.findIndex((b) => b.id === here.id)
-    const back = async () => {
-      const stopped = shares[here.id] && !(await load().catch(() => ({ shares }))).shares[here.id]
-      if (!(await keepBooks((list) => list.toSpliced(at, 0, here), stopped ? 'Put back. Its friends link has stopped, so make a new one.' : 'Put back.', { binders: { [here.id]: binder }, worn: wears[here.id] && { [here.id]: wears[here.id] } }))) return
-      openBook(here.id)
-      main.current?.focus({ preventScroll: true })
-    }
-    if (!(await keepBooks((list) => list.filter((b) => b.id !== here.id), `Deleted the book “${here.name}”, but not its recipes.${shares[here.id] ? ' Its friends link will stop.' : ''}`, { binders: { [here.id]: null }, undo: back }))) return
-    openBook(all.id)
-    main.current?.focus({ preventScroll: true }) // The button is gone.
-  }
-  async function chooseRecipes(moves) {
-    if (!moves.length || (await sortRecipes(moves, here.id, 'Saved on this device.'))) go('recipes')
-  }
-  const styleSlot = `style ${at.id || 'new'}`
-  // Fonts of styles still being made, also in another tab.
-  const draftFonts = () => Object.keys(localStorage).filter((name) => name.startsWith('typing style ')).flatMap((name) => recall(name)?.font?.files ?? [])
-  const savingStyle = useRef(false)
-  async function saveStyle(draft) {
-    if (savingStyle.current) return
-    savingStyle.current = true
-    // Another tab may be making a new style from the same draft.
-    const style = at.id ? draft : { ...draft, id: crypto.randomUUID() }
-    await inTurn(async () => {
-      const latest = await load().catch(() => ({ styles, binders }))
-      const others = latest.styles.filter((s) => s.id !== style.id)
-      const free = freeName(style.name.trim() || 'My style', others.map((s) => s.name))
-      const made = { ...style, name: free, changed: new Date().toISOString() }
-      const list = latest.styles.some((s) => s.id === made.id) ? latest.styles.map((s) => (s.id === made.id ? made : s)) : [...latest.styles, made]
-      if (!(await keep({ styles: list, wears: { ...latest.wears, [here.id]: made.id } }, `Saved the style “${free}”.`))) return
-      useStyle(here.id, made)
-      typing.write(styleSlot, null)
-      go('book')
-      const printed = Object.values(latest.binders).flatMap((b) => [b.now?.look.style, b.made?.look.style])
-      keepFonts([...[...list, ...printed].flatMap((s) => s?.font?.files ?? []), ...draftFonts()]).catch(() => {}) // Only tidying up.
-    }).catch(() => {})
-    savingStyle.current = false
-  }
-  // Not through keep(), which would take away the Undo of what was done just before.
-  const wear = (style) =>
-    inTurn(async () => {
-      try {
-        await update((latest) => ({ wears: { ...latest.wears, [here.id]: style } }))
-        setData(await load())
-      } catch {
-        setTrouble('The style of this book could not be saved. The device may be full.')
-      }
-    })
-  const deleteStyle = (style) =>
-    inTurn(async () => {
-      const { styles: list, wears: worn } = await load().catch(() => ({ styles, wears }))
-      // Or a binder printed in it would dress its book in it again.
-      const bare = Object.keys(worn).filter((id) => worn[id] === style.id)
-      const all = (name) => Object.fromEntries(bare.map((id) => [id, name]))
-      const back = () =>
-        inTurn(async () => {
-          const latest = await load()
-          const still = Object.fromEntries(Object.entries(all(style.id)).filter(([id]) => [undefined, usualStyle].includes(latest.wears[id])))
-          return keep({ styles: [...latest.styles.filter((s) => s.id !== style.id), style], wears: { ...latest.wears, ...still } }, 'Put back.')
-        })
-      if (!(await keep({ styles: list.filter((s) => s.id !== style.id), wears: { ...worn, ...all(usualStyle) } }, `Deleted the style “${style.name}”.`, back))) return
-      typing.write(styleSlot, null)
-      go('book')
-    })
-  const byId = (ids) => records.filter((r) => ids.includes(idOf(r)))
-  // In turn, and read again first: making a PDF takes a while, another tab may
-  // have changed it, and Undo must bring back what was saved by then.
-  const setBinder = (parts, said) =>
-    inTurn(async () => {
-      const { binders: latest } = await load().catch(() => ({ binders }))
-      const before = latest[here.id]
-      const back = () => keep({ binders: { [here.id]: before } }, 'Undone.')
-      return keep({ binders: { [here.id]: { now: null, made: null, changed: new Date().toISOString(), ...before, ...parts } } }, said, said && back)
-    })
-  const madePdf = (pages) => (setBinder({ made: pages }), pages)
-  async function filed(pages) {
-    if (!pages) return
-    if (await setBinder({ now: pages, made: null, changed: new Date().toISOString() }, 'Noted: the sheets are in your binder.')) go('recipes')
-  }
+  const { openBook, sortRecipes, startBook, nameBook, deleteBook, chooseRecipes, takeOut, styleSlot, saveStyle, wear, deleteStyle, byId, setBinder, madePdf, filed } = useShelf({ at, typing, records, books, binders, styles, wears, shares, here, main, keep, inTurn, setData, setOpen, setTrouble })
   async function openCopy(file) {
     try {
       const copy = readCopy(await file.text())

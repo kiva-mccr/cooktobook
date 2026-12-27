@@ -18,7 +18,7 @@
 // - Nothing is loaded for OneDrive until it is used.
 import { askedFor, home, leaving } from './away.js'
 import { keeper, recall, remember } from './remember.js'
-import { busy, offline, Overtaken, SignedOut, Trouble } from './trouble.js'
+import { busy, firstOurs, offline, Overtaken, SignedOut, Trouble } from './trouble.js'
 
 const client = { client_id: import.meta.env.VITE_ONEDRIVE_CLIENT_ID ?? '' }
 const permission = 'Files.ReadWrite.AppFolder'
@@ -136,14 +136,7 @@ export const onedrive = {
     const ours = files.find(({ id }) => id === known) ?? files.find(({ name }) => name === fileName)
     if (ours) return open(pass, ours)
     // Renamed by the user, perhaps. Their other files here are left alone.
-    for (const item of files.sort((a, b) => (a.lastModifiedDateTime < b.lastModifiedDateTime ? 1 : -1))) {
-      const other = await open(pass, item).catch((error) => {
-        if (error instanceof Trouble && !error.passes) return null
-        throw error
-      })
-      if (other) return other
-    }
-    return null
+    return firstOurs(files.sort((a, b) => (a.lastModifiedDateTime < b.lastModifiedDateTime ? 1 : -1)), (item) => open(pass, item))
   },
   async make(pass) {
     const { toExcel } = await excel()

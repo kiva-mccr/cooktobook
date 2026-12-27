@@ -13,7 +13,7 @@
 // - Nothing is loaded for Dropbox until it is used.
 import { askedFor, home, leaving } from './away.js'
 import { keeper } from './remember.js'
-import { busy, offline, Overtaken, SignedOut, Trouble } from './trouble.js'
+import { busy, firstOurs, offline, Overtaken, SignedOut, Trouble } from './trouble.js'
 
 const clientId = import.meta.env.VITE_DROPBOX_APP_KEY ?? ''
 const path = '/CookToBook recipes.xlsx'
@@ -98,14 +98,7 @@ export const dropbox = {
     // Renamed by the user, perhaps. Their other files here are left alone.
     const { entries } = await call(pass, 'filesListFolder', { path: '' })
     const files = entries.filter((entry) => entry['.tag'] === 'file' && /\.xlsx$/i.test(entry.name)).sort((a, b) => (a.server_modified < b.server_modified ? 1 : -1))
-    for (const { id } of files) {
-      const other = await get(id).catch((error) => {
-        if (error instanceof Trouble && !error.passes) return null
-        throw error
-      })
-      if (other) return other
-    }
-    return null
+    return firstOurs(files, ({ id }) => get(id))
   },
   async make(pass) {
     const { toExcel } = await excel()
