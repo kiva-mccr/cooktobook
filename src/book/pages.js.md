@@ -13,6 +13,6 @@ Turns saved recipes into what the book prints: chapters, lines with their weight
 - Temperatures and sizes in the ingredients, method, notes and intro go through `wordsOf`, which also puts signs around what it worked out (engine/metric.js).
 - The index uses the cook's own words, because one table entry covers several foods: "active dry yeast" is weighed as "instant yeast".
 - `only` prints a few sheets of a binder (see src/app/binder.js). Its contents and measuring lists come from there, because the binder may still hold an older sheet of a recipe.
-- A chapter's `opener` is the page before it: null for none, or the recipes it lists. In a binder that list is the chapter's contents sheet, so it is then not in `contents` too.
+- A chapter's `opener` is the page before it: null for none, or the recipes it lists.
 - What can be used instead is in `swaps` of its line, which is only there when there is something. A linked recipe has the id `to` (see wholeBook in app/store.js) when it is in this book, and otherwise prints as only a title. The index leaves swaps out.
 - `batch` prints one recipe on its own, for that many batches. A book never holds scaled recipes, and nothing about batches may show in what a book prints: binder.js would take every sheet for changed. So `baking`, the box under the baking step, is only there for a batch.

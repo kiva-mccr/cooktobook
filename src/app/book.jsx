@@ -24,12 +24,10 @@ const usual = {
   notes: kinds,
   lines: false,
 }
-const aboutSections = ({ sections, binding }) => {
-  if (sections === 'none') return 'A page before each chapter, such as Appetizers.'
-  if (sections === 'list' && binding === 'binder')
-    return 'Adds no pages: the contents sheet of each chapter moves to the front of that chapter.'
-  return 'Adds one page before each chapter. The contents stay at the front.'
-}
+const aboutSections = ({ sections }) =>
+  sections === 'none'
+    ? 'A page before each chapter, such as Appetizers.'
+    : 'Adds one page before each chapter. The contents stay at the front.'
 const slot = (id) => (id === first ? 'book' : `book ${id}`)
 const saved = (id) => recall(slot(id)) ?? {}
 const nameOf = (style) => style?.id ?? style

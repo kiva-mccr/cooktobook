@@ -30,6 +30,8 @@ const Pages = v.strictObject({
   ),
   contents: v.boolean(), // false: printed before there was a contents sheet for each chapter
   indexes: v.boolean(), // whether they are up to date
+  // Whether there is one list of contents at the front, beside chapter pages with recipes. Binders from before have none.
+  front: v.optional(v.boolean()),
 })
 export const Binder = v.strictObject({ now: v.nullable(Pages), made: v.nullable(Pages), changed: v.pipe(v.string(), v.isoTimestamp()) })
 
@@ -75,13 +77,26 @@ function sheetsOf(records, look) {
   )
 }
 
+const oneList = (look) => look.sections === 'list'
 /** The binder when all of these recipes are printed as a whole book. */
-export const wholeBinder = (records, look) => ({ look: lookOf(look), sheets: sheetsOf(records, look), contents: true, indexes: true })
+export const wholeBinder = (records, look) => ({
+  look: lookOf(look),
+  sheets: sheetsOf(records, look),
+  contents: true,
+  indexes: true,
+  ...(oneList(look) && { front: true }),
+})
 
 function contentsOf(sheets) {
   const chapters = new Map()
   for (const { title, chapter } of Object.values(sheets)) chapters.set(chapter, [...(chapters.get(chapter) ?? []), title])
   return new Map([...chapters].map(([name, titles]) => [name, titles.sort(byName)]))
+}
+/** The sheets with the chapters as they are in the binder, then new ones, and those without a chapter last. */
+function inPlace(sheets, had) {
+  const names = [...new Set([...had, ...Object.values(sheets).map((s) => s.chapter)])]
+  const place = (name) => (['', 'Other recipes'].includes(name) ? names.length : names.indexOf(name))
+  return Object.fromEntries(Object.entries(sheets).sort(([, a], [, b]) => place(a.chapter) - place(b.chapter)))
 }
 const measuresOf = (sheets) =>
   Object.values(sheets)
@@ -95,7 +110,7 @@ const measuresOf = (sheets) =>
  */
 export function binderChanges(now, records, { off = [], indexes = false } = {}) {
   const current = sheetsOf(records, now.look)
-  const after = { ...now.sheets }
+  let after = { ...now.sheets }
   const print = []
   for (const [key, sheet] of Object.entries(current)) {
     const was = now.sheets[key]
@@ -114,6 +129,8 @@ export function binderChanges(now, records, { off = [], indexes = false } = {}) 
     delete after[key]
   }
 
+  const had = contentsOf(now.sheets)
+  after = inPlace(after, had.keys())
   const [before, lists] = [now.contents ? contentsOf(now.sheets) : new Map(), contentsOf(after)]
   for (const item of print) {
     const titles = contentsOf({ ...after, [item.key]: current[item.key] }).get(item.chapter)
@@ -122,8 +139,11 @@ export function binderChanges(now, records, { off = [], indexes = false } = {}) 
   const changedLists = [...lists].filter(([name, titles]) => !same(titles, before.get(name))).map(([name, titles]) => ({ name, titles }))
   const listsOut = [...before.keys()].filter((name) => !lists.has(name))
   const kind = now.look.sections ?? 'none' // binders from before have none
-  const had = contentsOf(now.sheets)
-  const inFront = (name) => kind !== 'list' || !name
+  // One list is printed again as a whole. Without chapters it is the same as before there was one.
+  const hasFront = now.contents && (now.front || [...had.keys()].every((name) => !name))
+  const newFront = changedLists.length > 0 || listsOut.length > 0 || !hasFront
+  const front = newFront ? [...lists].map(([name, titles]) => ({ name, titles })) : []
+  const contents = kind === 'list' ? front : changedLists
   const sections = {
     none: [],
     name: [...lists.keys()].filter((name) => name && !had.has(name)),
@@ -143,16 +163,16 @@ export function binderChanges(now, records, { off = [], indexes = false } = {}) 
   return {
     print,
     out,
-    contents: changedLists.map((c) => c.name).filter(inFront),
-    contentsOut: listsOut.filter(inFront),
+    contents: contents.map((c) => c.name),
+    contentsOut: kind !== 'list' ? listsOut : hasFront && had.size && !lists.size ? [''] : [],
     sections,
     sectionsOut,
     measuring: measures.length > 0,
-    next: { look: now.look, sheets: after, contents: true, indexes: upToDate },
+    next: { look: now.look, sheets: after, contents: true, indexes: upToDate, ...(kind === 'list' && { front: true }) },
     only: {
       recipes: chosen.map((item) => idFor.get(item.key)),
-      contents: changedLists,
-      sections: kind === 'name' ? sections : [],
+      contents,
+      sections,
       measuring: measures,
       index: indexes ? Object.keys(after).map((key) => idFor.get(key)) : [],
     },

@@ -36,7 +36,7 @@ const Options = v.strictObject({
     v.strictObject({
       recipes: v.array(v.string()), // ids
       contents: v.array(v.strictObject({ name: v.string(), titles: v.array(v.string()) })),
-      sections: v.optional(v.array(v.string()), []), // chapters that need a page with only their name
+      sections: v.optional(v.array(v.string()), []), // chapters that need their page. One with recipes takes them from `contents`
       measuring: v.array(v.object({ title: v.string(), measures: v.picklist(measureNames), kind: v.optional(v.string()) })),
       index: v.array(v.string()), // ids
     }),
@@ -369,19 +369,18 @@ export function bookPages(book, options = {}) {
     : chapters.map(({ name, recipes }) => ({ name, recipes: recipes.map(({ id, title }) => ({ id, title })) }))
   const openerOf = (name) => {
     if (!name || settings.sections === 'none') return null
-    if (settings.sections === 'list') return lists.find((list) => list.name === name)?.recipes ?? null
-    return !only || only.sections.includes(name) ? [] : null
+    if (only && !only.sections.includes(name)) return null
+    return settings.sections === 'list' ? (lists.find((list) => list.name === name)?.recipes ?? null) : []
   }
   // A binder can still have a chapter that no recipe is in now.
   const older = [...(only?.sections ?? []), ...lists.map((list) => list.name)].filter(
     (name, i, all) => !names.includes(name) && all.indexOf(name) === i,
   )
-  const moved = settings.binding === 'binder' && settings.sections === 'list'
   const recipes = chapters.flatMap((c) => c.recipes).filter((r) => !only || only.index.includes(r.id))
   return {
     settings: { ...settings, whole: !only, batch: batch && batch !== 1 ? { name: batchName(batch), note: batchNote } : null },
     measuring: measuring(only ? only.measuring : book.recipes, settings.units),
-    contents: moved ? lists.filter((list) => !list.name) : lists,
+    contents: lists,
     chapters: [...older.map((name) => ({ name, recipes: [] })), ...chapters].map((c) => ({ ...c, opener: openerOf(c.name) })),
     titles: [...recipes].sort((a, b) => byName(a.title, b.title)).map((r) => r.id),
     index: ingredientIndex(recipes, book.ingredients),

@@ -192,7 +192,10 @@ export function Changes({ own, linked = [], binder, onMade, onFiled }) {
       <section class="todo">
         <h2>Contents and indexes</h2>
         <ul>
-          {contents.length > 0 && (
+          {contents.length > 0 && now.look.sections === 'list' && (
+            <Item name="Contents">Goes in front of the first chapter, in place of the old contents if there are any.</Item>
+          )}
+          {contents.length > 0 && now.look.sections !== 'list' && (
             <Item name={contents.length === 1 ? 'Contents, 1 chapter' : `Contents, ${contents.length} chapters`}>
               {listed(contents) && `${listed(contents)}. `}
               {now.contents

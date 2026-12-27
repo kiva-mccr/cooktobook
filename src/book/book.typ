@@ -338,9 +338,9 @@
 }
 
 // In a binder each chapter's list is a sheet of its own, so that a new recipe
-// changes only one.
+// changes only one. If the chapter pages are such lists already, this is one list.
 #for (n, c) in data.contents.enumerate() {
-  if n == 0 or not bound { part("Contents") }
+  if n == 0 or not (bound or opt.sections == "list") { part("Contents") }
   if c.name != "" { block(above: 1.9em, below: 1em, sticky: true, label(run(c.name), fill: tint)) }
   for r in c.recipes { entry(r.id, r.title, place: bound) }
 }
