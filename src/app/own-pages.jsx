@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { makePages, stopPages } from '../book/background.js'
 import { FontProblem } from '../book/own-fonts.js'
+import { numbered } from '../book/pages.js'
 
 const names = { title: 'Title', contents: 'Contents', chapter: 'Chapter', recipe: 'Recipe', index: 'Index' }
 
@@ -36,11 +37,11 @@ export function OwnPages({ have, onHave, book, options, children }) {
         const { book, options } = latest.current
         const made = await makePages(book, options, true, (share) => show(share < 1 && { share }))
         if (run.closed) break
-        const numbered = options.binding === 'bound'
+        const later = numbered(options)
         // Until the page numbers are known, the last lists stay.
-        put(made, numbered ? ['contents', 'index'] : [])
+        put(made, later)
         onHave()
-        if (numbered && run.done === run.version) {
+        if (later.length && run.done === run.version) {
           run.slow = true
           const all = await makePages(book, options, false)
           run.slow = false

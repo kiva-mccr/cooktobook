@@ -7,7 +7,7 @@ import { woffDecode } from 'woff-lib/woff/decode'
 import template from './book.typ?raw'
 import { hasEmoji, hasRightToLeft, lettersFor } from './letters.js'
 import { FontProblem, readFont } from './own-fonts.js'
-import { bookPages } from './pages.js'
+import { bookPages, numbered } from './pages.js'
 import { settingsOf } from './style.js'
 import { download, downloadTypst } from './typesetter.js'
 
@@ -147,9 +147,8 @@ export const setPages = (book, options, quick, onProgress) => {
     compiler.runWithWorld({ mainFilePath: '/book.typ' }, async (world) => {
       const whole = checked(await world.vector({ diagnostics: 'full' }))
       const [marks] = await world.query({ selector: '<places>', field: 'value' })
-      const { contents, index, ...places } = shown(marks, pages)
-      const numbered = quick && pages.settings.binding === 'bound'
-      return { whole, places: numbered ? places : shown(marks, pages) }
+      const later = quick ? numbered(options) : []
+      return { whole, places: Object.fromEntries(Object.entries(shown(marks, pages)).filter(([name]) => !later.includes(name))) }
     })
   return typeset(book, options, onProgress, make, quick ? onlyFirst : undefined)
 }

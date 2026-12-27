@@ -13,6 +13,9 @@ import { Style, Units, usualUnits } from './style.js'
 export { Units, usualUnits }
 
 export const sectionKinds = ['none', 'name', 'list']
+/** The parts that list page numbers, by the names in pdf.js. */
+export const numbered = ({ binding, sections }) =>
+  binding === 'binder' ? [] : ['contents', ...(sections === 'list' ? ['chapter'] : []), 'index']
 
 const text = v.optional(v.string(), '')
 const Options = v.strictObject({
