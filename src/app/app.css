@@ -325,14 +325,18 @@ textarea {
   text-decoration-thickness: 1px;
   text-underline-offset: 4px;
 }
+/* A long line wraps inside itself, so the buttons stay at the end. */
 .keep {
+  flex-wrap: nowrap;
   border-top: 1px solid var(--edge);
   padding-top: 16px;
   font-size: 15px;
 }
 
 .keep > .plain {
+  flex: 0 1 auto;
   padding-inline-start: 0;
+  text-align: start;
 }
 
 /* Selecting recipes to remove */
@@ -1268,6 +1272,9 @@ header .btn {
 }
 .look {
   padding-inline: 10px;
+}
+.keep > .row {
+  flex: none;
 }
 .look svg {
   width: 22px;
