@@ -542,6 +542,35 @@ body:has(.act, .editing) .toast {
   outline-offset: 2px;
 }
 
+/* Cooking: large text, and lines to cross off */
+.big {
+  font-size: 22px;
+  line-height: 1.45;
+}
+.big :is(.note, .swap, .made) {
+  font-size: 19px;
+}
+.big li {
+  padding: 3px 0;
+}
+.two.big ol > li::before {
+  top: 9px;
+}
+.cross {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  text-align: start;
+  cursor: pointer;
+}
+.cross[aria-pressed='true'] {
+  color: var(--soft);
+  text-decoration: line-through;
+}
+
 /* What can be used instead of an ingredient */
 .swap,
 .made {
