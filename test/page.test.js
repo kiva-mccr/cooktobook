@@ -8,6 +8,7 @@ import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, test } from 'vitest'
+import { JSDOM } from 'jsdom'
 import { build } from 'vite'
 
 let outDir
@@ -24,6 +25,26 @@ afterAll(() => rm(outDir, { recursive: true, force: true }))
 test('the page says what it is and starts the app', () => {
   expect(html).toContain('<title>Crumbmark</title>')
   expect(html).toMatch(/<script type="module"[^>]* src="\.\/assets\//)
+})
+
+test('a page whose app cannot load or run says so, and one that runs stays as it is', () => {
+  const page = () => new JSDOM(html, { runScripts: 'dangerously', url: 'https://example.com/' }).window
+  const app = (window) => window.document.getElementById('app')
+  const lost = page()
+  lost.document.querySelector('script[type=module]').dispatchEvent(new lost.Event('error'))
+  expect(app(lost).textContent).toMatch(/could not start.*reload the page/)
+  const blocked = page()
+  const other = blocked.document.body.appendChild(blocked.document.createElement('script'))
+  other.src = 'https://static.cloudflareinsights.com/beacon.min.js'
+  other.dispatchEvent(new blocked.Event('error'))
+  expect(app(blocked).textContent).toBe('')
+  const tooOld = page()
+  tooOld.dispatchEvent(new tooOld.ErrorEvent('error', { message: 'SyntaxError' }))
+  expect(app(tooOld).textContent).toMatch(/update this browser/)
+  const running = page()
+  app(running).innerHTML = '<h1>Our recipes</h1>'
+  running.dispatchEvent(new running.ErrorEvent('error', { message: 'something small' }))
+  expect(app(running).textContent).toBe('Our recipes')
 })
 
 // The build rewrites the colours for older browsers, which once broke the switch.
