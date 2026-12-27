@@ -285,6 +285,15 @@
   if r.source != "" { block(above: 1.3em * air, text(font: label-font, size: 9.5pt, fill: soft)[From #run(r.source)]) }
 }
 
+// In what is left of the page, so it never adds one. With room for one line only, there is none.
+#let lines-to-write-on = block(width: 100%, height: 1fr, above: 1.9em, below: 0pt, layout(area => {
+  let (first, gap) = (37pt, 25pt)
+  let count = calc.min(8, calc.floor((area.height - first) / gap) + 1)
+  if count < 2 { return }
+  label("Your own notes", fill: tint)
+  for i in range(count) { place(top, dy: first + i * gap, line(length: 100%, stroke: 0.5pt + luma(55%))) }
+}))
+
 #let recipe(r, chapter) = {
   pagebreak(weak: true)
   mark(r.id)
@@ -299,6 +308,7 @@
     let fits(air) = measure(block(width: area.width, body(air))).height <= area.height
     body(if not near or fits(1) or not fits(0.8) { 1 } else { (0.95, 0.9, 0.85, 0.8).find(fits) })
   })
+  if opt.lines { lines-to-write-on }
 }
 
 // The book

@@ -421,3 +421,17 @@ test('°C and centimeters are printed without the signs around them', async () =
     expect(text).not.toMatch(/[\ue000\ue001]/)
   }
 })
+
+test('lines to write on fill the rest of a page and never add one', async () => {
+  const steps = (n) => Array.from({ length: n }, (_, i) => `Stir the pot for the ${i}th time.`).join('\n')
+  const book = sampleBook(
+    Array.from({ length: 24 }, (_, i) => ({ title: `Soup ${i + 10}`, ingredients: '1 cup water', steps: steps(i + 12) })),
+  )
+  const [plain, lined] = [await print({ binding: 'binder' }, book), await print({ binding: 'binder', lines: true }, book)]
+  expect(lined).toHaveLength(plain.length)
+  const has = (page) => page.text.includes('YOUR OWN NOTES')
+  expect(plain.some(has)).toBe(false)
+  const soups = lined.filter((p) => p.text.includes('Stir the pot'))
+  expect(has(soups[0])).toBe(true)
+  expect(soups.some((p) => !has(p))).toBe(true) // the full ones
+})

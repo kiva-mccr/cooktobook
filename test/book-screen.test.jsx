@@ -40,6 +40,7 @@ test('makes the book as chosen, and offers it for download', async () => {
   await tick('A bound book')
   await tick('Name and recipes')
   await tick('Stories')
+  await tick('Where there is room')
   await press('Make the PDF')
   const link = await screen.findByRole('link', { name: 'Download PDF' })
   expect([link.getAttribute('href'), link.download]).toEqual(['blob:book', 'Mum-Dad-s-book.pdf'])
@@ -51,6 +52,7 @@ test('makes the book as chosen, and offers it for download', async () => {
     binding: 'bound',
     sections: 'list',
     notes: ['tip', 'warning'],
+    lines: true,
   })
   expect(book.recipes.map((r) => r.title)).toEqual(['Overnight cinnamon rolls', 'Buttermilk pancakes', 'Oatmeal raisin cookies'])
   expect(new Set(book.ingredients.map((i) => i.recipeId)).size).toBe(3)

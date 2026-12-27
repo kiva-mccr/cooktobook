@@ -14,7 +14,16 @@ import { myUnits, UnitChoice } from './units.jsx'
 const pictures = import.meta.glob('./previews/*.webp', { query: '?url', import: 'default', eager: true })
 const kinds = ['story', 'tip', 'warning']
 
-const usual = { title: usualName, subtitle: '', style: usualStyle, paper: 'us-letter', binding: 'binder', sections: 'none', notes: kinds }
+const usual = {
+  title: usualName,
+  subtitle: '',
+  style: usualStyle,
+  paper: 'us-letter',
+  binding: 'binder',
+  sections: 'none',
+  notes: kinds,
+  lines: false,
+}
 const aboutSections = ({ sections, binding }) => {
   if (sections === 'none') return 'A page before each chapter, such as Appetizers.'
   if (sections === 'list' && binding === 'binder')
@@ -58,7 +67,7 @@ export function newStyle(id, binder, { wears, styles }) {
 const papers = { 'us-letter': 'Letter', a4: 'A4' }
 const noteNames = { story: 'Stories', tip: 'Tips', warning: 'Warnings' }
 /** The choices that are folded away, in a few words. */
-function inWords({ paper, sections, notes }, style) {
+function inWords({ paper, sections, notes, lines }, style) {
   const kept =
     notes.length === kinds.length
       ? 'all notes'
@@ -66,7 +75,7 @@ function inWords({ paper, sections, notes }, style) {
           .filter((kind) => notes.includes(kind))
           .map((kind) => noteNames[kind].toLowerCase())
           .join(' and ') || 'no notes'
-  return `${style}, ${papers[paper]}, ${sections === 'none' ? 'no chapter pages' : 'chapter pages'}, ${kept}.`
+  return `${style}, ${papers[paper]}, ${sections === 'none' ? 'no chapter pages' : 'chapter pages'}, ${kept}${lines ? ', lines to write on' : ''}.`
 }
 
 /** The recipes that `some` link to, also by way of another, and that are not among them. */
@@ -278,6 +287,16 @@ export function Book({
               <div class="field">
                 Notes to print
                 <Choice many label="Notes to print" options={noteNames} value={look.notes} onChange={(notes) => change({ notes })} />
+              </div>
+              <div class="field">
+                Lines to write on
+                <Choice
+                  label="Lines to write on"
+                  options={{ none: 'None', room: 'Where there is room' }}
+                  value={look.lines ? 'room' : 'none'}
+                  onChange={(v) => change({ lines: v === 'room' })}
+                />
+                <small>Up to eight lines under a recipe, for notes in pen. A recipe that fills its page gets none.</small>
               </div>
               {isBinder && !binder?.now && !binder?.made && chosen.length > 0 && maker.state.step !== 'ready' && (
                 <div class="field">

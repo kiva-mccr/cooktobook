@@ -155,3 +155,12 @@ test('a binder from before there were section pages has none', () => {
     sectionsOut: [],
   })
 })
+
+test('lines to write on are part of how the binder looks, and binders without them stay as they were', () => {
+  const look = { style: 'editorial', paper: 'a4', notes: [], sections: 'none' }
+  const plain = wholeBinder(all, { ...look, lines: false })
+  expect(plain.look).toEqual(look)
+  const lined = wholeBinder(all, { ...look, lines: true })
+  expect(lined.look.lines).toBe(true)
+  expect(binderChanges(lined, all).print).toEqual([])
+})
