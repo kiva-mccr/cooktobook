@@ -246,8 +246,8 @@ export function cutOut(original, marks, { start, end }) {
     .filter((m) => m.end > m.start)
 }
 
-/** `known` and `brand` are explained at findBrand(). */
-export function parseLine(original, { moved = false, ...brands } = {}) {
+/** A line that is being read: its text, what is known of it so far, and what the steps below need. */
+function startLine(original) {
   const { text, chars, skipped } = tidy(original)
   const result = {
     original,
@@ -275,17 +275,17 @@ export function parseLine(original, { moved = false, ...brands } = {}) {
   const measures = extractMeasurements(text, options)
   const measureAt = (index) => measures.find((m) => m.startIndex === index)
   const skip = (index, pattern) => index + (text.slice(index).match(pattern)?.[0].length ?? 0)
+  const prepare = (said) => (result.preparation = [result.preparation, said].filter(Boolean).join(', '))
   const markMeasure = (m) => {
     const size = text.slice(m.startIndex, m.endIndex).match(new RegExp(`^${range}`, 'iu'))?.[0].length ?? 0
     mark('quantity', m.startIndex, m.startIndex + size)
     mark('unit', skip(m.startIndex + size, /^[\s-]+/), m.endIndex)
   }
+  return { original, text, chars, skipped, result, doubt, mark, prepare, measureAt, skip, markMeasure }
+}
 
-  if (/^[^\d,]{1,60}:\s*$/.test(text) || /^for the [^\d,]{1,40}$/i.test(text.trim())) {
-    return { ...result, kind: 'section', ingredient: original.trim().replace(/:$/, '') }
-  }
-
-  // 1. The amount.
+/** Step 1: the amount at the start. Returns where it ends, and the measure if it is one. */
+function readAmount({ text, result, doubt, mark, measureAt, skip, markMeasure }) {
   let at = skip(0, /^[\s•*·▢☐-]*(?:(?:about|approximately|around) )?/i)
   const measure = measureAt(at)
   const isFood = measure && isName(measure.unitOfMeasureID, measure.quantity2 ?? measure.quantity, text.slice(at, measure.endIndex).toLowerCase(), text.slice(measure.endIndex))
@@ -341,62 +341,57 @@ export function parseLine(original, { moved = false, ...brands } = {}) {
     mark('quantity', numberAt, at + fromSome[0].length)
     at += fromSome[0].length
   }
-  if (result.quantity === null && !result.unit) {
-    const last = !moved && amountLast(original, brands)
-    if (last) return last
-    if (unplaced.test(text)) doubt('number left over')
-  }
-  at = skip(at, /^\s+or (?:more|less|so)\b/i)
-  const loosened = skipped.map(({ from, to }) => original.slice(from, to))
-  if (loosened.some((said) => loose.test(said))) doubt('inexact measure')
+  return { at, first }
+}
 
-  // 2. A package size or the writer's own second measure.
-  if (result.quantity !== null) {
-    const open = skip(at, /^\s*[(/]?\s*(?:(?:about|approximately|around|or|each|scant|generous) )*/i)
-    const second = measureAt(open)
-    const bracket = /[(/]/.test(text.slice(at, open))
-    if (second && (bracket || result.unit === null || /\bor\b/i.test(text.slice(at, open)))) {
-      const close = bracket ? skip(second.endIndex, /^[^()/]*\)|^(?:\s+each)?/) : second.endIndex
-      const held = text.slice(close).match(new RegExp(`^[\\s,-]*(?:(?:${between}) )*(${unitWord})`, 'iu'))
-      const holder = held && !isName(unitId(held[1]), result.quantity, held[0].toLowerCase(), text.slice(close + held[0].length)) && held
-      const size = { quantity: second.quantity, unit: second.unitOfMeasureID }
-      const each = /\beach\b/i.test(text.slice(at, close))
-      if (result.unit === null) {
-        result.size = size
-        if (holder) {
-          result.unit = unitId(holder[1])
-          mark('unit', close + holder[0].length - holder[1].length, close + holder[0].length)
-          at = close + holder[0].length
-        } else at = close
-      } else {
-        if (sized.includes(result.unit)) {
-          result.size = size
-          // "2 cans (28 ounces)" may mean each can or both together.
-          if (result.quantity !== 1 && !each) doubt('each or in total')
-        }
-        else if (allUnits[result.unit].type === 'count' && result.unit !== 'stick' && result.quantity !== 1 && !each) doubt('each or in total')
-        else if (result.unit !== 'stick' && !/\d/.test(text.slice(second.endIndex, close))) {
-          result.also = each ? { ...size, quantity: size.quantity * result.quantity } : size
-          // "1 pound (450 g)" says it twice, "1 pound/4 ounces" is two different weights.
-          if (allUnits[size.unit].type === 'mass' && convertible(size.unit, result.unit)) {
-            const ratio = convert(result.also.quantity, size.unit, result.unit) / result.quantity
-            if (ratio < 0.85 || ratio > 1.15) doubt('two amounts')
-          }
-        }
-        at = close
-      }
-      if (second.quantity2) doubt('two amounts')
+/** Step 2: a package size, or the writer's own second measure. Returns where it ends. */
+function readSize({ text, result, doubt, mark, measureAt, skip }, at) {
+  const open = skip(at, /^\s*[(/]?\s*(?:(?:about|approximately|around|or|each|scant|generous) )*/i)
+  const second = measureAt(open)
+  const bracket = /[(/]/.test(text.slice(at, open))
+  if (!second || !(bracket || result.unit === null || /\bor\b/i.test(text.slice(at, open)))) return at
+  const close = bracket ? skip(second.endIndex, /^[^()/]*\)|^(?:\s+each)?/) : second.endIndex
+  const held = text.slice(close).match(new RegExp(`^[\\s,-]*(?:(?:${between}) )*(${unitWord})`, 'iu'))
+  const holder = held && !isName(unitId(held[1]), result.quantity, held[0].toLowerCase(), text.slice(close + held[0].length)) && held
+  const size = { quantity: second.quantity, unit: second.unitOfMeasureID }
+  const each = /\beach\b/i.test(text.slice(at, close))
+  if (result.unit === null) {
+    result.size = size
+    if (holder) {
+      result.unit = unitId(holder[1])
+      mark('unit', close + holder[0].length - holder[1].length, close + holder[0].length)
+      at = close + holder[0].length
+    } else at = close
+  } else {
+    if (sized.includes(result.unit)) {
+      result.size = size
+      // "2 cans (28 ounces)" may mean each can or both together.
+      if (result.quantity !== 1 && !each) doubt('each or in total')
     }
+    else if (allUnits[result.unit].type === 'count' && result.unit !== 'stick' && result.quantity !== 1 && !each) doubt('each or in total')
+    else if (result.unit !== 'stick' && !/\d/.test(text.slice(second.endIndex, close))) {
+      result.also = each ? { ...size, quantity: size.quantity * result.quantity } : size
+      // "1 pound (450 g)" says it twice, "1 pound/4 ounces" is two different weights.
+      if (allUnits[size.unit].type === 'mass' && convertible(size.unit, result.unit)) {
+        const ratio = convert(result.also.quantity, size.unit, result.unit) / result.quantity
+        if (ratio < 0.85 || ratio > 1.15) doubt('two amounts')
+      }
+    }
+    at = close
   }
+  if (second.quantity2) doubt('two amounts')
+  return at
+}
 
-  // 3. The ingredient, then the preparation.
+/** Step 3: the ingredient, then the preparation. Returns where the name starts and ends. */
+function readFood({ original, text, chars, skipped, result, doubt, mark, prepare, skip }, at, first) {
   // "1 packed cup". In "8 oz Gruyère, about 2 packed cups" it is part of what follows.
   const reached = chars[at]?.from ?? original.length
   for (const { from, to } of skipped) {
     const said = original.slice(from, to).trimEnd()
     if (from >= reached || !/packed/i.test(said)) continue
     result.marks.push({ part: 'preparation', start: from, end: from + said.length })
-    result.preparation = [result.preparation, said].filter(Boolean).join(', ')
+    prepare(said)
   }
   if (first && !result.also) at = skip(at, new RegExp(`^[\\s-]*(?:${containers.join('|')})s?(?= )`, 'i'))
   const next = skip(at, /^[\s,.-]*(?:\([^)]*\)\s*)?(?:of (?:the )?)?/i)
@@ -405,12 +400,12 @@ export function parseLine(original, { moved = false, ...brands } = {}) {
   const aside = text.slice(at, next).match(/\(((?!(?:or|plus|about|see|optional|approximately|an?|half|one|two|three|four)\b)[^)\d]*\p{L}{3}[^)\d]*)\)/iu)
   if (aside) {
     const from = at + text.slice(at).indexOf(aside[1])
-    result.preparation = [result.preparation, mark('preparation', from, from + aside[1].length)].filter(Boolean).join(', ')
+    prepare(mark('preparation', from, from + aside[1].length))
   }
   at = next
   const lead = text.slice(at).match(beforeIngredient)
   if (lead && lead[0].length < text.length - at && !/^[,;(]/.test(text.slice(at + lead[0].length))) {
-    result.preparation = [result.preparation, mark('preparation', at, at + lead[0].length)].filter(Boolean).join(', ')
+    prepare(mark('preparation', at, at + lead[0].length))
     at += lead[0].length
   }
   const rest = text.slice(at)
@@ -428,9 +423,12 @@ export function parseLine(original, { moved = false, ...brands } = {}) {
   result.ingredient = mark('ingredient', at, end)
   if (end < text.length) {
     const from = skip(end, /^[\s,;–—-]+/)
-    result.preparation = [result.preparation, mark('preparation', from, text.length)].filter(Boolean).join(', ')
+    prepare(mark('preparation', from, text.length))
   }
+  return { at, end }
+}
 
+function readBrand({ original, result }, brands) {
   const named = result.marks.find((m) => m.part === 'ingredient')
   const brand = named && findBrand(original, named.start, named.end, brands)
   if (brand) {
@@ -440,23 +438,28 @@ export function parseLine(original, { moved = false, ...brands } = {}) {
     result.ingredient = saidAs(result, 'ingredient')
     result.preparation = saidAs(result, 'preparation')
   }
+}
 
-  // "2 cups flour (300 g)": the writer's own weight, after the name.
+/** "2 cups flour (300 g)": the writer's own weight, after the name. */
+function readOwnWeight({ text, result, measureAt, skip }, end) {
   const tail = skip(end, /^\s*\(/)
   const own = tail > end && measureAt(tail)
   if (own && own.unitType === 'mass' && !own.quantity2 && allUnits[result.unit]?.type === 'volume' && !result.also && /^\s*\)/.test(text.slice(own.endIndex))) {
     result.also = { quantity: own.quantity, unit: own.unitOfMeasureID }
   }
+}
 
-  // 4. What could be read another way.
+/** Step 4: what could be read another way. */
+function findDoubts({ text, result, doubt, measureAt, skip }, at, end) {
+  const isMeasured = ['volume', 'mass'].includes(allUnits[result.unit]?.type)
   if (/\d(?!\d*(?:\.\d+)?(?:%| percent))/.test(result.ingredient)) doubt('number left over')
-  if (['volume', 'mass'].includes(allUnits[result.unit]?.type) && secondInWords.test(text.slice(at).replace(/\((?!plus)[^)]*\)/gi, ''))) doubt('two amounts')
+  if (isMeasured && secondInWords.test(text.slice(at).replace(/\((?!plus)[^)]*\)/gi, ''))) doubt('two amounts')
   const after = text.slice(end).replace(/^[\s,;(]+/, '')
   if (/\b(?:or|and\/or)\b/i.test(result.ingredient) || otherChoice.test(after)) doubt('a choice of ingredients')
   if (result.unit && !/half and half/i.test(result.ingredient) && /\s(?:and|with)\s|\s[&+]\s/i.test(result.ingredient)) doubt('more than one ingredient')
   if (new RegExp(`^(?:plus|and|\\+) (?:about )?${number}`, 'iu').test(after)) doubt('two amounts')
   if (new RegExp(`(?:^|[,;]\\s*|\\s)(?:plus|minus|less|\\+) (?:about )?(?:${number}|an? (?!${wordsToo})${unitWord})`, 'iu').test(text.slice(end).replace(/\([^)]*\)/g, ''))) doubt('two amounts')
-  const listed = ['volume', 'mass'].includes(allUnits[result.unit]?.type) && measureAt(skip(end, /^\s*[,;]\s*/))
+  const listed = isMeasured && measureAt(skip(end, /^\s*[,;]\s*/))
   if (listed && ['volume', 'mass'].includes(listed.unitType)) doubt('two amounts')
   if (/^(?:heaping|heaped|scant|generous|rounded)\b/i.test(after)) doubt('inexact measure')
   if ([...text.slice(0, at).matchAll(/(\d+)[/⁄](\d+)/g)].some(([, top, bottom]) => +top > +bottom)) doubt('two readings of the number')
@@ -465,7 +468,10 @@ export function parseLine(original, { moved = false, ...brands } = {}) {
   if (/\d,\d{1,2}(?!\d)/.test(text)) doubt('two readings of the number')
   if (!result.ingredient || /^(?:extra-large|large|medium|small)$/i.test(result.ingredient)) doubt('no ingredient found')
   if (result.quantity === 0) doubt(result.quantityMax ? 'inexact measure' : 'no amount')
-  // What cannot be true is not kept as an amount: "2-1 oz squares", "1 (0 oz) can".
+}
+
+/** What cannot be true is not kept as an amount: "2-1 oz squares", "1 (0 oz) can". */
+function dropImpossible({ result, doubt }) {
   if (result.quantityMax !== null && result.quantityMax < result.quantity) result.quantityMax = null
   for (const measure of ['size', 'also']) {
     if (result[measure] && !(result[measure].quantity > 0)) {
@@ -474,6 +480,32 @@ export function parseLine(original, { moved = false, ...brands } = {}) {
     }
   }
   for (const amount of ['quantity', 'quantityMax']) if (!Number.isFinite(result[amount] ?? 0)) result[amount] = null
+}
+
+/** `known` and `brand` are explained at findBrand(). */
+export function parseLine(original, { moved = false, ...brands } = {}) {
+  const line = startLine(original)
+  const { text, skipped, result, doubt, skip } = line
+  if (/^[^\d,]{1,60}:\s*$/.test(text) || /^for the [^\d,]{1,40}$/i.test(text.trim())) {
+    return { ...result, kind: 'section', ingredient: original.trim().replace(/:$/, '') }
+  }
+
+  const amount = readAmount(line)
+  if (result.quantity === null && !result.unit) {
+    const last = !moved && amountLast(original, brands)
+    if (last) return last
+    if (unplaced.test(text)) doubt('number left over')
+  }
+  let at = skip(amount.at, /^\s+or (?:more|less|so)\b/i)
+  const loosened = skipped.map(({ from, to }) => original.slice(from, to))
+  if (loosened.some((said) => loose.test(said))) doubt('inexact measure')
+
+  if (result.quantity !== null) at = readSize(line, at)
+  const food = readFood(line, at, amount.first)
+  readBrand(line, brands)
+  readOwnWeight(line, food.end)
+  findDoubts(line, food.at, food.end)
+  dropImpossible(line)
   result.marks.sort((a, b) => a.start - b.start)
   return result
 }

@@ -51,6 +51,38 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
     if (pass) one.leave?.(pass).catch(() => {}) // Offline: the user can end it at the service.
   }
 
+  /** Syncs with `one` the way `plan` says. Null when another tab changed something meanwhile. */
+  const reach = (one, { what, old }, missing) =>
+    alone(async () => {
+      // While we waited, another tab may have moved or disconnected.
+      const latest = (await load()).drive
+      if (latest?.device !== drive?.device || latest?.file !== drive?.file) return null
+      // A tab that slept may wake after the time is up.
+      for (const each of what === 'move' ? [service, one] : [one]) if (!each.pass()) throw new SignedOut(each.id)
+      // Friends links cannot come along.
+      if (what === 'move' && service.sharing) for (const id of Object.keys((await load()).shares)) await stopShare(service, service.pass(), id)
+      if (what === 'move') return moveOnce({ service, pass: service.pass() }, { service: one, pass: one.pass() }, { missing, old, inTurn })
+      const options = { missing, inTurn, follow: what === 'follow', stay: what === 'stay' }
+      const first = await syncOnce(one, one.pass(), options)
+      // They came back to where this device still is.
+      const came = what === 'follow' && first.moved === drive?.service
+      if (came && first.to === drive.file && signedIn) return syncOnce(service, pass, { missing, inTurn, stay: true })
+      return came ? { ...first, elsewhere: true } : first
+    })
+  /** Brings friends links and fonts up to date. Returns the books whose link is gone. */
+  const tellFriends = (one, { after, sheet, fontTrouble }) =>
+    alone(async () => {
+      // Disconnected or moved in another tab.
+      const latest = (await load()).drive
+      if (latest?.service !== one.id || latest.moved || !(one.sharing || one.fonts)) return []
+      setBehind((n) => n + 1)
+      await after?.(one, one.pass())
+      const again = after && (await syncOnce(one, one.pass(), { inTurn }))
+      const gone = !one.sharing ? [] : await publish(one, one.pass(), { unsure: Object.keys((again?.sheet ?? sheet).badShares).length > 0 })
+      if (fontTrouble) throw fontTrouble
+      setBehind(0)
+      return gone
+    })
   /**
    * Does what was asked: { what, to }, where `what` is sync, connect, follow,
    * stay or move, and `to` the id of a service. `quiet`: nobody asked, so only say it
@@ -66,22 +98,7 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
     const one = serviceOf(to)
     let fontTrouble
     try {
-      const result = await alone(async () => {
-        // While we waited, another tab may have moved or disconnected.
-        const latest = (await load()).drive
-        if (latest?.device !== drive?.device || latest?.file !== drive?.file) return null
-        // A tab that slept may wake after the time is up.
-        for (const each of what === 'move' ? [service, one] : [one]) if (!each.pass()) throw new SignedOut(each.id)
-        // Friends links cannot come along.
-        if (what === 'move' && service.sharing) for (const id of Object.keys((await load()).shares)) await stopShare(service, service.pass(), id)
-        if (what === 'move') return moveOnce({ service, pass: service.pass() }, { service: one, pass: one.pass() }, { missing, old: plan.old, inTurn })
-        const options = { missing, inTurn, follow: what === 'follow', stay: what === 'stay' }
-        const first = await syncOnce(one, one.pass(), options)
-        // They came back to where this device still is.
-        const came = what === 'follow' && first.moved === drive?.service
-        if (came && first.to === drive.file && signedIn) return syncOnce(service, pass, { missing, inTurn, stay: true })
-        return came ? { ...first, elsewhere: true } : first
-      })
+      const result = await reach(one, plan, missing)
       // Before anything is shown, or a page in a new style would miss its font.
       if (one.fonts && result?.sheet) await alone(() => carryFonts(one, one.pass(), result.sheet)).catch((error) => (fontTrouble = error))
       if (!result) {
@@ -102,21 +119,12 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
       }
       setRefused(null)
       if (service && one !== service && (what !== 'move' || result.told)) letGo(service)
-      const stopped = await alone(async () => {
-        // Disconnected or moved in another tab.
-        const latest = (await load()).drive
-        if (latest?.service !== one.id || latest.moved || !(one.sharing || one.fonts)) return []
-        setBehind((n) => n + 1)
-        await after?.(one, one.pass())
-        const again = after && (await syncOnce(one, one.pass(), { inTurn }))
-        const gone = !one.sharing ? [] : await publish(one, one.pass(), { unsure: Object.keys((again?.sheet ?? result.sheet).badShares).length > 0 })
-        if (fontTrouble) throw fontTrouble
-        setBehind(0)
-        return gone
-      }).finally(() => after && refresh())
-      if (stopped.length) await refresh()
-      if (stopped.length) fail(`The friends link to ${stopped.map((name) => `“${name}”`).join(', ')} no longer works, because its file is gone from your ${one.name}. You can make a new link.`)
-      if (stopped.length) return true
+      const stopped = await tellFriends(one, { after, sheet: result.sheet, fontTrouble }).finally(() => after && refresh())
+      if (stopped.length) {
+        await refresh()
+        fail(`The friends link to ${stopped.map((name) => `“${name}”`).join(', ')} no longer works, because its file is gone from your ${one.name}. You can make a new link.`)
+        return true
+      }
       if (instead) return tell(instead), true
       const said = outcome(result.count, one.name, quiet)
       const done = { connect: 'Connected.', follow: 'Connected.', stay: !service && 'Connected.', move: 'Moved.' }[what]
