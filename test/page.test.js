@@ -2,8 +2,9 @@
 //
 // Rules and pitfalls:
 // - Builds into a temporary folder so a test never touches dist/.
+import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, test } from 'vitest'
@@ -64,4 +65,22 @@ test('the large files for the book are kept from first use, not fetched at once'
   expect(worker).not.toMatch(/url:\s*"[^"]*\.(?:wasm|ttf|webp)"/)
   expect(worker).toContain('typst')
   expect(worker).toContain('clientsClaim')
+})
+
+test('no file is too large for Cloudflare', async () => {
+  const files = (await readdir(outDir, { recursive: true, withFileTypes: true })).filter((f) => f.isFile())
+  for (const { parentPath, name } of files) expect((await stat(join(parentPath, name))).size, name).toBeLessThan(25 * 1024 * 1024)
+})
+
+test('the security headers let the page run its own small script, and nothing else inside the page', async () => {
+  const headers = await readFile(join(outDir, '_headers'), 'utf8')
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(([, code]) => createHash('sha256').update(code).digest('base64'))
+  expect(headers.match(/'sha256-[^']+'/g)).toEqual(scripts.map((hash) => `'sha256-${hash}'`))
+  expect(headers).not.toContain("'unsafe-inline'")
+  // Typst and the photo reader make code while they run. Only in their workers may they.
+  expect(headers.split("'unsafe-eval'")).toHaveLength(2)
+  const files = (await readdir(join(outDir, 'assets'))).filter((name) => /worker/.test(name))
+  expect(files.length).toBeGreaterThan(1)
+  for (const name of files) expect(name).toMatch(/^worker-/) // as in the headers
+  for (const line of headers.split('\n')) expect(line.length).toBeLessThan(2000) // Cloudflare's limit
 })

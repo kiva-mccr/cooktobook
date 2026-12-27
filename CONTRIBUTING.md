@@ -11,7 +11,7 @@ npm run score     # how well real ingredient lines are read
 npm run previews  # make the sample pages again after changing the book's design
 ```
 
-Changes go through a pull request, with a test for anything new. Run `npm run format` first, because the checks fail on other layouts. Merging one updates the site.
+Changes go through a pull request, with a test for anything new. Run `npm run format` first, because the checks fail on other layouts. Merging one updates the site: Cloudflare builds it and serves it as `wrangler.jsonc` says, with the security headers in `public/_headers`.
 
 ## Where things are
 
@@ -29,4 +29,4 @@ Edit [weights.json](src/engine/weights.json): one ingredient per line, with its 
 
 ## Online storage
 
-Each service only shows up when the site is built with its id: `VITE_DROPBOX_APP_KEY` (a Dropbox app key), `VITE_GOOGLE_CLIENT_ID` (a Google OAuth client id) or `VITE_ONEDRIVE_CLIENT_ID` (a Microsoft application id). These are public, so they are in `.env.production`, which the tests do not read. Never add a secret. To add a service, start with `src/app/services.js`.
+Each service only shows up when the site is built with its id: `VITE_DROPBOX_APP_KEY` (a Dropbox app key), `VITE_GOOGLE_CLIENT_ID` (a Google OAuth client id) or `VITE_ONEDRIVE_CLIENT_ID` (a Microsoft application id). These are public, so they are in `.env.production`, which the tests do not read. Never add a secret. The service's addresses must also be in `public/_headers`. To add a service, start with `src/app/services.js`.

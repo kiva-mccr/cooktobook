@@ -4,5 +4,5 @@ Downloads Typst (the typesetting tool) and says how far it is.
 
 ## Rules and pitfalls
 
-- The site sends the file compressed, about 11 MB, but the browser counts it unpacked. So progress is a share of the whole, never megabytes.
-- __TYPST_BYTES__ is filled in by vite.config.js.
+- Typst is packed when the site is built (see vite.config.js) and unpacked here, because Cloudflare takes no file over 25 MB.
+- __TYPST_BYTES__, its packed size, is filled in by vite.config.js.

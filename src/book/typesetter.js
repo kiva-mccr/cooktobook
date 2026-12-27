@@ -1,5 +1,5 @@
 // Notes: typesetter.js.md
-import wasm from '@myriaddreamin/typst-ts-web-compiler/pkg/typst_ts_web_compiler_bg.wasm?url'
+import wasm from '../../node_modules/@myriaddreamin/typst-ts-web-compiler/pkg/typst_ts_web_compiler_bg.wasm.gz?url'
 
 export async function download(url, onBytes = () => {}) {
   const response = await fetch(url)
@@ -30,7 +30,10 @@ export async function keeperReady(workers = globalThis.navigator?.serviceWorker)
 }
 
 /** `onProgress` gets a share between 0 and 1. */
-export const downloadTypst = (onProgress = () => {}) => download(wasm, (bytes) => onProgress(Math.min(1, bytes / __TYPST_BYTES__)))
+export async function downloadTypst(onProgress = () => {}) {
+  const packed = await download(wasm, (bytes) => onProgress(Math.min(1, bytes / __TYPST_BYTES__)))
+  return new Uint8Array(await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+}
 
 /** Whether it is already on this device. */
 export const haveTypst = async () => Boolean(await globalThis.caches?.match(wasm).catch(() => false))
