@@ -59,7 +59,7 @@ async function allow(answer = {}) {
 async function ask() {
   went = null
   open()
-  await follow('Keep them in more places')
+  await follow('Kept on this device only')
   await press('Connect OneDrive')
   await leaves()
 }
@@ -89,7 +89,7 @@ test('connecting asks for our own folder only, and the key goes to Microsoft Gra
     new Set(['graph.microsoft.com']),
   )
   expect(cloud.sent.every(({ cache }) => cache === 'no-store')).toBe(true)
-  await follow('Change')
+  await follow(/^Kept on this device and in/)
   expect((await screen.findByRole('link', { name: 'Open the spreadsheet' })).href).toBe('https://onedrive.live.com/open/AB12!file1')
 })
 

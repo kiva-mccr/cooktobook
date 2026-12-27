@@ -25,7 +25,7 @@ Crumbmark turns the recipes you type into a typeset cookbook, and adds the weigh
 
 ## Your recipes stay yours
 
-Recipes are kept in your browser, on your device. Nothing is uploaded unless you ask for it, and we never see them. But clearing your browser's data deletes them, so use **Save a backup** now and then. The backup file also moves your recipes to another device.
+Recipes are kept in your browser, on your device. Nothing is uploaded unless you ask for it, and we never see them. But clearing your browser's data deletes them, so save a backup now and then: tap **Kept on this device** at the end of your list. The backup file also moves your recipes to another device.
 
 To have them on all your devices, connect your own Dropbox with **Sync**. They then go to your Dropbox and nowhere else.
 

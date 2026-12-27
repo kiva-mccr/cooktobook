@@ -281,12 +281,41 @@ test('the list is by chapter, and can be searched by ingredient', async () => {
 test('opening a copy adds its recipes, and can be undone', async () => {
   open()
   const text = makeCopy({ records: [newRecord(makeRecipe({ title: 'Bread' }))], choices: noChoices })
-  await user.upload(await screen.findByLabelText('Open a backup'), new File([text], 'copy.json', { type: 'application/json' }))
-  await screen.findByText(/Backup opened: 1 added/)
+  await user.upload(await screen.findByLabelText('Restore a backup'), new File([text], 'copy.json', { type: 'application/json' }))
+  await screen.findByText(/Backup restored: 1 added/)
   await press('Undo')
   await screen.findByText('Add your first recipe')
-  await user.upload(await screen.findByLabelText('Open a backup'), new File(['no'], 'copy.json', { type: 'application/json' }))
+  await user.upload(await screen.findByLabelText('Restore a backup'), new File(['no'], 'copy.json', { type: 'application/json' }))
   await screen.findByText('This file is not a Crumbmark backup.')
+})
+
+test('the line at the end of the list leads to saving and restoring a backup', async () => {
+  await save({ records: [newRecord(makeRecipe({ title: 'Bread' }))] })
+  open()
+  await user.click(await screen.findByRole('link', { name: 'Kept on this device only' }))
+  // Without an online storage service, nothing is said about one.
+  await screen.findByRole('heading', { name: 'Where your recipes are kept' })
+  expect(screen.getAllByRole('heading').map((h) => h.textContent)).toEqual(['Where your recipes are kept', 'Backup file'])
+  let saved
+  vi.stubGlobal(
+    'URL',
+    class extends URL {
+      static createObjectURL = (blob) => ((saved = blob), 'blob:x')
+      static revokeObjectURL = () => {}
+    },
+  )
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  await press('Save a backup')
+  await waitFor(() => expect(click).toHaveBeenCalled())
+  await save({ gone: (await load()).records.map((r) => r.key) })
+  cleanup()
+  open('#places')
+  await user.upload(
+    await screen.findByLabelText('Restore a backup'),
+    new File([await saved.text()], 'copy.json', { type: 'application/json' }),
+  )
+  await screen.findByText(/Backup restored: 1 added/)
+  expect((await load()).records.map((r) => r.book.recipes[0].title)).toEqual(['Bread'])
 })
 
 test('a save that fails says so and loses nothing', async () => {

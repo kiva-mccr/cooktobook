@@ -7,7 +7,7 @@ import { byName, Chapters } from './chapters.jsx'
 import { Choice } from './choice.jsx'
 import { LookButton } from './look.jsx'
 import { counted, SelectBar } from './select.jsx'
-import { Moved, stateOf } from './sync.jsx'
+import { Moved, RestoreBackup } from './sync.jsx'
 import firstPage from './first-page.webp'
 
 /** The name of the open book. Tapping it lists the others, and what can be done with this one. */
@@ -151,7 +151,6 @@ export function Recipes({
   binder,
   onFiled,
   onForget,
-  onSaveCopy,
   onOpenCopy,
   onTakeOut,
   onDelete,
@@ -165,16 +164,6 @@ export function Recipes({
   const select = (keys) => (setOn(keys), setTimeout(() => find.current?.querySelector('button')?.focus()))
   const many = shelf.length > 1
   const isBook = many && here.id !== all.id
-  const open = (
-    <label class="btn plain">
-      {drive?.on ? 'Restore a backup' : 'Open a backup'}
-      <input
-        type="file"
-        accept=".json,application/json"
-        onChange={(e) => (e.target.files[0] && onOpenCopy(e.target.files[0]), (e.target.value = ''))}
-      />
-    </label>
-  )
   if (!everything.length && !many) {
     return (
       <div class="hello">
@@ -196,7 +185,7 @@ export function Recipes({
             </a>
           </div>
           <div class="row">
-            {open}
+            <RestoreBackup onOpen={onOpenCopy} />
             {drive && !drive.on && (
               <a class="btn plain" href="#places">
                 Connect your online storage
@@ -312,22 +301,10 @@ export function Recipes({
         />
       ) : (
         <div class="keep row split">
-          <p>
-            {many ? 'All your books are' : 'Your recipes are'} kept on this device{' '}
-            {drive?.on ? `and in your ${drive.service.name}. ${stateOf(drive)}` : 'only.'}
-          </p>
-          <div class="row">
-            {drive && (
-              <a class="btn" href="#places">
-                {drive.on ? 'Change' : 'Keep them in more places'}
-              </a>
-            )}
-            <button class="btn" onClick={onSaveCopy}>
-              Save a backup
-            </button>
-            {open}
-            <LookButton />
-          </div>
+          <a class="btn plain" href="#places">
+            Kept on this device {drive?.on ? `and in your ${drive.service.name}` : 'only'}
+          </a>
+          <LookButton />
         </div>
       )}
     </>

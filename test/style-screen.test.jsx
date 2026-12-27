@@ -352,9 +352,9 @@ test('undoing a backup keeps a style made since', async () => {
     color: '#1f3a68',
     units: { food: 'both', drink: 'both' },
   })
-  open('#recipes')
+  open('#places')
   const backup = new File([makeCopy({ ...(await load()), styles: [style('a', 'Copy')] })], 'b.json', { type: 'application/json' })
-  await user.upload(await screen.findByLabelText('Open a backup'), backup)
+  await user.upload(await screen.findByLabelText('Restore a backup'), backup)
   await screen.findByText(/your book styles/)
   await save({ styles: [...(await load()).styles, style('c', 'Other tab')] })
   await press('Undo')

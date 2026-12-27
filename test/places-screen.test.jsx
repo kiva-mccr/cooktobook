@@ -68,7 +68,7 @@ async function allow(scope) {
 }
 async function connect() {
   open()
-  await follow('Keep them in more places')
+  await follow('Kept on this device only')
   await press('Connect Dropbox')
   await allow()
   await screen.findByText(/^Connected\. Your recipes are in your Dropbox\./)
@@ -76,7 +76,7 @@ async function connect() {
 
 test('connecting to Dropbox asks for our own folder only, and stays connected', async () => {
   open()
-  await follow('Keep them in more places')
+  await follow('Kept on this device only')
   await press('Connect Dropbox')
   await waitFor(() => expect(went).toBeTruthy())
   expect(went.origin + went.pathname).toBe('https://dropbox.com/oauth2/authorize')
@@ -118,7 +118,7 @@ test('Sync in the top bar leads to the services until one is connected', async (
 test('while syncing, a backup is restored: deleted recipes come back everywhere, newer ones stay', async () => {
   await add('Tea')
   open()
-  await screen.findByText('Open a backup')
+  await screen.findByRole('link', { name: 'Kept on this device only' })
   await connect()
   open()
   await screen.findByRole('button', { name: 'Synced' })
@@ -140,8 +140,10 @@ test('while syncing, a backup is restored: deleted recipes come back everywhere,
     { timeout: 10000 },
   )
   await screen.findByRole('button', { name: 'Synced' })
+  await follow('Kept on this device and in your Dropbox')
   await user.upload(await screen.findByLabelText('Restore a backup'), backup)
   await screen.findByText('Backup restored: 1 added, 1 left alone because yours is newer.')
+  await user.click(screen.getByRole('link', { name: /^Back to/ }))
   // By itself it would wait until ten seconds after the last sync.
   await press('Sync now, 1 waiting')
   await waitFor(() => expect(dropbox.tab('Recipes').flat()).toContain('Tea'))
@@ -151,7 +153,7 @@ test('while syncing, a backup is restored: deleted recipes come back everywhere,
 
 test('refusing, a code from elsewhere, and too little permission change nothing', async () => {
   open()
-  await follow('Keep them in more places')
+  await follow('Kept on this device only')
   await press('Connect Dropbox')
   await waitFor(() => expect(went).toBeTruthy())
   dropbox.codes.good = { scope: '' }
@@ -160,14 +162,14 @@ test('refusing, a code from elsewhere, and too little permission change nothing'
   await screen.findByText(/on this device only/)
   expect(dropbox.calls).toEqual([])
 
-  await follow('Keep them in more places')
+  await follow('Kept on this device only')
   await press('Connect Dropbox')
   await waitFor(() => expect(went).toBeTruthy())
   open(`/?error=access_denied&state=${went.searchParams.get('state')}`)
   await screen.findByText('Nothing was changed.')
   went = null
 
-  await follow('Keep them in more places')
+  await follow('Kept on this device only')
   await press('Connect Dropbox')
   await allow('account_info.read')
   await screen.findByText(/did not give Crumbmark permission/)
@@ -176,10 +178,10 @@ test('refusing, a code from elsewhere, and too little permission change nothing'
 
 test('moving from Google Drive to Dropbox, and back again', async () => {
   open()
-  await follow('Keep them in more places')
+  await follow('Kept on this device only')
   await press('Connect Google Drive')
   await screen.findByText(/^Connected\. Your recipes are in your Google Drive/)
-  await follow('Change')
+  await follow(/^Kept on this device and in/)
   await press('Move to Dropbox')
   await screen.findByText(/your other devices will ask to connect there too/)
   await press('Cancel')
@@ -190,7 +192,7 @@ test('moving from Google Drive to Dropbox, and back again', async () => {
   expect((await load()).drive.service).toBe('dropbox')
   expect(google.tab('Settings').find((row) => row[0] === 'moved')).toBeTruthy()
 
-  await follow('Change')
+  await follow(/^Kept on this device and in/)
   await press('Move to Google Drive')
   await press('Move')
   await screen.findByText(/^Moved\. Your recipes are in your Google Drive\./)
@@ -255,7 +257,7 @@ test('when Dropbox was ended from outside, one tap signs in again', async () => 
 
 test('disconnecting ends the permission and keeps the recipes', async () => {
   await connect()
-  await follow('Change')
+  await follow(/^Kept on this device and in/)
   await press('Disconnect')
   await screen.findByText(/^Disconnected\./)
   await waitFor(() => expect(dropbox.revoked).toEqual(['pass']))
@@ -272,7 +274,7 @@ test('following away from Dropbox, then disconnecting, leaves no key to Dropbox 
   await screen.findByText('Another device moved your recipes to Google Drive.', undefined, { timeout: 10000 })
   await press('Connect Google Drive')
   await screen.findByText(/^Connected\./)
-  await follow('Change')
+  await follow(/^Kept on this device and in/)
   await press('Disconnect')
   await screen.findByText(/^Disconnected\./)
   expect(localStorage.getItem('dropbox pass')).toBe(null)
@@ -282,7 +284,7 @@ test('moving from a Dropbox that ended the connection: goes on, or says what to 
   await connect()
   localStorage.removeItem('dropbox pass')
   open()
-  await follow('Change')
+  await follow(/^Kept on this device and in/)
   await press('Move to Google Drive')
   await press('Move')
   await allow()
@@ -302,7 +304,7 @@ test('tapping Sync after the file was replaced and moved says something', async 
 
 test('disconnecting in one tab while a sync waits in another', async () => {
   await connect()
-  await follow('Change')
+  await follow(/^Kept on this device and in/)
   await press('Move to Google Drive')
   await press('Move')
   await screen.findByText(/^Moved\./)
@@ -326,7 +328,7 @@ test('a connect that is turned away leaves no key behind', async () => {
   localStorage.clear()
   await save({ drive: null })
   open()
-  await follow('Keep them in more places')
+  await follow('Kept on this device only')
   await press('Connect Dropbox')
   await allow()
   await screen.findByText(/have moved from there/)
@@ -338,7 +340,7 @@ test('without a connection, a spreadsheet that was left can be used again', asyn
   moveElsewhere()
   await save({ drive: null })
   open()
-  await follow('Keep them in more places')
+  await follow('Kept on this device only')
   await press('Connect Dropbox')
   await screen.findByText(/have moved from there to Google Drive/)
   await waitFor(() => expect(dropbox.revoked).toEqual(['pass']))
@@ -352,14 +354,14 @@ test('without a connection, a spreadsheet that was left can be used again', asyn
 
 test('when the old place could not be told, it is said so, and told later', async () => {
   await connect()
-  await follow('Change')
+  await follow(/^Kept on this device and in/)
   await press('Move to Google Drive')
   google.after = () => {
     dropbox.fail = () => 'offline'
   }
   await press('Move')
   await screen.findByText(/^Moved\..*choose “Move here” on them too/)
-  await follow('Change')
+  await follow(/^Kept on this device and in/)
   await screen.findByText(/^Dropbox could not be told/)
   dropbox.fail = google.after = null
   await follow(/^Back to/)
