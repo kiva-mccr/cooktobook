@@ -57,3 +57,7 @@ test('every font the look names is loaded, so it works offline', () => {
   for (const name of named) expect(main).toContain(`@fontsource/${name.toLowerCase().replaceAll(' ', '-')}/`)
   expect(css).not.toMatch(/Newsreader|Plex/)
 })
+
+test('no rule for something else also changes a note, whose class is its kind', () => {
+  expect(css).not.toMatch(/^\s*\.(?:story|tip|warning)\b/m)
+})
