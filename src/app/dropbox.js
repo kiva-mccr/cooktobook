@@ -4,7 +4,8 @@ import { keeper } from './remember.js'
 import { busy, firstOurs, offline, Overtaken, SignedOut, Trouble, unlessMade } from './trouble.js'
 
 const clientId = import.meta.env.VITE_DROPBOX_APP_KEY ?? ''
-const path = '/CookToBook recipes.xlsx'
+const path = '/Crumbmark recipes.xlsx'
+const oldPath = '/CookToBook recipes.xlsx'
 const fontAt = (hash) => `/Fonts/${hash}.ttf`
 const shared = '/Shared with friends'
 const scopes = ['account_info.read', 'files.metadata.read', 'files.content.read', 'files.content.write', 'sharing.write']
@@ -84,16 +85,21 @@ export const dropbox = {
     const { fromExcel } = await excel()
     const get = async (at) => {
       const file = at && (await call(pass, 'filesDownload', { path: at }))
-      return file ? { file: file.id, rev: file.rev, ...(await fromExcel(file.fileBlob ?? file.fileBinary)) } : null
+      return file ? { file: file.id, rev: file.rev, at: file.path_lower, ...(await fromExcel(file.fileBlob ?? file.fileBinary)) } : null
     }
-    const found = (await get(known)) ?? (await get(path))
-    if (found) return found
-    // Renamed by the user, perhaps. Their other files here are left alone.
-    const { entries } = await call(pass, 'filesListFolder', { path: '' })
-    const files = entries
-      .filter((entry) => entry['.tag'] === 'file' && /\.xlsx$/i.test(entry.name))
-      .sort((a, b) => (a.server_modified < b.server_modified ? 1 : -1))
-    return firstOurs(files, ({ id }) => get(id))
+    const search = async () => {
+      // Renamed by the user, perhaps. Their other files here are left alone.
+      const { entries } = await call(pass, 'filesListFolder', { path: '' })
+      const files = entries
+        .filter((entry) => entry['.tag'] === 'file' && /\.xlsx$/i.test(entry.name))
+        .sort((a, b) => (a.server_modified < b.server_modified ? 1 : -1))
+      return firstOurs(files, ({ id }) => get(id))
+    }
+    const found = (await get(known)) ?? (await get(path)) ?? (await get(oldPath)) ?? (await search())
+    if (found?.at !== oldPath.toLowerCase()) return found
+    // The old name will do when this fails. Read it again, because another device may have written just before.
+    await call(pass, 'filesMoveV2', { from_path: found.file, to_path: path }).catch(() => {})
+    return get(found.file)
   },
   async make(pass) {
     const { toExcel } = await excel()

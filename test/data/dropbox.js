@@ -6,6 +6,7 @@
 // - `old` files were last written long ago.
 // - A shared file is plain text in `text`, and `links` are the links that work.
 //   Without an account, only a file with a link can be read.
+// - A file keeps its id when it is moved, but its version changes, as Dropbox says.
 // - A font file is plain bytes in `bytes`.
 // - It is not Dropbox. Only a real account shows that sign-in fits.
 import { createHash } from 'node:crypto'
@@ -31,11 +32,12 @@ export function makeDropbox(account = 'cook@example.com') {
     const cells = dropbox.tab(title)
     cells.slice(1).find((r) => find.every((text) => r.includes(text)))[cells[0].indexOf(heading)] = value
   }
-  const revOf = (file) => `rev${versionOf(file.tabs ?? file.text ?? [...file.bytes])}`
+  const revOf = (file) => `rev${versionOf([file.path, file.tabs ?? file.text ?? [...file.bytes]])}`
   const facts = (file) => ({
     id: file.id,
     name: file.path.split('/').at(-1),
     path_display: file.path,
+    path_lower: file.path.toLowerCase(),
     rev: revOf(file),
     server_modified: new Date(Date.now() - (file.old ? 7200000 : 0)).toISOString(),
     ...(file.text && { content_hash: sha(sha(file.text)).toString('hex') }),
@@ -92,6 +94,14 @@ export function makeDropbox(account = 'cook@example.com') {
       const file = at(JSON.parse(body).path)
       if (!file) return refuse('path_lookup/not_found')
       file.trashed = true
+      return reply({ metadata: facts(file) })
+    }
+    if (pathname === '/2/files/move_v2') {
+      const { from_path, to_path } = JSON.parse(body)
+      const file = at(from_path)
+      if (!file) return refuse('from_lookup/not_found')
+      if (at(to_path)) return refuse('to/conflict/file')
+      file.path = to_path
       return reply({ metadata: facts(file) })
     }
     const sent = JSON.parse(headers['Dropbox-API-Arg'])
