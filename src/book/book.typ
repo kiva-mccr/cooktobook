@@ -114,6 +114,17 @@
       grid(columns: (auto, 1fr), gutter: 7pt, warning-sign, named("Warning", run(n.text))))
   }
 }
+// What changes in the oven for a batch, under the baking step.
+#let baking(b) = {
+  set text(size: s.noteSize * 1pt)
+  block(width: 100%, breakable: false, stroke: rule, inset: (x: 7.5pt, y: 6pt), {
+    strong(b.title)
+    if "text" in b { [ #b.text] } else {
+      block(above: 0.6em, grid(columns: (auto, 1fr), column-gutter: 10pt, row-gutter: 0.8em, ..b.rows.map(((name, said)) => (label(name, size: s.labelSize * 1pt - 0.75pt) + box(width: 0pt, hide[x]), said)).flatten()))
+    }
+  })
+}
+#let baking-on(r, id) = { let b = r.at("baking", default: none); if b != none and b.on == id { b } }
 #let notes-on(r, id) = r.notes.filter(n => n.on == id)
 
 // Page numbers, footer, and the name on a continued page
@@ -264,7 +275,7 @@
   }
 
   let notes = notes-on(r, none)
-  let written(step) = step.text + notes-on(r, step.id).map(n => "\n" + n.text).join("")
+  let written(step) = step.text + (if baking-on(r, step.id) != none { "\n" * 6 }) + notes-on(r, step.id).map(n => "\n" + n.text).join("")
   let step-stays = if notes.len() > 0 { () } else { stays(r.steps.map(written), r.source) }
   if r.steps.len() > 0 { heading-line("Method", air) }
   let section = ""
@@ -272,10 +283,12 @@
     if step.section != section { section-line(step.section, air) }
     section = step.section
     let notes = notes-on(r, step.id)
-    keep-together(width: reading-width, below: 1.02em * air, sticky: n in step-stays, short: notes.len() == 0 and is-short(step.text, 400),
+    let oven = baking-on(r, step.id)
+    keep-together(width: reading-width, below: 1.02em * air, sticky: n in step-stays, short: notes.len() == 0 and oven == none and is-short(step.text, 400),
       grid(columns: (if s.steps == "circles" { 24pt } else { 20pt }, 1fr), step-number(n), {
         run(step.text)
         for n in notes { block(above: 0.68em, note(n)) }
+        if oven != none { block(above: 0.68em, baking(oven)) }
       }))
   }
 

@@ -209,3 +209,40 @@ export function withMetric(text, show, scale) {
   }
   return shown + text.slice(at)
 }
+
+const named = /(?<!\b(?:dutch|fryer) )\boven\b|\bbak(?:es?|ing)\b|\broast(?:ing)?\b|\bpreheat/i
+const elsewhere = /\b(?:air[ -]?fry\w*|grill|griddle|electric skillet|smoker|microwave|sugar|syrup|candy|caramel|saucepan|oil)\b/i
+const ofCenter = /\b(?:intern\w*|interior|inside|cent(?:er|re)|thermometer|registers?|reads?)\b/i
+/**
+ * The one oven temperature in a recipe's steps, such as "350°F" or "325–350°F".
+ * Null when there is none, or when any other number may be a second one, such as
+ * "then drop it to 325" or "(325 for glass pans)".
+ */
+export function ovenIn(texts) {
+  const scale = scaleOf(texts)
+  const found = new Map()
+  let others = texts.some((text) => /\b(?:lower|reduce|decrease|drop|increase|raise|turn(?: it)? (?:up|down))\b[^.]*(?:\b(?:oven|temp\w*)\b|\bby \d+ ?(?:°|deg))/i.test(text))
+  for (const text of texts) {
+    let left = text
+    for (const { start, end, values, unit, isOven } of temperaturesIn(text)) {
+      const sentence = `${text.slice(0, start).split(/[.;!?]\s+(?=[A-Z])|\n/).at(-1)}${text.slice(end).split(/[.;!?]\s/)[0]}`
+      left = left.slice(0, start) + ' '.repeat(end - start) + left.slice(end)
+      const is = unit ?? (values[0] >= 275 ? 'F' : scale)
+      // Lower than any baking, such as the center of a roast or a warm place to rise
+      if (values.at(-1) < (is === 'C' ? 105 : 220) && !(isOven && named.test(sentence) && is === 'C')) {
+        if (values.at(-1) >= 200 && !ofCenter.test(sentence)) others = true
+        continue
+      }
+      if (!is || !isOven || !named.test(sentence) || elsewhere.test(sentence)) others = true
+      else found.set(`${values.join('–')}°${is}`, { is, value: values[0], isRange: values.length > 1 })
+    }
+    const loose = [...left.matchAll(/(?<![\d.,/$])([1-5]\d[05])(?![\d/]|[.,]\d|\s?(?:g|gr|grams?|ml|cal\w*|w|watts?|°?\s?F?\s?(?:in the|internal))\b)/g)].map(([, n]) => Number(n))
+    if (loose.some((n) => n >= (scale === 'C' ? 110 : 225) && ![...found.values()].some((one) => one.value === n))) others = true
+  }
+  const all = [...found]
+  // A recipe often says it twice: "350°F (180°C)"
+  const isSame = all.length === 2 && all[0][1].is !== all[1][1].is && all.every(([, one]) => !one.isRange) && close(...all.map(([, { is, value }]) => (is === 'C' ? value : toC(value))))
+  if (others || !all.length || (all.length > 1 && !isSame)) return null
+  const [text, { is, value }] = all[0]
+  return value < (is === 'C' ? 105 : 220) ? null : text
+}

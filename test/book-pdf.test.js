@@ -242,6 +242,14 @@ test.each(['kitchen-legible', 'editorial'])('a scaled recipe prints on its own p
   expect(whole[0].text).not.toContain('batch')
 })
 
+test.each(['kitchen-legible', 'editorial'])('a batch prints what changes in the oven, under the baking step: %s', async (style) => {
+  const loaf = sampleBook([{ title: 'Loaf', ingredients: '1 lb chicken', steps: 'Mix.\nBake at 350 for 40 minutes.\nCool.' }])
+  const [page, ...more] = await print({ style, batch: 2 }, loaf)
+  expect(more).toHaveLength(0)
+  expect(page.text).toMatch(/40 minutes\..*Baking this bigger batch.*Oven.*350°F, the same.*Pans.*Twice as many.*Time.*40 min.*One pan.*25°F.*Safe.*165°F.*Cool/is)
+  expect((await print({ style }, loaf)).map((p) => p.text).join()).not.toContain('Baking this')
+})
+
 test('swaps print under their line, and a linked recipe says where it is', async () => {
   const book = wholeBook(findLinks([
     ['p', { title: 'Pancakes', category: 'Breakfast', ingredients: '2 cups buttermilk\nor 2 cups milk + 1 1/2 tbsp lemon juice\nor make Quick buttermilk\n1 egg\nor make Nothing' }],

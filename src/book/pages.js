@@ -32,8 +32,10 @@
 //   The index leaves swaps out.
 // - `batch` prints one recipe on its own, for that many batches. A book never
 //   holds scaled recipes, and nothing about batches may show in what a book
-//   prints: binder.js would take every sheet for changed.
+//   prints: binder.js would take every sheet for changed. So `baking`, the box
+//   under the baking step, is only there for a batch.
 import * as v from 'valibot'
+import { bakingFor } from '../engine/baking.js'
 import { scaleOf, withMetric } from '../engine/metric.js'
 import { formatMl, formatOz, isMetricPour, isPourUnit, toMl } from '../engine/pour.js'
 import { inOrder, isDrink, withSwaps } from '../engine/recipe.js'
@@ -169,6 +171,9 @@ export function batchLine(line, batch, { units = usualUnits, measures } = {}) {
 const batchNames = { 0.5: 'Half batch', 1.5: 'One and a half batches', 2: 'Double batch', 3: 'Triple batch' }
 export const batchName = (batch) => batchNames[batch] ?? `${formatNumber(batch)} × the recipe`
 export const batchNote = 'Only the ingredient list is scaled. Pan size, times and amounts in the method or notes are as first written.'
+/** What to do differently in the oven for a batch (see engine/baking.js), or null. */
+export const batchBaking = (recipe, steps, ingredients, batch, measured) =>
+  isDrink(recipe) ? null : bakingFor({ title: recipe.title, steps: inOrder(steps), ingredients: ingredients.filter((line) => !line.swap).map((line) => line.original) }, batch, measured)
 /** "2 × 24 cookies". What a cook typed here is too free to do sums with. */
 export const batchYield = (made, batch) => (batch === 1 || !made ? made : `${formatNumber(batch)} × ${made.replace(/^(?:About|Around|Approximately)\b/, (word) => word.toLowerCase())}`)
 
@@ -254,6 +259,10 @@ export function bookPages(book, options = {}) {
       .map((r) => {
         const ownNotes = book.notes.filter((n) => n.recipeId === r.id)
         const { measured, words, inLine } = wordsOf(r, [...rows(book.ingredients, r.id), ...rows(book.steps, r.id), ...ownNotes], settings.units)
+        const bakingOf = () => {
+          const baking = batchBaking(r, rows(book.steps, r.id), rows(book.ingredients, r.id), batch ?? 1, measured)
+          return baking && { baking }
+        }
         return {
           id: r.id,
           print: !only || only.recipes.includes(r.id),
@@ -263,6 +272,7 @@ export function bookPages(book, options = {}) {
           source: r.source,
           facts: [['Makes', batchYield(r.yield, batch ?? 1)], ['Prep', r.prepTime], ['Cook', r.cookTime]].filter(([, value]) => value).map(([name, value]) => [name, measured(value)]),
           ingredients: linesOf(r, inLine),
+          ...bakingOf(),
           steps: rows(book.steps, r.id).map(({ id, section, text }) => ({ id, section, text: words(text) })),
           notes: ownNotes.filter((n) => kinds.includes(n.kind)).map(({ on, kind, text }) => ({ on, kind, text: words(text) })),
         }

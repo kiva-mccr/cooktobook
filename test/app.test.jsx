@@ -388,6 +388,16 @@ test('the keyboard stays on the line after a choice', async () => {
   expect(document.activeElement.className).toContain('line')
 })
 
+test('a batch shows the oven, pans and time under the baking step', async () => {
+  await add('Loaf', '2 cups flour', { steps: 'Mix.\nBake at 350 for 40 minutes.\nCool.' })
+  open('#recipe/loaf')
+  await user.click(await screen.findByLabelText('2×'))
+  const box = (await screen.findByText('Baking this bigger batch')).closest('li')
+  expect(box.textContent).toMatch(/^Bake at 350°F.*Pans.*Twice as many.*Start checking at 40 min/)
+  await user.click(screen.getAllByLabelText('As written')[0])
+  expect(screen.queryByText('Baking this bigger batch')).toBe(null)
+})
+
 test('a batch changes the amounts shown and printed, never the recipe', async () => {
   vi.mocked(makePdf).mockResolvedValue(new Uint8Array([1]))
   URL.createObjectURL = vi.fn(() => 'blob:page')

@@ -6,7 +6,7 @@
 //   the recipe, so the heading above the ingredients names it too.
 import { Fragment } from 'preact'
 import { useState } from 'preact/hooks'
-import { batchLine, batchName, batchNote, batchYield, withFractions, wordsOf } from '../book/pages.js'
+import { batchBaking, batchLine, batchName, batchNote, batchYield, withFractions, wordsOf } from '../book/pages.js'
 import { from as opens, to as closes } from '../engine/metric.js'
 import { parseLine } from '../engine/parse-line.js'
 import { inOrder, isDrink, withSwaps } from '../engine/recipe.js'
@@ -28,6 +28,12 @@ const kinds = { story: 'Story', tip: 'Tip', warning: 'Warning' }
 const Words = ({ text }) => text.split(new RegExp(`[${opens}${closes}]`)).map((part, i) => (i % 2 ? <strong key={i} class="worked">{part}</strong> : part))
 const Amounts = ({ line }) => <><Words text={line.before} />{line.grams && <strong>{line.alone && /^$|\($/.test(line.before) ? '' : ' '}{line.grams}</strong>}<Words text={line.after} /></>
 export const NoteText = ({ note: { kind, text } }) => <>{kind !== 'story' && <><strong>{kinds[kind]}</strong>{' '}</>}<Words text={withFractions(text)} /></>
+const Baking = ({ baking: { title, text, rows } }) => (
+  <div class="bake">
+    <h3>{title}</h3>
+    {rows ? <dl>{rows.map(([name, said]) => <Fragment key={name}><dt>{name}</dt><dd><Words text={said} /></dd></Fragment>)}</dl> : <p>{text}</p>}
+  </div>
+)
 /** The title and the facts, for `batch` times the recipe. */
 export const Heading = ({ recipe, batch = 1, measured = (text) => text }) => (
   <>
@@ -109,6 +115,7 @@ export function Recipe({ book, from = [], look, binder, styles, wears, books, in
   })
   const heading = (rows, i) => rows[i].section && rows[i].section !== rows[i - 1]?.section && <li class="heading"><h3>{rows[i].section}</h3></li>
   const steps = inOrder(book.steps)
+  const baking = batchBaking(recipe, steps, book.ingredients, batch, measured)
   return (
     <>
       <div class="title"><Heading recipe={recipe} batch={batch} measured={measured} /></div>
@@ -141,6 +148,7 @@ export function Recipe({ book, from = [], look, binder, styles, wears, books, in
               <li key={step.id}>
                 <p><Words text={words(step.text)} /></p>
                 {notesOn(step.id)}
+                {baking?.on === step.id && <Baking baking={baking} />}
               </li>
             ))}
           </ol>

@@ -194,6 +194,13 @@ body:has(.act, .editing) .toast { bottom: auto; top: 12px; }
 .batch .btn.go { justify-self: start; }
 .check { width: fit-content; margin-top: 4px; font-size: 15px; }
 
+/* What changes in the oven for a batch */
+.bake { margin-top: 10px; padding: 14px 16px; border: 1.5px solid var(--edge); border-radius: 10px; background: var(--card); }
+.bake h3 { margin: 0 0 6px; }
+.bake dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 16px; margin: 0; }
+.bake dt { color: var(--soft); }
+.bake dd { margin: 0; }
+
 /* Typing a recipe */
 .form { display: grid; gap: 20px; }
 .field { display: grid; gap: 6px; font-weight: 500; align-content: start; }
