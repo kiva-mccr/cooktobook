@@ -36,6 +36,7 @@ Each step should leave something usable on its own.
 - [x] **Highlight the words:** slide across words, or tap the first and the last, then pick what they are. Words of one type join by themselves.
 - [x] **Sharing a recipe by link.** The recipe is inside the link, so there is no server.
 - [x] **Friends:** a link to a whole book that keeps up with it, and a page with your friends' books. There is no server: the copy is in the sharer's own Dropbox, and friends need no account. A link can also be pasted, because an iPhone opens links in Safari and not in the app on the home screen.
+- [x] **First screen with a finished page:** a picture of a printed recipe, and an example to look around in.
 - [ ] **Shared fixes:** ask once, then share ingredient matches anonymously. They only show which names to look up; weights still come from King Arthur or USDA. Build it just before opening to the public.
 - [ ] **Open it to the public.**
 

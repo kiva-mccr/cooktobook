@@ -8,6 +8,7 @@ import { Choice } from './choice.jsx'
 import { LookButton } from './look.jsx'
 import { counted, SelectBar } from './select.jsx'
 import { Moved, stateOf } from './sync.jsx'
+import firstPage from './first-page.webp'
 
 /** The name of the open book. Tapping it lists the others, and what can be done with this one. */
 function Switcher({ shelf, here, everything, sharing, alone, onOpen, onDeleteBook }) {
@@ -176,29 +177,37 @@ export function Recipes({
   )
   if (!everything.length && !many) {
     return (
-      <>
-        <h1>
-          Type a recipe.
-          <br />
-          Print a book.
-        </h1>
-        <p class="narrow">
-          Type your recipes the way you always write them. Cups and spoons get their weight in grams, ready for a book you can print.
-        </p>
-        <div class="row">
-          <a class="btn go" href="#add">
-            Add your first recipe
-          </a>
-          {open}
-          {drive && !drive.on && (
-            <a class="btn plain" href="#places">
-              Connect your online storage
+      <div class="hello">
+        <div class="say">
+          <h1>
+            Type a recipe.
+            <br />
+            Print a book.
+          </h1>
+          <p class="narrow">
+            Type your recipes the way you always write them. Cups and spoons get their weight in grams, ready for a book you can print.
+          </p>
+          <div class="row">
+            <a class="btn go" href="#add">
+              Add your first recipe
             </a>
-          )}
-          <LookButton />
+            <a class="btn" href="#example">
+              See an example
+            </a>
+          </div>
+          <div class="row">
+            {open}
+            {drive && !drive.on && (
+              <a class="btn plain" href="#places">
+                Connect your online storage
+              </a>
+            )}
+            <LookButton />
+          </div>
+          <p class="soft">Free, no account. Your recipes stay on this device.</p>
         </div>
-        <p class="soft">Free, no account. Your recipes stay on this device.</p>
-      </>
+        <img src={firstPage} width="640" height="828" alt="A printed page: banana bread, with grams beside the cups" />
+      </div>
     )
   }
   const text = wanted.trim().toLowerCase()

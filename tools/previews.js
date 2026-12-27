@@ -52,6 +52,17 @@ async function makeAll() {
         }
         await writeFile(`${folder}/${style}-${paper}-${binding}.webp`, await canvas.encode('webp', 80))
       }
+  // The page on the first screen.
+  const { exampleBook } = await vite.ssrLoadModule('/src/book/sample.js')
+  const doc = await getDocument({
+    data: await makePdf(exampleBook(), { only: { recipes: ['banana-bread'], contents: [], measuring: [], index: [] } }),
+    verbosity: 0,
+  }).promise
+  const page = await doc.getPage(1)
+  const viewport = page.getViewport({ scale: 640 / page.getViewport({ scale: 1 }).width })
+  const canvas = createCanvas(640, Math.round(viewport.height))
+  await page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport }).promise
+  await writeFile('src/app/first-page.webp', await canvas.encode('webp', 80))
   await mkdir('docs', { recursive: true })
   await writeFile('docs/pages.webp', await front.encode('webp', 80))
   await writeFile(`${folder}/design.txt`, `${await designHash()}\n`)

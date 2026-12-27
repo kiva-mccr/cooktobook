@@ -1,6 +1,6 @@
 # share.jsx
 
-Sharing one recipe by link: the page that makes the link, and the one a friend sees.
+Sharing one recipe by link: the page that makes the link, and the one a friend sees. Also the example of the first screen, which is looked at in the same way.
 
 ## Rules and pitfalls
 

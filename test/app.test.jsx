@@ -69,6 +69,21 @@ test('typing a first recipe, checking it and saving it', async () => {
   expect(localStorage.getItem('typing')).toBe(null)
 })
 
+test('a first visitor can look at an example, and nothing is saved until it is added', async () => {
+  open()
+  await screen.findByRole('img', { name: /printed page/ })
+  await follow('See an example')
+  await screen.findByRole('heading', { name: 'Banana bread' })
+  await screen.findByText('Grandpa always left these out.')
+  expect(screen.getByRole('link', { name: 'Back to Crumbmark' }).getAttribute('href')).toBe('#recipes')
+  expect((await load()).records).toEqual([])
+  await press('Add to my recipes')
+  await screen.findByText('Saved on this device.')
+  const [{ book }] = (await load()).records
+  expect(book.notes).toHaveLength(5)
+  expect(book.ingredients.filter((line) => line.status === 'flagged')).toEqual([])
+})
+
 test('numbered steps in a new recipe are not numbered twice, also after going back', async () => {
   open('#add')
   await type(/^Title/, 'Buns')

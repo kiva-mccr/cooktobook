@@ -36,3 +36,6 @@ export function bookOf(typed) {
   }
   return book
 }
+
+/** The recipe that a first visitor can look at. It says which salt, so that nothing in it asks for a choice. */
+export const exampleBook = () => bookOf([{ ...sampleRecipe, ingredients: sampleRecipe.ingredients.replace('tsp salt', 'tsp table salt') }])
