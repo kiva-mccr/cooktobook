@@ -82,7 +82,8 @@ const figure = /^[\d.,<]+\s*(?:k?cal\w*\b.*|m?c?g|%.*)?$/i
 /** "Sugar: 4g" and "150 calories each", but not "2 cups sugar". Some pages put "10g" above "Fat". */
 const isNutrition = (text, before = '') =>
   figure.test(text) ||
-  (nutrients.test(text) && (/\d/.test(text) ? !/\d\s*(?:cups?|c|tsp|tbsp|t)\b/i.test(text) : figure.test(before) && wordsIn(text) <= 3))
+  (nutrients.test(text) &&
+    (/\d/.test(text) ? !/\d\s*(?:cups?|c|tsp|tbsp|t)\b/i.test(text) : /^[\d.,<]+\s*(?:m?c?g|%)?$/i.test(before) && wordsIn(text) <= 3))
 // For screen readers, some pages say the unit twice: "10 minutes minutes".
 const once = (text) => text.replace(/\b((?:hour|hr|minute|min)s?)\s+(?:hour|hr|minute|min)s?\b/gi, '$1')
 const stepAlone = /^step\s*\d{1,2}\s*[.):]?$/i

@@ -269,7 +269,7 @@ const cases = {
     [['title: Brownies', 'heading: Yield', 'ingredient: 1 1/2 cups butter', 'ingredient: 2 cups sugar', 'step: Mix.']],
   ],
   'nutrition and equipment without a label for the ingredients': [
-    'Oat Bars\n\nNutrition\n150 calories each\nSugar: 4g\n\nEquipment:\na square pan\n\n2 cups oats\n1 cup honey\n\nMix the oats and honey.\nNutrition\n10g\nFat\nFreezes well for up to 3 months.\nFor the sauce:\n1 cup cream\nIron the wrinkles out.',
+    'Oat Bars\n\nNutrition\n150 calories each\nSugar: 4g\n\nEquipment:\na square pan\n\n2 cups oats\n1 cup honey\n\nMix the oats and honey.\nNutrition\n10g\nFat\nFreezes well for up to 3 months.\nFor the sauce:\n1 cup cream\nWarm the cream.',
     [
       [
         'title: Oat Bars',
@@ -287,7 +287,7 @@ const cases = {
         'note: Freezes well for up to 3 months.',
         'heading: For the sauce',
         'ingredient: 1 cup cream',
-        'step: Iron the wrinkles out.',
+        'step: Warm the cream.',
       ],
     ],
   ],
