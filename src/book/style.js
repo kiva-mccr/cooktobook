@@ -10,7 +10,12 @@ import warm from './styles/warm.json'
 // `weight` is what food is weighed in, and missing for grams. `oven` is for
 // temperatures and sizes, and missing for as written.
 export const usualUnits = { food: 'both', drink: 'both' }
-export const Units = v.strictObject({ food: v.picklist(['cups', 'grams', 'both']), drink: v.picklist(['oz', 'ml', 'both']), weight: v.optional(v.picklist(['oz'])), oven: v.optional(v.picklist(['metric', 'both'])) })
+export const Units = v.strictObject({
+  food: v.picklist(['cups', 'grams', 'both']),
+  drink: v.picklist(['oz', 'ml', 'both']),
+  weight: v.optional(v.picklist(['oz'])),
+  oven: v.optional(v.picklist(['metric', 'both'])),
+})
 
 const letters = { clear: kitchenLegible, classic: editorial, sturdy, old, warm, typed }
 const sizes = { small: -1, medium: 0, large: 1.5 }
@@ -33,7 +38,9 @@ export const OwnStyle = v.strictObject({
   weights: v.picklist(['bold', 'brackets']),
   color: v.pipe(v.string(), v.regex(/^#[0-9a-f]{6}$/)),
   units: Units,
-  font: v.optional(v.strictObject({ name: filled, family: filled, files: v.pipe(v.array(hash), v.minLength(1)), for: v.picklist(['titles', 'all']) })),
+  font: v.optional(
+    v.strictObject({ name: filled, family: filled, files: v.pipe(v.array(hash), v.minLength(1)), for: v.picklist(['titles', 'all']) }),
+  ),
 })
 export const Style = v.union([v.picklist(Object.keys(ready)), OwnStyle])
 
@@ -78,12 +85,21 @@ export function settingsOf(style) {
 const parts = (color) => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16))
 // How much a color stands out from white, from 1 to 21. The formula is WCAG's.
 function contrast(color) {
-  const [r, g, b] = parts(color).map((n) => n / 255).map((n) => (n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4))
+  const [r, g, b] = parts(color)
+    .map((n) => n / 255)
+    .map((n) => (n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4))
   return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05)
 }
 /** The color itself, or darker until it can be read on white paper. */
 export function readable(color) {
   let dark = color.toLowerCase()
-  while (contrast(dark) < 4.5) dark = `#${parts(dark).map((n) => Math.floor(n * 0.94).toString(16).padStart(2, '0')).join('')}`
+  while (contrast(dark) < 4.5)
+    dark = `#${parts(dark)
+      .map((n) =>
+        Math.floor(n * 0.94)
+          .toString(16)
+          .padStart(2, '0'),
+      )
+      .join('')}`
   return dark
 }

@@ -36,19 +36,25 @@ function valueOf(amount) {
   if (typed) {
     const stuck = !typed[1] && typed[2].length > 1
     const found = signOf(typed[2].slice(-1), typed[3])
-    return found && (stuck || typed[2].length === 1) ? { whole: Number(stuck ? typed[2].slice(0, -1) : (typed[1] ?? 0)), sign: found } : null
+    return found && (stuck || typed[2].length === 1)
+      ? { whole: Number(stuck ? typed[2].slice(0, -1) : (typed[1] ?? 0)), sign: found }
+      : null
   }
   return /^\d+$/.test(amount) ? { whole: Number(amount), sign: '' } : null
 }
 
 // "Warm cup of the stock" has lost its amount too.
-const lostInside = /(?<!\b(?:one|two|three|half|third|quarter|each|per|the|another|heaped|level|scant|generous|measuring))\s(?:cup|tsp|tbsp|teaspoon|tablespoon) of\b/i
+const lostInside =
+  /(?<!\b(?:one|two|three|half|third|quarter|each|per|the|another|heaped|level|scant|generous|measuring))\s(?:cup|tsp|tbsp|teaspoon|tablespoon) of\b/i
 
 // Small fractions further on that became something else: "11/4", "114" and "1³"
 // cups were 1¼ and 1¾, "/", "³" and "3" teaspoon were ¾. Plain numbers above 9
 // are asked about too, but for those that recipes do use, as in "16 tablespoons".
 const spoons = '(?:cup|tsp|tbsp|teaspoon|tablespoon)s?\\b'
-const squashed = new RegExp(`[¹²³⁴∛]|(?<![\\d/])\\d{2,}/[2348](?!\\d)|\\s/ ?${spoons}|(?<![\\d/.,])(?:(?!(?:10|15|16|20|24|30|32)\\b)\\d{2,} ?${spoons}|[2-9] (?:cup|teaspoon|tablespoon)\\b)`, 'i')
+const squashed = new RegExp(
+  `[¹²³⁴∛]|(?<![\\d/])\\d{2,}/[2348](?!\\d)|\\s/ ?${spoons}|(?<![\\d/.,])(?:(?!(?:10|15|16|20|24|30|32)\\b)\\d{2,} ?${spoons}|[2-9] (?:cup|teaspoon|tablespoon)\\b)`,
+  'i',
+)
 
 // "1.5 lb", "1,000 ml" and "12-15" are plain numbers, and "2. Stir" is a step.
 const plain = /^\d+(?:[.,]\d+)+(?![\d/])|^\d{1,2}[.)]\s/
@@ -60,7 +66,8 @@ const plain = /^\d+(?:[.,]\d+)+(?![\d/])|^\d{1,2}[.)]\s/
  */
 export function settle(raw, seen) {
   const text = tidy(raw)
-  const later = (rest) => new RegExp(`[${any}%]|(?:^|[^\\d])/\\d|\\d/(?!\\d)|\\bin(?:to)? [48]-inch`).test(rest) || lostInside.test(rest) || squashed.test(rest)
+  const later = (rest) =>
+    new RegExp(`[${any}%]|(?:^|[^\\d])/\\d|\\d/(?!\\d)|\\bin(?:to)? [48]-inch`).test(rest) || lostInside.test(rest) || squashed.test(rest)
   const number = text.match(plain)?.[0]
   if (number) return { text, ask: later(text.slice(number.length)) }
   const amount = text.match(start)?.[0] ?? ''
@@ -90,11 +97,17 @@ export function settle(raw, seen) {
   if (value && value.whole + (value.sign ? 0.5 : 0) <= 1 && /^\s*(?:cups|teaspoons|tablespoons)\b/i.test(rest)) ask = true
   if (value && value.whole > 9 && /^\s*(?:cups?|tsp|tbsp|teaspoons?|tablespoons?)\b/i.test(rest)) ask = true
   if (value && value.whole > 24 && /^\s*(?:lbs?|pounds?)\b/i.test(rest)) ask = true
-  return { text: value ? `${value.whole || ''}${value.sign}${/^\p{L}/u.test(rest) && !/^(?:k?g|[cdm]?l)\b/i.test(rest) ? ' ' : ''}${rest}` : text, ask }
+  return {
+    text: value ? `${value.whole || ''}${value.sign}${/^\p{L}/u.test(rest) && !/^(?:k?g|[cdm]?l)\b/i.test(rest) ? ' ' : ''}${rest}` : text,
+    ask,
+  }
 }
 
 /** Whether the only fraction of a line is at its start, where one can be tapped. */
-export const canTap = (text) => (maybeAmount(text) || lostAmount.test(text)) && !plain.test(text) && !new RegExp(`[${any}]`).test(text.slice((text.match(start)?.[0] ?? '').length))
+export const canTap = (text) =>
+  (maybeAmount(text) || lostAmount.test(text)) &&
+  !plain.test(text) &&
+  !new RegExp(`[${any}]`).test(text.slice((text.match(start)?.[0] ?? '').length))
 
 /**
  * Puts another fraction in a line: ("½ cup oil", "⅓") is "⅓ cup oil". A digit
@@ -120,7 +133,11 @@ export function inColumns(lines) {
       .filter((column) => {
         const last = column.at(-1)
         const size = Math.max(line.tall, last.tall)
-        return Math.min(right, last.box[2]) > Math.max(left, last.box[0]) && top - last.box[3] < size * 2.2 && Math.abs(left - last.box[0]) < size * 2.5
+        return (
+          Math.min(right, last.box[2]) > Math.max(left, last.box[0]) &&
+          top - last.box[3] < size * 2.2 &&
+          Math.abs(left - last.box[0]) < size * 2.5
+        )
       })
       .sort((a, b) => b.at(-1).box[3] - a.at(-1).box[3])[0]
     if (above) above.push(line)
@@ -147,9 +164,18 @@ function withAmounts(lines) {
     if (taken.has(line) || !new RegExp(`^[\\d${any}/., ]+$`).test(line.text) || !maybeAmount(line.text)) return line
     const middle = (line.box[1] + line.box[3]) / 2
     // "1" and "4-ounce can" are one amount, and so are "1" and "½ cup".
-    const goesWith = (l) => !maybeAmount(l.text) || /^\d+-\p{L}/u.test(l.text) || (/^\d$/.test(line.text) && new RegExp(`^[${any}]`).test(l.text))
+    const goesWith = (l) =>
+      !maybeAmount(l.text) || /^\d+-\p{L}/u.test(l.text) || (/^\d$/.test(line.text) && new RegExp(`^[${any}]`).test(l.text))
     const [next] = lines
-      .filter((l) => l !== line && l.box[0] > line.box[0] && l.box[0] - line.box[2] < line.tall * 4 && l.box[1] < middle && l.box[3] > middle && goesWith(l))
+      .filter(
+        (l) =>
+          l !== line &&
+          l.box[0] > line.box[0] &&
+          l.box[0] - line.box[2] < line.tall * 4 &&
+          l.box[1] < middle &&
+          l.box[3] > middle &&
+          goesWith(l),
+      )
       .sort((a, b) => a.box[0] - b.box[0])
     if (!next || taken.has(next)) return line
     taken.add(next)
@@ -163,14 +189,21 @@ function withAmounts(lines) {
 }
 
 // "addi-" and "tional" are one word, but "medium-" and "high" keep their dash.
-const joined = (a, b) => (/\p{L}-$/u.test(a) && /^\p{Ll}/u.test(b) ? (/\b(?:medium|low|high|extra|all|half|well|self|bite|inch|non|semi|old|one|two|three|four)-$/i.test(a) ? a + b : a.slice(0, -1) + b) : `${a} ${b}`)
+const joined = (a, b) =>
+  /\p{L}-$/u.test(a) && /^\p{Ll}/u.test(b)
+    ? /\b(?:medium|low|high|extra|all|half|well|self|bite|inch|non|semi|old|one|two|three|four)-$/i.test(a)
+      ? a + b
+      : a.slice(0, -1) + b
+    : `${a} ${b}`
 
 // A line that ran to the edge of its column goes on in the next one.
 function unbroken(column) {
   const left = Math.min(...column.map((l) => l.box[0]))
   // The usual room between two ingredients. A line that is closer, or set further
   // to the right, belongs to the one above.
-  const rooms = column.flatMap((l, i) => (i > 0 && maybeAmount(l.text) && maybeAmount(column[i - 1].text) ? [l.box[1] - column[i - 1].box[3]] : []))
+  const rooms = column.flatMap((l, i) =>
+    i > 0 && maybeAmount(l.text) && maybeAmount(column[i - 1].text) ? [l.box[1] - column[i - 1].box[3]] : [],
+  )
   const room = rooms.length ? Math.min(...rooms) : 0
   const out = []
   for (const line of column) {
@@ -185,9 +218,20 @@ function unbroken(column) {
     const goesOn = small || open || /,$/.test(before?.text ?? '')
     // "1 cup cream, or" goes on with an amount, and so may any step.
     const closes = /\([^)]*$/.test(before?.text ?? '') && /^[^(]*\)/.test(line.text)
-    const mayGoOn = closes || !maybeAmount(line.text) || (full && /^\d{1,2}[.)]\s/.test(before.text) && !plain.test(line.text)) || /\b(?:or|plus)$/.test(before?.text ?? '')
-    const under = near && small && (maybeAmount(before.text) || /^(?:or|for)\b/.test(line.text)) && (/^(?:or|for|to|with|plus|and)\b|^\(/.test(line.text) || line.box[0] - before.box[0] > line.tall * 0.5 || line.box[1] - last.box[3] < room - line.tall * 0.3)
-    if (((near && (full || open)) || under) && goesOn && mayGoOn && !lostAmount.test(line.text) || (near && closes)) Object.assign(before, { text: joined(before.text, line.text), of: [...before.of, ...line.of], last: line })
+    const mayGoOn =
+      closes ||
+      !maybeAmount(line.text) ||
+      (full && /^\d{1,2}[.)]\s/.test(before.text) && !plain.test(line.text)) ||
+      /\b(?:or|plus)$/.test(before?.text ?? '')
+    const under =
+      near &&
+      small &&
+      (maybeAmount(before.text) || /^(?:or|for)\b/.test(line.text)) &&
+      (/^(?:or|for|to|with|plus|and)\b|^\(/.test(line.text) ||
+        line.box[0] - before.box[0] > line.tall * 0.5 ||
+        line.box[1] - last.box[3] < room - line.tall * 0.3)
+    if ((((near && (full || open)) || under) && goesOn && mayGoOn && !lostAmount.test(line.text)) || (near && closes))
+      Object.assign(before, { text: joined(before.text, line.text), of: [...before.of, ...line.of], last: line })
     else out.push({ ...line, last: line })
   }
   return out
@@ -215,11 +259,14 @@ const timing = /^(?:[\p{L} ]+:\s*)?(?:about\s+)?(?:[\d½¼¾–-]+\s*(?:minutes?
 
 // The top of a phone's screen: the clock, the battery, a date and an address.
 const clock = /^\d{1,2}(?::\d{2}|\.\d{2}\s*[AP]M)(?:\s*[AP]M)?\W*\w?$/i
-const screen = /^(?:\d{1,3}\s?%|(?:https?:\/\/)?(?:[\w-]+\.)+(?:com|org|net|co|uk|ca|au|blog|recipes)(?:\/\S*)?|(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}(?:, \d{4})?)$/i
+const screen =
+  /^(?:\d{1,3}\s?%|(?:https?:\/\/)?(?:[\w-]+\.)+(?:com|org|net|co|uk|ca|au|blog|recipes)(?:\/\S*)?|(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}(?:, \d{4})?)$/i
 // What websites and apps put around a recipe.
-const extra = /★|^(?:time|rating)$|^(?:cuisine|keywords?|category|rating|calories)\b[:.]?(?:\s*\S+){0,4}$|^course:? (?:side|main|dessert|breakfast|lunch|dinner|snack|appeti[sz]er|soup|salad|drinks?)\b.{0,30}$|^step \d+\W*$/i
+const extra =
+  /★|^(?:time|rating)$|^(?:cuisine|keywords?|category|rating|calories)\b[:.]?(?:\s*\S+){0,4}$|^course:? (?:side|main|dessert|breakfast|lunch|dinner|snack|appeti[sz]er|soup|salad|drinks?)\b.{0,30}$|^step \d+\W*$/i
 const figures = /^nutrition(?:al)?(?: (?:facts?|information|info)| per .{1,20})?\W*$/i
-const figure = '(?:calories|carbohydrates|fat|cholesterol|sodium|potassium|fiber|sugar|protein|vitamin \\w|calcium|iron):?\\s*\\d+\\s*(?:k?cal|m?c?g|iu)\\b'
+const figure =
+  '(?:calories|carbohydrates|fat|cholesterol|sodium|potassium|fiber|sugar|protein|vitamin \\w|calcium|iron):?\\s*\\d+\\s*(?:k?cal|m?c?g|iu)\\b'
 const manyFigures = new RegExp(`\\b${figure}.*\\b${figure}|^calories.*\\d`, 'i')
 const label = /^(?:ingredients?|instructions?|directions?|method|preparation|steps?|notes?|tips?|nutrition.*)\W*$/i
 const servings = /^.{0,40}\b\d+(?: to \d+)? servings$/i
@@ -231,12 +278,14 @@ const beside = (a, b) => Math.min(a.box[3], b.box[3]) - Math.max(a.box[1], b.box
  * which has no title of its own. Returns the lines of a recipe.
  */
 export function sortPhoto(found, more = false) {
-  const lines = found.map((line, i) => {
-    const { text, ask } = settle(line.text, line.seen)
-    // The reader says itself that the amount is a guess.
-    const weak = maybeAmount(text) && !/^\d{1,2}[.)]\s/.test(text) && weakAmount(line.words ?? [], line.seen?.upper)
-    return { ...line, text, ask: ask || weak, of: [i] }
-  }).filter((line) => /\p{L}{2}|\d/u.test(line.text) || new RegExp(`[${any}]`).test(line.text))
+  const lines = found
+    .map((line, i) => {
+      const { text, ask } = settle(line.text, line.seen)
+      // The reader says itself that the amount is a guess.
+      const weak = maybeAmount(text) && !/^\d{1,2}[.)]\s/.test(text) && weakAmount(line.words ?? [], line.seen?.upper)
+      return { ...line, text, ask: ask || weak, of: [i] }
+    })
+    .filter((line) => /\p{L}{2}|\d/u.test(line.text) || new RegExp(`[${any}]`).test(line.text))
   const top = Math.min(...lines.map((line) => line.box[1]))
   const foot = Math.max(...lines.map((line) => line.box[3]))
   // What stands beside the clock belongs to the phone too, at the top of the screen.
@@ -249,8 +298,12 @@ export function sortPhoto(found, more = false) {
   const blocks = inColumns(whole)
   const mostly = Math.max(0, ...blocks.map((column) => column.length))
   // Not on the left when the amounts are whole. Then the photo is only a tight fit.
-  const tight = (column) => column.some((line) => line.box[0] < 5) && column.filter((line) => maybeAmount(line.text) && !plain.test(line.text)).length >= column.length / 3
-  const next = blocks.filter((column) => column.length < mostly && !tight(column) && column.filter((line) => line.cut).length > column.length / 2)
+  const tight = (column) =>
+    column.some((line) => line.box[0] < 5) &&
+    column.filter((line) => maybeAmount(line.text) && !plain.test(line.text)).length >= column.length / 3
+  const next = blocks.filter(
+    (column) => column.length < mostly && !tight(column) && column.filter((line) => line.cut).length > column.length / 2,
+  )
   const columns = blocks.filter((column) => !next.includes(column)).map(unbroken)
   if (!columns.length) return []
   const all = columns.flat()
@@ -259,47 +312,117 @@ export function sortPhoto(found, more = false) {
   // big lines further down. Without such a line, a person chooses.
   const usual = [...all].sort((a, b) => a.tall - b.tall)[Math.floor((all.length - 1) / 2)].tall
   const amounts = all.map((line, i) => (maybeAmount(line.text) && !plain.test(line.text) ? i : -1)).filter((i) => i >= 0)
-  const mayBe = (line, i) => /\p{L}{3}/u.test(line.text) && ![label, screen, extra].some((one) => one.test(line.text)) && (amounts.length || i < all.length / 3) && !maybeAmount(line.text) && !lostAmount.test(line.text) && line.tall > usual * 1.15 && amounts.filter((at) => at > i).length >= amounts.length / 2
+  const mayBe = (line, i) =>
+    /\p{L}{3}/u.test(line.text) &&
+    ![label, screen, extra].some((one) => one.test(line.text)) &&
+    (amounts.length || i < all.length / 3) &&
+    !maybeAmount(line.text) &&
+    !lostAmount.test(line.text) &&
+    line.tall > usual * 1.15 &&
+    amounts.filter((at) => at > i).length >= amounts.length / 2
   const biggest = Math.max(0, ...all.filter(mayBe).map((line) => line.tall))
   const from = more ? -1 : all.findIndex((line, i) => mayBe(line, i) && line.tall > biggest * 0.8)
   let to = from + 1
-  while (from >= 0 && all[to] && all[to].text.split(' ').length <= 8 && !label.test(all[to].text) && !/^(?:makes|serves|yield)\b/i.test(all[to].text) && all[to].tall > biggest * 0.8 && !maybeAmount(all[to].text) && all[to].box[1] - all[to - 1].box[3] < height(all[to])) to++
-  const title = all.slice(Math.max(from, 0), to).map((line) => line.text).join(' ')
-  const above = all.slice(0, Math.max(from, 0)).map(({ text, of }) => ({ kind: maybeAmount(text) && !/^\d{1,2}[.)]\s/.test(text) ? 'ingredient' : 'skip', text, of }))
-  const raw = [{ text: title || 'x', of: title ? all.slice(from, to).flatMap((line) => line.of) : [], level: 1, list: '', gap: false }, ...all.slice(to).map(({ text, of }) => ({ text, of, level: 0, list: '', gap: false }))]
-  const sorted = sortText(raw).flatMap((recipe) => recipe.lines).map((line, i) => (i > 0 && ['title', 'chapter'].includes(line.kind) ? { ...line, kind: 'heading' } : line))
+  while (
+    from >= 0 &&
+    all[to] &&
+    all[to].text.split(' ').length <= 8 &&
+    !label.test(all[to].text) &&
+    !/^(?:makes|serves|yield)\b/i.test(all[to].text) &&
+    all[to].tall > biggest * 0.8 &&
+    !maybeAmount(all[to].text) &&
+    all[to].box[1] - all[to - 1].box[3] < height(all[to])
+  )
+    to++
+  const title = all
+    .slice(Math.max(from, 0), to)
+    .map((line) => line.text)
+    .join(' ')
+  const above = all
+    .slice(0, Math.max(from, 0))
+    .map(({ text, of }) => ({ kind: maybeAmount(text) && !/^\d{1,2}[.)]\s/.test(text) ? 'ingredient' : 'skip', text, of }))
+  const raw = [
+    { text: title || 'x', of: title ? all.slice(from, to).flatMap((line) => line.of) : [], level: 1, list: '', gap: false },
+    ...all.slice(to).map(({ text, of }) => ({ text, of, level: 0, list: '', gap: false })),
+  ]
+  const sorted = sortText(raw)
+    .flatMap((recipe) => recipe.lines)
+    .map((line, i) => (i > 0 && ['title', 'chapter'].includes(line.kind) ? { ...line, kind: 'heading' } : line))
   // Below "Nutrition" come only figures, until the end of that column.
-  const food = new Set(columns.flatMap((column) => column.slice(column.findIndex((line) => figures.test(line.text)) >>> 0).flatMap((line) => line.of)))
+  const food = new Set(
+    columns.flatMap((column) => column.slice(column.findIndex((line) => figures.test(line.text)) >>> 0).flatMap((line) => line.of)),
+  )
   const isFigure = (line) => figures.test(line.text) || line.of?.some((one) => food.has(one)) || manyFigures.test(line.text)
   // What follows a "Tip:" in its own column belongs to it.
-  const tips = new Set(columns.filter(([first]) => /^(?:tips?|notes?)\b/i.test(first.text)).flatMap((column) => column.slice(1).filter((line) => !maybeAmount(line.text)).flatMap((line) => line.of)))
-  const first = sorted.findIndex((line) => line.kind === 'ingredient' && !isFigure(line) && maybeAmount(line.text) && !timing.test(line.text))
+  const tips = new Set(
+    columns
+      .filter(([first]) => /^(?:tips?|notes?)\b/i.test(first.text))
+      .flatMap((column) =>
+        column
+          .slice(1)
+          .filter((line) => !maybeAmount(line.text))
+          .flatMap((line) => line.of),
+      ),
+  )
+  const first = sorted.findIndex(
+    (line) => line.kind === 'ingredient' && !isFigure(line) && maybeAmount(line.text) && !timing.test(line.text),
+  )
   const big = new Set(all.filter((line) => line.tall > usual * 1.4).map((line) => line.of[0]))
   const isFood = (line) => line?.kind === 'ingredient'
   for (const [i, line] of sorted.entries()) {
     if (!['ingredient', 'step', 'heading', 'note'].includes(line.kind)) continue
     if (isFigure(line) || screen.test(line.text) || extra.test(line.text)) line.kind = 'skip'
-    else if (/^\d{1,3}$/.test(line.text) && !(sorted[i - 1]?.kind === 'ingredient' && isFood(sorted[i + 1]))) line.kind = 'skip' // the number of the page
+    else if (/^\d{1,3}$/.test(line.text) && !(sorted[i - 1]?.kind === 'ingredient' && isFood(sorted[i + 1])))
+      line.kind = 'skip' // the number of the page
     else if (line.of?.some((one) => tips.has(one)) || timing.test(line.text)) line.kind = 'note'
-    else if (i < first && line.kind === 'ingredient' && (/[.!]$/.test(line.text) || /^\p{Lu}[\p{L} ]{2,20}:\s*(?:\D+|.*\b(?:minutes?|mins?|hours?|hrs?)\b.*)$/iu.test(line.text))) line.kind = 'note'
-    else if (i > 0 && i < first && line.kind === 'step' && !cooking.test(line.text) && !/^\d/.test(all[to + i - 1]?.text ?? '')) line.kind = 'note'
+    else if (
+      i < first &&
+      line.kind === 'ingredient' &&
+      (/[.!]$/.test(line.text) || /^\p{Lu}[\p{L} ]{2,20}:\s*(?:\D+|.*\b(?:minutes?|mins?|hours?|hrs?)\b.*)$/iu.test(line.text))
+    )
+      line.kind = 'note'
+    else if (i > 0 && i < first && line.kind === 'step' && !cooking.test(line.text) && !/^\d/.test(all[to + i - 1]?.text ?? ''))
+      line.kind = 'note'
     else if (servings.test(line.text)) line.kind = 'yield'
     else if (lostAmount.test(line.text)) line.kind = 'ingredient'
     else if (/^adapted by /i.test(line.text)) line.kind = 'source'
-    else if (['ingredient', 'step'].includes(line.kind) && big.has(line.of?.[0]) && !maybeAmount(line.text) && line.text.split(' ').length <= 4 && !/\.$/.test(line.text)) line.kind = 'heading'
+    else if (
+      ['ingredient', 'step'].includes(line.kind) &&
+      big.has(line.of?.[0]) &&
+      !maybeAmount(line.text) &&
+      line.text.split(' ').length <= 4 &&
+      !/\.$/.test(line.text)
+    )
+      line.kind = 'heading'
   }
   // The name of the book at the foot of the page.
   const end = sorted.at(-1)
   const loud = sorted.filter((line) => line.kind === 'step' && !/\p{Ll}/u.test(line.text)).length
-  if (end?.kind === 'step' && loud === 1 && sorted.some((line) => line.kind === 'step' && line !== end) && /^[^\p{Ll}\d.]{8,60}$/u.test(end.text)) end.kind = 'skip'
+  if (
+    end?.kind === 'step' &&
+    loud === 1 &&
+    sorted.some((line) => line.kind === 'step' && line !== end) &&
+    /^[^\p{Ll}\d.]{8,60}$/u.test(end.text)
+  )
+    end.kind = 'skip'
   // Without big letters, the title is the last short line above the amounts. What
   // else is there is not food: the buttons of a phone, or the top of the page.
   if (!title && !more) {
-    const start = sorted.slice(1, Math.max(1, sorted.findIndex((line) => line.kind === 'step' || (line.kind === 'ingredient' && maybeAmount(line.text))))).filter((line) => line.kind === 'ingredient')
+    const start = sorted
+      .slice(
+        1,
+        Math.max(
+          1,
+          sorted.findIndex((line) => line.kind === 'step' || (line.kind === 'ingredient' && maybeAmount(line.text))),
+        ),
+      )
+      .filter((line) => line.kind === 'ingredient')
     const name = start.findLast((line) => /^\p{Lu}[^:,]*\p{L}{3}[^:,]*$/u.test(line.text))
     for (const line of start) line.kind = line === name ? 'title' : 'skip'
     if (name) sorted.splice(1, 0, ...sorted.splice(sorted.indexOf(name), 1))
   }
   const beyond = [...bar, ...next.flat()].map(({ text, of }) => ({ kind: 'skip', text, of }))
-  return [...sorted.slice(title ? 0 : 1), ...above, ...beyond].map((line) => (line.of?.some((i) => asked.has(i)) ? { ...line, ask: true } : line))
+  return [...sorted.slice(title ? 0 : 1), ...above, ...beyond].map((line) =>
+    line.of?.some((i) => asked.has(i)) ? { ...line, ask: true } : line,
+  )
 }

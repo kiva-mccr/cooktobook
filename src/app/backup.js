@@ -11,21 +11,55 @@ const filled = v.pipe(v.string(), v.nonEmpty())
 const Copy = v.object({
   app: v.literal('CookToBook'),
   version: v.number(),
-  records: v.array(v.strictObject({ key: filled, changed: v.pipe(v.string(), v.isoTimestamp()), books: v.fallback(v.optional(v.array(filled)), undefined), sorted: v.fallback(v.optional(v.pipe(v.string(), v.isoTimestamp())), undefined), book: v.any() })),
-  books: v.fallback(v.optional(v.array(v.fallback(v.nullable(v.strictObject({ id: filled, name: filled, changed: v.pipe(v.string(), v.isoTimestamp()) })), null)), []), []),
+  records: v.array(
+    v.strictObject({
+      key: filled,
+      changed: v.pipe(v.string(), v.isoTimestamp()),
+      books: v.fallback(v.optional(v.array(filled)), undefined),
+      sorted: v.fallback(v.optional(v.pipe(v.string(), v.isoTimestamp())), undefined),
+      book: v.any(),
+    }),
+  ),
+  books: v.fallback(
+    v.optional(
+      v.array(v.fallback(v.nullable(v.strictObject({ id: filled, name: filled, changed: v.pipe(v.string(), v.isoTimestamp()) })), null)),
+      [],
+    ),
+    [],
+  ),
   styles: v.fallback(v.optional(v.array(v.fallback(v.nullable(OwnStyle), null)), []), []),
-  friends: v.fallback(v.optional(v.record(v.pipe(v.string(), v.check((token) => addressOf(token) !== null)), v.literal(true))), {}),
+  friends: v.fallback(
+    v.optional(
+      v.record(
+        v.pipe(
+          v.string(),
+          v.check((token) => addressOf(token) !== null),
+        ),
+        v.literal(true),
+      ),
+    ),
+    {},
+  ),
   fonts: v.fallback(v.optional(v.record(filled, v.pipe(v.string(), v.base64())), {}), {}),
   binder: v.fallback(v.optional(Binder), undefined),
   binders: v.fallback(v.optional(v.record(v.string(), v.fallback(v.optional(Binder), undefined)), {}), {}),
   choices: v.strictObject({
     picks: v.record(v.string(), v.string()),
     brands: v.fallback(v.optional(v.record(v.string(), v.boolean())), undefined),
-    own: v.array(v.strictObject({ names: v.tuple([filled]), grams: v.pipe(v.number(), v.finite(), v.gtValue(0)), amount: v.literal(1), unit: v.literal('cup'), liquid: v.literal(true) })),
+    own: v.array(
+      v.strictObject({
+        names: v.tuple([filled]),
+        grams: v.pipe(v.number(), v.finite(), v.gtValue(0)),
+        amount: v.literal(1),
+        unit: v.literal('cup'),
+        liquid: v.literal(true),
+      }),
+    ),
   }),
 })
 
-export const makeCopy = ({ records, choices, books, binders, styles = [], friends = {}, fonts = {} }) => JSON.stringify({ app: 'CookToBook', version, records, choices, books, binders, styles, friends, fonts }, null, 1)
+export const makeCopy = ({ records, choices, books, binders, styles = [], friends = {}, fonts = {} }) =>
+  JSON.stringify({ app: 'CookToBook', version, records, choices, books, binders, styles, friends, fonts }, null, 1)
 
 export function readCopy(text) {
   let data
@@ -39,10 +73,19 @@ export function readCopy(text) {
   const { success, output } = v.safeParse(Copy, data)
   // One recipe that cannot be read never holds back the others.
   const seen = new Set()
-  const good = success ? output.records.filter(({ key, book }) => !seen.has(key) && seen.add(key) && !checkBook(book).length && book.recipes.length === 1) : []
+  const good = success
+    ? output.records.filter(({ key, book }) => !seen.has(key) && seen.add(key) && !checkBook(book).length && book.recipes.length === 1)
+    : []
   if (!success || (output.records.length && !good.length)) throw new Error('This backup is damaged, so nothing was changed.')
   const { binder, ...rest } = output
-  return { ...rest, books: output.books.filter(Boolean), styles: output.styles.filter(Boolean), binders: { ...(binder && { [first]: binder }), ...output.binders }, records: good, unread: output.records.length - good.length }
+  return {
+    ...rest,
+    books: output.books.filter(Boolean),
+    styles: output.styles.filter(Boolean),
+    binders: { ...(binder && { [first]: binder }), ...output.binders },
+    records: good,
+    unread: output.records.length - good.length,
+  }
 }
 
 export function rename(record, id) {
@@ -72,7 +115,9 @@ export function mergeCopy(copy, { records, choices, books, binders = {}, styles 
     if (newer || sorted) {
       const { books, sorted: _, ...text } = newer ? rename(record, idOf(own)) : own
       const mineOnly = (own.books ?? [first]).filter((id) => !copy.books.some((b) => b.id === id))
-      const place = sorted ? { books: [...new Set([...record.books, ...mineOnly])], sorted: record.sorted } : { ...(own.books && { books: own.books }), ...(own.sorted && { sorted: own.sorted }) }
+      const place = sorted
+        ? { books: [...new Set([...record.books, ...mineOnly])], sorted: record.sorted }
+        : { ...(own.books && { books: own.books }), ...(own.sorted && { sorted: own.sorted }) }
       changes.push({ ...text, ...place })
       count.updated++
     } else if (record.changed !== own.changed) count.kept++
@@ -103,7 +148,11 @@ export function mergeCopy(copy, { records, choices, books, binders = {}, styles 
     ...(newShelf && { books: shelf }),
     ...(Object.keys(copy.friends ?? {}).some((token) => !friends[token]) && { friends: { ...friends, ...copy.friends } }),
     ...(newer.length && { binders: Object.fromEntries(newer) }),
-    choices: { ...((copy.choices.brands ?? choices.brands) && { brands: { ...copy.choices.brands, ...choices.brands } }), picks: { ...copy.choices.picks, ...choices.picks }, own: [...choices.own, ...copy.choices.own.filter((entry) => !names.has(entry.names[0]))] },
+    choices: {
+      ...((copy.choices.brands ?? choices.brands) && { brands: { ...copy.choices.brands, ...choices.brands } }),
+      picks: { ...copy.choices.picks, ...choices.picks },
+      own: [...choices.own, ...copy.choices.own.filter((entry) => !names.has(entry.names[0]))],
+    },
     count,
   }
 }

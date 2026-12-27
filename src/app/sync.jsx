@@ -14,8 +14,21 @@ const alone = (work) => (navigator.locks ? navigator.locks.request('cooktobook d
 
 function outcome({ added, updated, removed, both, unread }, name, quiet) {
   const news = [added && `${added} added`, updated && `${updated} updated`, removed && `${removed} removed`].filter(Boolean).join(', ')
-  const clash = both.length === 1 ? `“${both[0]}” was changed in two places, so both versions are kept.` : both.length > 1 ? `${both.length} recipes were changed in two places, so both versions are kept.` : ''
-  return [news && `From your ${name}: ${news}.`, clash, unread.length > 0 && !quiet && `${unread.map((title) => `“${title}”`).join(', ')} cannot be read in the spreadsheet, and will not sync until you correct it there.`].filter(Boolean).join(' ')
+  const clash =
+    both.length === 1
+      ? `“${both[0]}” was changed in two places, so both versions are kept.`
+      : both.length > 1
+        ? `${both.length} recipes were changed in two places, so both versions are kept.`
+        : ''
+  return [
+    news && `From your ${name}: ${news}.`,
+    clash,
+    unread.length > 0 &&
+      !quiet &&
+      `${unread.map((title) => `“${title}”`).join(', ')} cannot be read in the spreadsheet, and will not sync until you correct it there.`,
+  ]
+    .filter(Boolean)
+    .join(' ')
 }
 
 /**
@@ -60,7 +73,8 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
       // A tab that slept may wake after the time is up.
       for (const each of what === 'move' ? [service, one] : [one]) if (!each.pass()) throw new SignedOut(each.id)
       // Friends links cannot come along.
-      if (what === 'move' && service.sharing) for (const id of Object.keys((await load()).shares)) await stopShare(service, service.pass(), id)
+      if (what === 'move' && service.sharing)
+        for (const id of Object.keys((await load()).shares)) await stopShare(service, service.pass(), id)
       if (what === 'move') return moveOnce({ service, pass: service.pass() }, { service: one, pass: one.pass() }, { missing, old, inTurn })
       const options = { missing, inTurn, follow: what === 'follow', stay: what === 'stay' }
       const first = await syncOnce(one, one.pass(), options)
@@ -111,7 +125,10 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
       if (result.many) return
       await refresh()
       if (result.moved) {
-        if (result.elsewhere) fail(`Your recipes are in another spreadsheet in ${nameOf(result.moved)} now. Disconnect here, then connect ${nameOf(result.moved)} with the account that your other device uses.`)
+        if (result.elsewhere)
+          fail(
+            `Your recipes are in another spreadsheet in ${nameOf(result.moved)} now. Disconnect here, then connect ${nameOf(result.moved)} with the account that your other device uses.`,
+          )
         else if (what !== 'sync') fail(`Your recipes have moved from there to ${nameOf(result.moved)}. Connect that instead.`)
         if (one !== service) letGo(one)
         if (!service) setRefused({ id: to, to: result.moved })
@@ -122,16 +139,24 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
       const stopped = await tellFriends(one, { after, sheet: result.sheet, fontTrouble }).finally(() => after && refresh())
       if (stopped.length) {
         await refresh()
-        fail(`The friends link to ${stopped.map((name) => `“${name}”`).join(', ')} no longer works, because its file is gone from your ${one.name}. You can make a new link.`)
+        fail(
+          `The friends link to ${stopped.map((name) => `“${name}”`).join(', ')} no longer works, because its file is gone from your ${one.name}. You can make a new link.`,
+        )
         return true
       }
-      if (instead) return tell(instead), true
+      if (instead) return (tell(instead), true)
       const said = outcome(result.count, one.name, quiet)
       const done = { connect: 'Connected.', follow: 'Connected.', stay: !service && 'Connected.', move: 'Moved.' }[what]
       const untold = what === 'move' && !result.told ? `Your other devices could not be told, so choose “Move here” on them too.` : ''
-      if (said || !quiet) tell(done ? [done, said || `Your recipes are in your ${one.name}.`, untold].filter(Boolean).join(' ') : said || 'Synced. Everything is up to date.')
+      if (said || !quiet)
+        tell(
+          done
+            ? [done, said || `Your recipes are in your ${one.name}.`, untold].filter(Boolean).join(' ')
+            : said || 'Synced. Everything is up to date.',
+        )
       const before = serviceOf(result.drive?.untold?.service)
-      if (before?.pass() && what !== 'move' && (await alone(() => tellOld(before, before.pass())).catch(() => false))) letGo(before), await refresh()
+      if (before?.pass() && what !== 'move' && (await alone(() => tellOld(before, before.pass())).catch(() => false)))
+        (letGo(before), await refresh())
       return true
     } catch (error) {
       wentWrong(error, 'Syncing did not work. Your recipes are safe on this device.', quiet)
@@ -155,7 +180,8 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
   }
 
   /** Makes a friends link. It syncs first: another device may have made one. */
-  const share = (id, options) => run({ what: 'sync', to: service.id }, { after: (one, pass) => startShare(one, pass, id, options), done: 'Your friends link is ready.' })
+  const share = (id, options) =>
+    run({ what: 'sync', to: service.id }, { after: (one, pass) => startShare(one, pass, id, options), done: 'Your friends link is ready.' })
   /** Turns it off, also when syncing has to wait. */
   async function unshare(id) {
     if (running.current) return
@@ -179,7 +205,11 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
     try {
       for (const one of new Set([...(plan.what === 'move' ? [service] : []), serviceOf(plan.to)])) {
         if (one.pass()) continue
-        const next = await one.signIn({ account: one === service ? drive.account : undefined, choose: otherAccount.current === one.id, then: plan })
+        const next = await one.signIn({
+          account: one === service ? drive.account : undefined,
+          choose: otherAccount.current === one.id,
+          then: plan,
+        })
         if (next === 'leaving') return
         if (!next) return tell('Nothing was changed.')
         otherAccount.current = null
@@ -199,7 +229,9 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
     setMany(0)
     await alone(() => inTurn(() => save({ drive: null, shares: {} })))
     await refresh()
-    tell(`Disconnected. Your recipes stay on this device, and the spreadsheet stays in your ${service.name}.${linked ? ' Your friends links keep working. Connect again to change them or turn them off.' : ''}`)
+    tell(
+      `Disconnected. Your recipes stay on this device, and the spreadsheet stays in your ${service.name}.${linked ? ' Your friends links keep working. Connect again to change them or turn them off.' : ''}`,
+    )
   }
 
   // Read while the page is first drawn. Later, clearing the address could undo a tap.
@@ -211,18 +243,27 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
   useEffect(() => {
     if (!data || back.done) return
     back.done = true
-    back.answer.then((answer) => {
-      if (!answer) return
-      if (!answer.pass) return tell('Nothing was changed.')
-      otherAccount.current = null
-      keep(answer.service, answer.pass)
-      const plan = answer.then
-      // Meanwhile something else may have been done in another tab.
-      const fits = { connect: !service, sync: drive?.service === plan.to, stay: !service || service.id === plan.to, follow: moved === plan.to, move: service && service.id !== plan.to }[plan.what]
-      if (!fits) return answer.service !== service && letGo(answer.service)
-      if (plan.what === 'move' && !(service.pass() && serviceOf(plan.to).pass())) return fail(`Connected to ${answer.service.name}. Choose “Move here” once more to go on.`)
-      return run(plan)
-    }).catch((error) => fail(messageOf(error, notSignedIn)))
+    back.answer
+      .then((answer) => {
+        if (!answer) return
+        if (!answer.pass) return tell('Nothing was changed.')
+        otherAccount.current = null
+        keep(answer.service, answer.pass)
+        const plan = answer.then
+        // Meanwhile something else may have been done in another tab.
+        const fits = {
+          connect: !service,
+          sync: drive?.service === plan.to,
+          stay: !service || service.id === plan.to,
+          follow: moved === plan.to,
+          move: service && service.id !== plan.to,
+        }[plan.what]
+        if (!fits) return answer.service !== service && letGo(answer.service)
+        if (plan.what === 'move' && !(service.pass() && serviceOf(plan.to).pass()))
+          return fail(`Connected to ${answer.service.name}. Choose “Move here” once more to go on.`)
+        return run(plan)
+      })
+      .catch((error) => fail(messageOf(error, notSignedIn)))
   }, [data])
   useEffect(() => {
     if (service && !signedIn) service.prepare?.().catch(() => {})
@@ -245,23 +286,43 @@ export function useDrive({ data, refresh, inTurn, tell, fail }) {
   // Back in the app: see whether another device changed something.
   useEffect(() => {
     if (!ready) return
-    const look = () => document.visibilityState === 'visible' && Date.now() - Math.max(last.current, Date.parse(drive.at)) > 60000 && quietly()
+    const look = () =>
+      document.visibilityState === 'visible' && Date.now() - Math.max(last.current, Date.parse(drive.at)) > 60000 && quietly()
     look()
     document.addEventListener('visibilitychange', look)
     return () => document.removeEventListener('visibilitychange', look)
   }, [drive?.at, ready])
 
   return {
-    on: Boolean(service), linked: Object.keys(data?.shares ?? {}).length > 0, service, signedIn, drive, busy, left, many, moved, refused,
+    on: Boolean(service),
+    linked: Object.keys(data?.shares ?? {}).length > 0,
+    service,
+    signedIn,
+    drive,
+    busy,
+    left,
+    many,
+    moved,
+    refused,
     sync: () => start({ what: 'sync', to: service.id }),
     go: (what, to) => start({ what, to }),
-    disconnect, share, unshare,
+    disconnect,
+    share,
+    unshare,
     answer: (missing) => start(asked.current, missing),
   }
 }
 
 export const Cloud = ({ done }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="1.9"
+    stroke-linejoin="round"
+    stroke-linecap="round"
+    aria-hidden="true"
+  >
     <path d="M7 18.5h10a4 4 0 0 0 .7-7.9A6 6 0 0 0 6.2 9.4 4.6 4.6 0 0 0 7 18.5Z" />
     {done && <path d="m9.3 13.2 2 2 3.6-3.8" />}
   </svg>
@@ -270,7 +331,11 @@ export const Cloud = ({ done }) => (
 export function SyncButton({ drive: { signedIn, busy, left, sync } }) {
   const done = signedIn && !left
   return (
-    <button class="btn cloud" onClick={sync} aria-label={busy ? 'Syncing' : done ? 'Synced' : left ? `Sync now, ${left} waiting` : 'Sync now'}>
+    <button
+      class="btn cloud"
+      onClick={sync}
+      aria-label={busy ? 'Syncing' : done ? 'Synced' : left ? `Sync now, ${left} waiting` : 'Sync now'}
+    >
       <Cloud done={done && !busy} />
       <span class="word">{busy ? 'Syncing' : done ? 'Synced' : 'Sync'}</span>
       {!busy && left > 0 && <span>{left}</span>}
@@ -279,15 +344,24 @@ export function SyncButton({ drive: { signedIn, busy, left, sync } }) {
 }
 
 const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-export const stateOf = ({ signedIn, left, drive }) => (left ? `${left === 1 ? '1 change is' : `${left} changes are`} not there yet.` : signedIn ? 'Up to date.' : `Last synced ${day.format(new Date(drive.at))}.`)
+export const stateOf = ({ signedIn, left, drive }) =>
+  left
+    ? `${left === 1 ? '1 change is' : `${left} changes are`} not there yet.`
+    : signedIn
+      ? 'Up to date.'
+      : `Last synced ${day.format(new Date(drive.at))}.`
 
 /** Asks before many recipes are taken off this device. */
 export function ManyGone({ drive: { many, busy, answer } }) {
   return (
     <p class="trouble" role="alert">
       {many} recipes are gone or empty in the spreadsheet.{' '}
-      <button disabled={busy} onClick={() => answer('keep')}>Put mine back there</button>{' '}
-      <button disabled={busy} onClick={() => answer('take')}>Change them here too</button>
+      <button disabled={busy} onClick={() => answer('keep')}>
+        Put mine back there
+      </button>{' '}
+      <button disabled={busy} onClick={() => answer('take')}>
+        Change them here too
+      </button>
     </p>
   )
 }
@@ -299,8 +373,14 @@ export function Moved({ drive }) {
     <div class="moved row split">
       <span>Another device moved your recipes to {nameOf(drive.moved)}.</span>
       <div class="row">
-        {to && <button class="btn" disabled={drive.busy} onClick={() => drive.go('follow', to.id)}>Connect {to.name}</button>}
-        <a class="btn plain" href="#places">Choose where</a>
+        {to && (
+          <button class="btn" disabled={drive.busy} onClick={() => drive.go('follow', to.id)}>
+            Connect {to.name}
+          </button>
+        )}
+        <a class="btn plain" href="#places">
+          Choose where
+        </a>
       </div>
     </div>
   )
@@ -326,7 +406,10 @@ export function Places({ drive, onDone }) {
     <>
       <div class="title">
         <h1>Where your recipes are kept</h1>
-        <p class="narrow">Always on this device, so everything works offline and without an account. Add your own online storage to have them on your other devices too.</p>
+        <p class="narrow">
+          Always on this device, so everything works offline and without an account. Add your own online storage to have them on your other
+          devices too.
+        </p>
       </div>
       <ul class="places">
         {services.map((one) => {
@@ -335,12 +418,26 @@ export function Places({ drive, onDone }) {
             return (
               <li key={id} class="here">
                 <h2>{name}</h2>
-                <p>{moved ? `Another device moved your recipes to ${nameOf(moved)}.` : `Your recipes are here (${drive.drive.account}). ${stateOf(drive)}`}</p>
-                {untold && untold !== service && <p>{untold.name} could not be told that your recipes moved. Choose “Move here” on your other devices too.</p>}
+                <p>
+                  {moved
+                    ? `Another device moved your recipes to ${nameOf(moved)}.`
+                    : `Your recipes are here (${drive.drive.account}). ${stateOf(drive)}`}
+                </p>
+                {untold && untold !== service && (
+                  <p>{untold.name} could not be told that your recipes moved. Choose “Move here” on your other devices too.</p>
+                )}
                 <div class="row">
-                  {moved && <button class="btn" disabled={busy} onClick={() => act('stay', id)}>Keep using {name} here</button>}
-                  <a class="btn" href={one.link(drive.drive.file)} target="_blank" rel="noopener">Open the spreadsheet</a>
-                  <button class="btn plain" disabled={busy} onClick={drive.disconnect}>Disconnect</button>
+                  {moved && (
+                    <button class="btn" disabled={busy} onClick={() => act('stay', id)}>
+                      Keep using {name} here
+                    </button>
+                  )}
+                  <a class="btn" href={one.link(drive.drive.file)} target="_blank" rel="noopener">
+                    Open the spreadsheet
+                  </a>
+                  <button class="btn plain" disabled={busy} onClick={drive.disconnect}>
+                    Disconnect
+                  </button>
                 </div>
               </li>
             )
@@ -349,10 +446,17 @@ export function Places({ drive, onDone }) {
             return (
               <li key={id} class="asking" role="group" aria-labelledby="move" onKeyDown={(e) => e.key === 'Escape' && no()}>
                 <h2 id="move">Move to {name}?</h2>
-                <p>Your recipes go to {name}, and your other devices will ask to connect there too. The spreadsheet in {service?.name} stays as it is, but no longer changes.{drive.linked && ' Your friends links stop working.'}</p>
+                <p>
+                  Your recipes go to {name}, and your other devices will ask to connect there too. The spreadsheet in {service?.name} stays
+                  as it is, but no longer changes.{drive.linked && ' Your friends links stop working.'}
+                </p>
                 <div class="row">
-                  <button class="btn go" ref={yes} disabled={busy} onClick={() => act('move', id)}>{busy ? 'Moving…' : 'Move'}</button>
-                  <button class="btn plain" disabled={busy} onClick={no}>Cancel</button>
+                  <button class="btn go" ref={yes} disabled={busy} onClick={() => act('move', id)}>
+                    {busy ? 'Moving…' : 'Move'}
+                  </button>
+                  <button class="btn plain" disabled={busy} onClick={no}>
+                    Cancel
+                  </button>
                 </div>
               </li>
             )
@@ -361,9 +465,32 @@ export function Places({ drive, onDone }) {
             <li key={id}>
               <h2>{name}</h2>
               <p>{refused?.id === id ? `Your recipes moved from there to ${nameOf(refused.to)}.` : one.stays}</p>
-              {refused?.id === id ? <button class="btn" disabled={busy} onClick={() => act('stay', id)}>Use this one anyway</button> : !service || moved === id
-                ? <button class={moved ? 'btn go' : 'btn'} disabled={busy} aria-label={`Connect ${name}`} onClick={() => act(service ? 'follow' : 'connect', id)}>{busy ? 'Connecting…' : 'Connect'}</button>
-                : !moved && <button class="btn" disabled={busy} ref={(el) => (buttons.current[id] = el)} aria-label={`Move to ${name}`} onClick={() => setAsking(id)}>Move here</button>}
+              {refused?.id === id ? (
+                <button class="btn" disabled={busy} onClick={() => act('stay', id)}>
+                  Use this one anyway
+                </button>
+              ) : !service || moved === id ? (
+                <button
+                  class={moved ? 'btn go' : 'btn'}
+                  disabled={busy}
+                  aria-label={`Connect ${name}`}
+                  onClick={() => act(service ? 'follow' : 'connect', id)}
+                >
+                  {busy ? 'Connecting…' : 'Connect'}
+                </button>
+              ) : (
+                !moved && (
+                  <button
+                    class="btn"
+                    disabled={busy}
+                    ref={(el) => (buttons.current[id] = el)}
+                    aria-label={`Move to ${name}`}
+                    onClick={() => setAsking(id)}
+                  >
+                    Move here
+                  </button>
+                )
+              )}
             </li>
           )
         })}

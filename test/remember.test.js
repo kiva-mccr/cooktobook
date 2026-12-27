@@ -16,8 +16,12 @@ test('keeps a value and forgets it', () => {
 test('something damaged, or a browser that refuses, is nothing', () => {
   localStorage.setItem('units', '{')
   expect(recall('units')).toBe(null)
-  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full') })
-  vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked') })
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new Error('full')
+  })
+  vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+    throw new Error('blocked')
+  })
   expect(() => remember('units', { food: 'cups' })).not.toThrow()
   expect(recall('units')).toBe(null)
 })

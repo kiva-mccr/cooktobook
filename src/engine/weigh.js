@@ -38,24 +38,32 @@ function namesOf(entry) {
 }
 
 // Words that do not change what a cup weighs.
-const extras = /\b(?:fresh squeezed|fresh|good quality|best quality|high quality|low sodium|reduced sodium|no salt added|cold|warm|hot|cool|barely|boiling|lukewarm|tepid|organic|soft|very|unbleached|bleached|ripe|large|medium|small|raw)\b/g
-const neutral = new Set('cold warm hot cool boiling lukewarm tepid finely coarsely roughly thinly thickly very freshly well firmly tightly gently diagonally cooled not too and or but peeled seeded pitted cored trimmed squeezed beaten drained rinsed cleaned washed dried shelled shucked defrosted thawed hulled stemmed chilled skinned husked unpeeled unsifted softened toasted'.split(' '))
+const extras =
+  /\b(?:fresh squeezed|fresh|good quality|best quality|high quality|low sodium|reduced sodium|no salt added|cold|warm|hot|cool|barely|boiling|lukewarm|tepid|organic|soft|very|unbleached|bleached|ripe|large|medium|small|raw)\b/g
+const neutral = new Set(
+  'cold warm hot cool boiling lukewarm tepid finely coarsely roughly thinly thickly very freshly well firmly tightly gently diagonally cooled not too and or but peeled seeded pitted cored trimmed squeezed beaten drained rinsed cleaned washed dried shelled shucked defrosted thawed hulled stemmed chilled skinned husked unpeeled unsifted softened toasted'.split(
+    ' ',
+  ),
+)
 
 const harmless =
   /^(?:(?:about|approximately|as|at|for|in|if|or|plus|preferably|room|see|such|to|with|and|optional|divided|separated|more|cut|your|any|homemade|store-bought|warm|cold|hot|chilled|melted|chopped|sliced|slivered|diced|cubed|minced|grated|shredded|flaked|crumbled|mashed|ground|sifted|packed|broken|torn|crushed|cooked|cooled|lightly|loosely|not|halved|quartered)\b|(?:finely|coarsely|roughly|thinly|very|well|freshly)\s)|^(?:peeled|seeded|pitted|cored|trimmed|beaten|drained|rinsed|washed|thawed|hulled|softened|toasted|scalded|unsifted|firmly packed)\b|\d/i
 
 // Nothing after the name that says more about the food.
-const nothingSaid = /^[\s,;.()–—-]*(?:(?:divided|optional|(?:or )?to taste|(?:or|plus) more|as needed|if (?:needed|desired)|for (?:the )?\p{L}+)(?!\p{L})[\s,;.()–—-]*)*$/iu
+const nothingSaid =
+  /^[\s,;.()–—-]*(?:(?:divided|optional|(?:or )?to taste|(?:or|plus) more|as needed|if (?:needed|desired)|for (?:the )?\p{L}+)(?!\p{L})[\s,;.()–—-]*)*$/iu
 // The same name, but another food on the scale: "peaches, dried and chopped".
-const otherForm = /\b(?<!(?:pat|patted|spun|and|well) )(?:dried|dry)\b|\b(?:candied|crystalli[sz]ed|canned|jarred|pickled|fried|powder(?:ed)?|strips|ribbons)\b/i
+const otherForm =
+  /\b(?<!(?:pat|patted|spun|and|well) )(?:dried|dry)\b|\b(?:candied|crystalli[sz]ed|canned|jarred|pickled|fried|powder(?:ed)?|strips|ribbons)\b/i
 
 function preparations(text) {
-  const words = text
-    .toLowerCase()
-    .replace(/(?:loosely|lightly|not(?: too)?(?: (?:tightly|firmly|well))?) packed/g, 'loose')
-    // "not cooked" is not "cooked". "Not too finely chopped" is still chopped.
-    .replace(/(?<!\p{L})not (?!too )(?:\p{L}+ly )?(?=\p{L})/gu, 'not-')
-    .match(/[\p{L}-]+/gu) ?? []
+  const words =
+    text
+      .toLowerCase()
+      .replace(/(?:loosely|lightly|not(?: too)?(?: (?:tightly|firmly|well))?) packed/g, 'loose')
+      // "not cooked" is not "cooked". "Not too finely chopped" is still chopped.
+      .replace(/(?<!\p{L})not (?!too )(?:\p{L}+ly )?(?=\p{L})/gu, 'not-')
+      .match(/[\p{L}-]+/gu) ?? []
   return [...new Set(words)].filter((word) => !neutral.has(word))
 }
 
@@ -64,7 +72,8 @@ const grain = /\b(?:rice|barley|millet|quinoa|couscous|bulgur|lentils|chickpeas|
 const temperature = /\b(?:hot|warm|cold|cooled|chilled|leftover|steamed)\b(?!\s+(?:tap |running )?water)/i
 
 /** Whether a line is about a grain that was already cooked. */
-export const isCookedGrain = ({ ingredient, original }) => grain.test(ingredient.toLowerCase()) && (temperature.test(original) || /(?<!\bnot )\bcooked\b/i.test(original))
+export const isCookedGrain = ({ ingredient, original }) =>
+  grain.test(ingredient.toLowerCase()) && (temperature.test(original) || /(?<!\bnot )\bcooked\b/i.test(original))
 /** Whether a table entry is a raw grain. */
 export const isRawGrain = (entry) => grain.test(entry.names[0]) && !entry.prep?.includes('cooked')
 
@@ -72,7 +81,9 @@ export const isRawGrain = (entry) => grain.test(entry.names[0]) && !entry.prep?.
 export function afterIngredient({ original, marks }) {
   const end = marks.findLast((m) => m.part === 'ingredient')?.end ?? original.length
   const amount = marks.find((m) => m.start >= end && ['quantity', 'unit'].includes(m.part))
-  return withoutEmoji(amount ? original.slice(end, amount.start).replace(/[\s,(–—-]*(?:about|approximately|around)?\s*$/i, '') : original.slice(end))
+  return withoutEmoji(
+    amount ? original.slice(end, amount.start).replace(/[\s,(–—-]*(?:about|approximately|around)?\s*$/i, '') : original.slice(end),
+  )
 }
 
 /** The name a table entry goes by, such as "pecans, chopped". */
@@ -122,7 +133,10 @@ function findEntry(parsed, entries) {
   const named = [full, short].map((name) => entries.filter((e) => namesOf(e).includes(name))).find((list) => list.length)
   // "sugar, powdered" is powdered sugar.
   const first = parsed.marks.findIndex((m) => m.part === 'ingredient')
-  const tail = afterIngredient(parsed).match(/^\s*(?:[,(;]|[–—-]\s)\s*([^,;()]+)/)?.[1].trim() ?? ''
+  const tail =
+    afterIngredient(parsed)
+      .match(/^\s*(?:[,(;]|[–—-]\s)\s*([^,;()]+)/)?.[1]
+      .trim() ?? ''
   const turned = tail && plain(`${tail} ${parsed.ingredient}`)
   const inverted = turned && entries.find((e) => namesOf(e).includes(turned))
   const start = parsed.marks[first]?.start ?? 0
@@ -130,7 +144,13 @@ function findEntry(parsed, entries) {
   const before = withoutEmoji(parsed.original.slice(amount?.end ?? 0, start))
   const after = afterIngredient(parsed)
   const plainly = nothingSaid.test(after)
-  const said = (test) => preparations(parsed.marks.filter((m) => m.part === 'preparation' && test(m)).map((m) => parsed.original.slice(m.start, m.end)).join(' '))
+  const said = (test) =>
+    preparations(
+      parsed.marks
+        .filter((m) => m.part === 'preparation' && test(m))
+        .map((m) => parsed.original.slice(m.start, m.end))
+        .join(' '),
+    )
   const prepBefore = said((m) => m.start < start)
   const prepAfter = said((m) => m.start > start)
   const cooked = (entry) => grain.test(entry.names[0]) && temperature.test(`${before} ${parsed.ingredient} ${after}`)
@@ -139,7 +159,11 @@ function findEntry(parsed, entries) {
     if ([...prepBefore, ...prepAfter].includes('cooked') || cooked(inverted)) return { reason: 'no figure for this preparation' }
     return { entry: inverted }
   }
-  const brief = plainly && /^[\s.•*·▢☐-]*(?:of\s+)?$/i.test(before) && ['teaspoon', 'tablespoon'].includes(parsed.unit) && entries.find((e) => e.short?.includes(full))
+  const brief =
+    plainly &&
+    /^[\s.•*·▢☐-]*(?:of\s+)?$/i.test(before) &&
+    ['teaspoon', 'tablespoon'].includes(parsed.unit) &&
+    entries.find((e) => e.short?.includes(full))
   if (brief) return { entry: brief }
   if (!named) return { reason: /\bsalt$/.test(short) ? 'which salt?' : 'not in the table' }
 
@@ -149,7 +173,8 @@ function findEntry(parsed, entries) {
   // One or two unknown words after the name may make it another food: "mustard, dry".
   if (/^\S+(?:\s\S+)?$/.test(tail) && !harmless.test(tail)) return { reason: 'no figure for this kind' }
 
-  if (/\bnot packed\b/i.test(tail) || prepAfter.some((prep) => ['cooked', 'loose'].includes(prep))) return { reason: 'no figure for this preparation' }
+  if (/\bnot packed\b/i.test(tail) || prepAfter.some((prep) => ['cooked', 'loose'].includes(prep)))
+    return { reason: 'no figure for this preparation' }
   const takes = (entry, prep) => (entry.prep ?? ['']).includes(prep)
   if (prepAfter.includes('packed') && !named.some((e) => takes(e, 'packed'))) return { reason: 'no figure for this preparation' }
   if (prepBefore.length > 1) return { reason: 'no figure for this preparation' }
@@ -162,14 +187,20 @@ function findEntry(parsed, entries) {
 }
 
 // An ounce of these may well be a fluid ounce.
-const pours = /\b(?:water|milk|cream|juice|broth|stock|wine|beer|ale|stout|cider|vinegar|oil|sauce|syrup|liqueur|rum|gin|vodka|whiske?y|bourbon|scotch|rye|tequila|mezcal|brandy|cognac|vermouth|sherry|port|soda|tonic|coffee|tea|espresso|champagne|prosecco|soup|extract|bitters|buttermilk|half and half|kirsch|campari|aperol|kefir|cola|coke|lemonade|limeade|seltzer|eggnog|nectar|schnapps|absinthe|amaretto|cointreau|triple sec|grand marnier|curacao|kahlua|chartreuse|calvados|armagnac|marsala|madeira|sake|mirin|liquor|spirits?|concentrate)\b(?! (?:cheese|chocolate|sausage))/
+const pours =
+  /\b(?:water|milk|cream|juice|broth|stock|wine|beer|ale|stout|cider|vinegar|oil|sauce|syrup|liqueur|rum|gin|vodka|whiske?y|bourbon|scotch|rye|tequila|mezcal|brandy|cognac|vermouth|sherry|port|soda|tonic|coffee|tea|espresso|champagne|prosecco|soup|extract|bitters|buttermilk|half and half|kirsch|campari|aperol|kefir|cola|coke|lemonade|limeade|seltzer|eggnog|nectar|schnapps|absinthe|amaretto|cointreau|triple sec|grand marnier|curacao|kahlua|chartreuse|calvados|armagnac|marsala|madeira|sake|mirin|liquor|spirits?|concentrate)\b(?! (?:cheese|chocolate|sausage))/
 
 // What is eaten or muddled, not poured. Judged by its last word: "ginger" is
 // solid, "ginger beer" and "cream of coconut" are not. plain() has taken an s off.
 const lastWord = (text) => plain(text).split(' of ')[0].split(' ').at(-1)
 const solids = new Set([
-  ...table.filter((e) => !e.liquid).flatMap((e) => e.names.map(lastWord)).filter((word) => !pours.test(word) && !/^(?:puree|pulp|honey|agave|grenadine|cordial|bitter|tonic|squash|barley|saffron)$/.test(word)),
-  ...'fruit berry berrie strawberry strawberrie blackberry blackberrie raspberry raspberrie blueberry blueberrie cranberry cranberrie cherry cherrie currant grape melon watermelon cantaloupe honeydew pineapple peach peache mango mangoe papaya kiwi plum pear apple apricot fig date lychee guava passionfruit pomegranate rhubarb cucumber celery carrot beet tomato tomatoe jalapeno chile chili chilie pepper ginger lemongrass mint basil rosemary thyme sage cilantro lavender leaf leave sprig petal flower zest peel rind wheel wedge slice chunk piece cube bean seed nut pod stick powder sugar salt chocolate cocoa candy cookie marshmallow bacon butter'.split(' '),
+  ...table
+    .filter((e) => !e.liquid)
+    .flatMap((e) => e.names.map(lastWord))
+    .filter((word) => !pours.test(word) && !/^(?:puree|pulp|honey|agave|grenadine|cordial|bitter|tonic|squash|barley|saffron)$/.test(word)),
+  ...'fruit berry berrie strawberry strawberrie blackberry blackberrie raspberry raspberrie blueberry blueberrie cranberry cranberrie cherry cherrie currant grape melon watermelon cantaloupe honeydew pineapple peach peache mango mangoe papaya kiwi plum pear apple apricot fig date lychee guava passionfruit pomegranate rhubarb cucumber celery carrot beet tomato tomatoe jalapeno chile chili chilie pepper ginger lemongrass mint basil rosemary thyme sage cilantro lavender leaf leave sprig petal flower zest peel rind wheel wedge slice chunk piece cube bean seed nut pod stick powder sugar salt chocolate cocoa candy cookie marshmallow bacon butter'.split(
+    ' ',
+  ),
 ])
 const isSolid = (ingredient) => solids.has(lastWord(ingredient))
 
@@ -181,8 +212,22 @@ function sameEither(parsed, options) {
   const [end, start] = [name.start + or[0].index, name.start + or[0].index + or[0][0].length]
   const only = (from, to) => {
     // Spaces take the place of the other one, so marks still fit.
-    const original = parsed.original.slice(0, name.start) + ' '.repeat(from - name.start) + parsed.original.slice(from, to) + ' '.repeat(name.end - to) + parsed.original.slice(name.end)
-    return weigh({ ...parsed, original, ingredient: original.slice(from, to), marks: parsed.marks.map((m) => (m === name ? { ...m, start: from, end: to } : m)), doubts: [] }, options)
+    const original =
+      parsed.original.slice(0, name.start) +
+      ' '.repeat(from - name.start) +
+      parsed.original.slice(from, to) +
+      ' '.repeat(name.end - to) +
+      parsed.original.slice(name.end)
+    return weigh(
+      {
+        ...parsed,
+        original,
+        ingredient: original.slice(from, to),
+        marks: parsed.marks.map((m) => (m === name ? { ...m, start: from, end: to } : m)),
+        doubts: [],
+      },
+      options,
+    )
   }
   const [a, b] = [only(name.start, end), only(start, name.end)]
   return [a, b].every((w) => w.status === 'weighed') && Math.abs(a.grams - b.grams) <= a.grams * 0.02 ? a : null
@@ -212,7 +257,10 @@ export function weigh(parsed, { measures = 'us', drink = false, extra = [], pick
   const { entry, reason } = !chosen && isOtherSalt(found.entry, parsed) ? { reason: 'which salt?' } : found
   if (parsed.kind === 'section') return result('skipped', 'heading')
   // Which of two juices it is does not matter for the millilitres.
-  const settled = drink && isPourUnit(unit) && isPoured() ? parsed.doubts.filter((doubt) => !['a choice of ingredients', 'more than one ingredient'].includes(doubt)) : parsed.doubts
+  const settled =
+    drink && isPourUnit(unit) && isPoured()
+      ? parsed.doubts.filter((doubt) => !['a choice of ingredients', 'more than one ingredient'].includes(doubt))
+      : parsed.doubts
   // A choice does not matter either when both weigh the same: "butter or margarine".
   const eitherOr = settled.length === 1 && settled[0] === 'a choice of ingredients'
   const either = eitherOr && !chosen && sameEither(parsed, { measures, drink, extra })
@@ -227,14 +275,19 @@ export function weigh(parsed, { measures = 'us', drink = false, extra = [], pick
     if (size) return result('skipped', 'counted')
     // "4 oz strawberries" is a weight, also in a drink.
     const food = entry ?? plainEntry(parsed, extra)
-    if (isPourUnit(unit) && !(food ? !food.liquid : isSolid(parsed.ingredient)) && !(kindOf(also?.unit) === 'mass' && also.unit !== 'ounce')) {
-      return measures !== 'us' && national.includes(unit) ? result('flagged', 'which country\'s measure?') : result('poured', '')
+    if (
+      isPourUnit(unit) &&
+      !(food ? !food.liquid : isSolid(parsed.ingredient)) &&
+      !(kindOf(also?.unit) === 'mass' && also.unit !== 'ounce')
+    ) {
+      return measures !== 'us' && national.includes(unit) ? result('flagged', "which country's measure?") : result('poured', '')
     }
   }
 
   // Spoons and cups were added up in US sizes, and a pint is not the same everywhere.
   const foreign = measures !== 'us'
-  if (foreign && parsed.marks.filter((m) => m.part === 'unit').length > 1 && kindOf(unit) === 'volume') return result('flagged', 'two amounts')
+  if (foreign && parsed.marks.filter((m) => m.part === 'unit').length > 1 && kindOf(unit) === 'volume')
+    return result('flagged', 'two amounts')
 
   const isMetric = (name) => ['gram', 'kilogram', 'milligram'].includes(name)
   // The writer already gave the weight: "1 cup (120 g) flour".
@@ -258,7 +311,7 @@ export function weigh(parsed, { measures = 'us', drink = false, extra = [], pick
   if (kindOf(measured.unit) !== 'volume') return result('skipped', 'counted')
   if (!entry) return result('flagged', reason)
   if (foreign && national.includes(measured.unit)) {
-    if (!['milliliter', 'liter'].includes(also?.unit)) return result('flagged', 'which country\'s measure?')
+    if (!['milliliter', 'liter'].includes(also?.unit)) return result('flagged', "which country's measure?")
     return result('weighed', '', () => gramsPerMl(entry) * millilitres(also.quantity, also.unit), entry)
   }
   return result('weighed', '', (n) => gramsPerMl(entry) * millilitres(n * measured.each, measured.unit, measures), entry)

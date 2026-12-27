@@ -9,7 +9,12 @@ export function Choice({ label, options, value, onChange, many = false }) {
     <div class="choices" role={many ? 'group' : 'radiogroup'} aria-label={label}>
       {Object.entries(options).map(([one, text]) => (
         <label key={one}>
-          <input type={many ? 'checkbox' : 'radio'} name={name} checked={many ? value.includes(one) : value === one} onChange={() => onChange(many ? flip(one) : one)} />
+          <input
+            type={many ? 'checkbox' : 'radio'}
+            name={name}
+            checked={many ? value.includes(one) : value === one}
+            onChange={() => onChange(many ? flip(one) : one)}
+          />
           <span>{text}</span>
         </label>
       ))}

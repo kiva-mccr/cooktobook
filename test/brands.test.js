@@ -32,8 +32,21 @@ test.each([
 })
 
 test.each([
-  '1 oz Campari', '1 tsp Tabasco sauce', '1 cup Italian parsley', '2 Granny Smith apples', '1 can San Marzano tomatoes', '1 cup Parmigiano-Reggiano', '1 tbsp Dijon mustard',
-  '2 Yukon Gold potatoes', 'Kosher salt', '1 cup Dutch-process cocoa', '2 Cups Unsalted Butter', '1 cup Cointreau or triple sec', '1 T-bone steak', '½ cup Monterey Jack cheese', '1 cup Greek yogurt',
+  '1 oz Campari',
+  '1 tsp Tabasco sauce',
+  '1 cup Italian parsley',
+  '2 Granny Smith apples',
+  '1 can San Marzano tomatoes',
+  '1 cup Parmigiano-Reggiano',
+  '1 tbsp Dijon mustard',
+  '2 Yukon Gold potatoes',
+  'Kosher salt',
+  '1 cup Dutch-process cocoa',
+  '2 Cups Unsalted Butter',
+  '1 cup Cointreau or triple sec',
+  '1 T-bone steak',
+  '½ cup Monterey Jack cheese',
+  '1 cup Greek yogurt',
 ])('"%s" has no brand', (line) => expect(parseLine(line).brand).toBe(''))
 
 test('a new brand is asked about before it gets a weight, and then remembered', () => {
@@ -86,7 +99,11 @@ test('brands are corrected by hand and remembered both ways', () => {
 test('the line prints and scales as typed, and the index has the plain name', () => {
   const book = makeRecipe({ title: 'Test', ingredients: '2 oz Tanqueray gin\n½ cup butter (Kerrygold), melted\n2 Zorbla bagels' })
   expect(checkBook(book)).toEqual([])
-  expect(book.ingredients.map((line) => printedLine(line).before)).toEqual(['2 oz Tanqueray gin', '½ cup butter (Kerrygold), melted', '2 Zorbla bagels'])
+  expect(book.ingredients.map((line) => printedLine(line).before)).toEqual([
+    '2 oz Tanqueray gin',
+    '½ cup butter (Kerrygold), melted',
+    '2 Zorbla bagels',
+  ])
   expect(bookPages(book).index.map((i) => i.name)).toEqual(['Bagels', 'Butter', 'Gin'])
   const twice = book.ingredients.map((line) => scaleLine(line, 2)).map(({ before, after }) => before + after)
   expect(scaleLine(read('2 cups V-8 juice'), 2)).toMatchObject({ before: '4 cups', after: ' V-8 juice', flag: '' })
@@ -96,16 +113,24 @@ test('the line prints and scales as typed, and the index has the plain name', ()
 test('a recipe saved before there were brands stays as it was', () => {
   const book = makeRecipe({ title: 'Old', ingredients: '2 cups King Arthur flour' })
   const [{ brand, ...line }] = book.ingredients
-  const old = { ...line, ingredient: 'King Arthur flour', reason: 'not in the table', marks: [line.marks[0], line.marks[1], { part: 'ingredient', start: 7, end: 24 }] }
+  const old = {
+    ...line,
+    ingredient: 'King Arthur flour',
+    reason: 'not in the table',
+    marks: [line.marks[0], line.marks[1], { part: 'ingredient', start: 7, end: 24 }],
+  }
   book.ingredients = [old]
   expect(checkBook(book)).toEqual([])
   expect(reviseRecipe(book, { ...typedText(book), title: 'New' }).ingredients).toEqual([old])
   expect(setPart(old, 7, 18, 'brand', options)).toMatchObject({ brand: 'King Arthur', ingredient: 'flour', reason: 'new brand' })
 })
 
-test.each(['1 cup granulated Splenda sugar', '1 cup brown Swerve sugar', '1 cup sugar Truvia', '1 tbsp cold Better Than Bouillon milk'])('"%s" is asked about, wherever the brand is', (line) => {
-  expect(read(line)).toMatchObject({ status: 'flagged', grams: null })
-})
+test.each(['1 cup granulated Splenda sugar', '1 cup brown Swerve sugar', '1 cup sugar Truvia', '1 tbsp cold Better Than Bouillon milk'])(
+  '"%s" is asked about, wherever the brand is',
+  (line) => {
+    expect(read(line)).toMatchObject({ status: 'flagged', grams: null })
+  },
+)
 
 test('a choice next to a brand stays in doubt when the line is read again', () => {
   const book = makeRecipe({ title: 'Test', ingredients: '8 oz flour (King Arthur) or cornmeal\n1 lb butter (Kerrygold) or margarine' })

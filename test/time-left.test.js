@@ -3,7 +3,15 @@ import { expect, test } from 'vitest'
 import { downloadLeft, timeLeft, usual } from '../src/app/time-left.js'
 
 test('time left is said roughly', () => {
-  expect([3, 11, 55, 58, 61, 200, NaN].map(timeLeft)).toEqual(['A few seconds left', 'About 15 seconds left', 'About 55 seconds left', 'About a minute left', 'About 2 minutes left', 'About 4 minutes left', null])
+  expect([3, 11, 55, 58, 61, 200, NaN].map(timeLeft)).toEqual([
+    'A few seconds left',
+    'About 15 seconds left',
+    'About 55 seconds left',
+    'About a minute left',
+    'About 2 minutes left',
+    'About 4 minutes left',
+    null,
+  ])
 })
 
 test('a download is only guessed once it is under way', () => {

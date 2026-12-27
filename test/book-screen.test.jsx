@@ -22,7 +22,9 @@ const picture = () => screen.getByRole('img').style
 beforeEach(() => {
   localStorage.clear()
   makePdf.mockReset().mockImplementation(async (book, options) => (bookPages(book, options), new Uint8Array([1])))
-  makePages.mockReset().mockImplementation(async () => ['title', 'contents', 'recipe', 'index'].map((name) => ({ name, picture: new Blob([name]) })))
+  makePages
+    .mockReset()
+    .mockImplementation(async () => ['title', 'contents', 'recipe', 'index'].map((name) => ({ name, picture: new Blob([name]) })))
   URL.createObjectURL = vi.fn(() => 'blob:book')
   URL.revokeObjectURL = vi.fn()
 })
@@ -42,7 +44,14 @@ test('makes the book as chosen, and offers it for download', async () => {
   const link = await screen.findByRole('link', { name: 'Download PDF' })
   expect([link.getAttribute('href'), link.download]).toEqual(['blob:book', 'Mum-Dad-s-book.pdf'])
   const [book, options] = makePdf.mock.calls[0]
-  expect(options).toMatchObject({ title: 'Mum & Dad’s book', style: 'editorial', paper: 'a4', binding: 'bound', sections: 'list', notes: ['tip', 'warning'] })
+  expect(options).toMatchObject({
+    title: 'Mum & Dad’s book',
+    style: 'editorial',
+    paper: 'a4',
+    binding: 'bound',
+    sections: 'list',
+    notes: ['tip', 'warning'],
+  })
   expect(book.recipes.map((r) => r.title)).toEqual(['Overnight cinnamon rolls', 'Buttermilk pancakes', 'Oatmeal raisin cookies'])
   expect(new Set(book.ingredients.map((i) => i.recipeId)).size).toBe(3)
 })
@@ -115,7 +124,16 @@ test('every print choice is remembered, and a new book starts with them', async 
   cleanup()
   const isOn = (name) => screen.getByLabelText(name).checked
   render(<Book book={sampleBook()} />)
-  expect(['A bound book', 'A4', 'Weights', 'Name only', 'Stories', 'Choose', 'Banana bread', 'Buttermilk pancakes'].map(isOn)).toEqual([true, true, true, true, false, true, false, true])
+  expect(['A bound book', 'A4', 'Weights', 'Name only', 'Stories', 'Choose', 'Banana bread', 'Buttermilk pancakes'].map(isOn)).toEqual([
+    true,
+    true,
+    true,
+    true,
+    false,
+    true,
+    false,
+    true,
+  ])
   screen.getByText('Kitchen legible, A4, chapter pages, tips and warnings.')
   cleanup()
   render(<Book id="x" name="Drinks" book={sampleBook()} />)
@@ -178,7 +196,10 @@ test('a new device shows the sample page, and gets the typesetter after a tap', 
   progress(0.427)
   await screen.findByText('Getting the typesetter, 11 MB: 42%')
   screen.getByLabelText('A sample page in this style')
-  finish([{ name: 'title', picture: new Blob() }, { name: 'recipe', picture: new Blob() }])
+  finish([
+    { name: 'title', picture: new Blob() },
+    { name: 'recipe', picture: new Blob() },
+  ])
   expect((await ownPage()).alt).toBe('Recipe page of your book')
   expect(screen.queryByLabelText('A sample page in this style')).toBe(null)
   await press('Title')

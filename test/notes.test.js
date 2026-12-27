@@ -3,7 +3,10 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import { expect, test } from 'vitest'
 
-const files = [...['src', 'tools'].flatMap((folder) => readdirSync(folder, { recursive: true }).map((name) => `${folder}/${name}`)), ...readdirSync('.')]
+const files = [
+  ...['src', 'tools'].flatMap((folder) => readdirSync(folder, { recursive: true }).map((name) => `${folder}/${name}`)),
+  ...readdirSync('.'),
+]
 const code = files.filter((name) => /\.(?:jsx?|css|typ)$/.test(name))
 const notes = files.filter((name) => /\.(?:jsx?|css|typ)\.md$/.test(name))
 

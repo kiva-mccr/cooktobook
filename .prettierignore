@@ -1,0 +1,7 @@
+dist
+public
+docs
+*.json
+*.md
+*.html
+*.yml

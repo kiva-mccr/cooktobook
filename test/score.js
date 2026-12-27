@@ -28,7 +28,8 @@ export function score() {
   for (const want of lines) {
     const got = parseLine(want.line)
     results.push(got)
-    if (!near(got.quantity, want.quantity) || !near(got.quantityMax, want.quantityMax) || got.unit !== want.unit) misses.amount.push([want, got])
+    if (!near(got.quantity, want.quantity) || !near(got.quantityMax, want.quantityMax) || got.unit !== want.unit)
+      misses.amount.push([want, got])
     if (name(got).toLowerCase() !== want.ingredient.toLowerCase()) misses.ingredient.push([want, got])
     if (want.unclear && want.unit && !got.doubts.length) misses.risky.push([want, got])
     if (!want.unclear && got.doubts.length) misses.overcautious.push([want, got])
@@ -40,6 +41,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { total, misses } = score()
   for (const [kind, list] of Object.entries(misses)) {
     console.log(`\n${kind}: ${list.length} of ${total}`)
-    for (const [want, got] of list) console.log(`  ${want.line}\n    read as: ${got.quantity} | ${got.unit} | ${got.ingredient} | ${got.doubts}`)
+    for (const [want, got] of list)
+      console.log(`  ${want.line}\n    read as: ${got.quantity} | ${got.unit} | ${got.ingredient} | ${got.doubts}`)
   }
 }

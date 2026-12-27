@@ -15,8 +15,14 @@ const listed = (names) => names.filter(Boolean).join(', ')
 export function Filed({ onFiled, onForget }) {
   return (
     <div class="row">
-      <button class="btn" onClick={onFiled}>They’re in my binder</button>
-      {onForget && <button class="btn plain" onClick={onForget}>No, forget that PDF</button>}
+      <button class="btn" onClick={onFiled}>
+        They’re in my binder
+      </button>
+      {onForget && (
+        <button class="btn plain" onClick={onForget}>
+          No, forget that PDF
+        </button>
+      )}
     </div>
   )
 }
@@ -28,7 +34,9 @@ export function BinderLine({ binder, records, onFiled, onForget }) {
   if (binder?.made) {
     return (
       <div class="binder row split">
-        <p><strong>Are the sheets from your last binder PDF in the binder?</strong></p>
+        <p>
+          <strong>Are the sheets from your last binder PDF in the binder?</strong>
+        </p>
         <Filed onFiled={onFiled} onForget={onForget} />
       </div>
     )
@@ -36,33 +44,60 @@ export function BinderLine({ binder, records, onFiled, onForget }) {
   if (!changes) return null
   const { print, out, contents, sections, measuring } = changes
   const behind = print.length + out.length
-  const link = (text) => <a class="btn" href={linkTo('changes')}>{text}</a>
+  const link = (text) => (
+    <a class="btn" href={linkTo('changes')}>
+      {text}
+    </a>
+  )
   return (
     <div class="binder row split">
       {behind > 0 ? (
-        <><p><strong>{behind === 1 ? '1 recipe has' : `${behind} recipes have`} changed since you last printed your binder.</strong></p>{link('Print the changes')}</>
+        <>
+          <p>
+            <strong>{behind === 1 ? '1 recipe has' : `${behind} recipes have`} changed since you last printed your binder.</strong>
+          </p>
+          {link('Print the changes')}
+        </>
       ) : contents.length || sections.length || measuring ? (
-        <><p><strong>Your binder needs new contents sheets.</strong></p>{link('Print them')}</>
+        <>
+          <p>
+            <strong>Your binder needs new contents sheets.</strong>
+          </p>
+          {link('Print them')}
+        </>
       ) : binder.now.indexes ? (
         <p>Your binder is up to date.</p>
       ) : (
-        <><p>Your binder is up to date, except its indexes.</p>{link('Print the indexes')}</>
+        <>
+          <p>Your binder is up to date, except its indexes.</p>
+          {link('Print the indexes')}
+        </>
       )}
     </div>
   )
 }
 
 const Sign = ({ d }) => (
-  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d={d} /></svg>
+  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+    <path d={d} />
+  </svg>
 )
 const Item = ({ name, children, take }) => (
   <li>
-    <div class="item"><Sign d={take ? 'M4 10h12' : 'm4 10 4 4 8-9'} /><b>{name}</b><small>{children}</small></div>
+    <div class="item">
+      <Sign d={take ? 'M4 10h12' : 'm4 10 4 4 8-9'} />
+      <b>{name}</b>
+      <small>{children}</small>
+    </div>
   </li>
 )
 const Tick = ({ name, children, ...input }) => (
   <li>
-    <label class="item"><input type="checkbox" aria-label={name} {...input} /><b>{name}</b><small>{children}</small></label>
+    <label class="item">
+      <input type="checkbox" aria-label={name} {...input} />
+      <b>{name}</b>
+      <small>{children}</small>
+    </label>
   </li>
 )
 
@@ -78,10 +113,14 @@ export function Changes({ own, linked = [], binder, onMade, onFiled }) {
   const { now } = binder
   const [along, setAlong] = useState([]) // the keys of the linked recipes to print too
   // Without one that was only reached by way of a recipe no longer ticked.
-  const records = useMemo(() => [...own, ...linkedFrom(own, [...own, ...linked.filter((r) => along.includes(r.key))])], [own, linked, along])
+  const records = useMemo(
+    () => [...own, ...linkedFrom(own, [...own, ...linked.filter((r) => along.includes(r.key))])],
+    [own, linked, along],
+  )
   const [off, setOff] = useState([])
   const changes = binderChanges(now, records)
-  const nothingElse = !changes.print.length && !changes.out.length && !changes.contents.length && !changes.sections.length && !changes.measuring
+  const nothingElse =
+    !changes.print.length && !changes.out.length && !changes.contents.length && !changes.sections.length && !changes.measuring
   const [indexes, setIndexes] = useState(nothingElse && !now.indexes)
   const maker = useMaker()
   // A recipe changed in another tab: the finished PDF is out of date.
@@ -93,7 +132,9 @@ export function Changes({ own, linked = [], binder, onMade, onFiled }) {
 
   const { print, out, contents, contentsOut, sections, sectionsOut, measuring, next, only } = binderChanges(now, records, { off, indexes })
   const chosen = print.filter((item) => item.on)
-  const waiting = wholeBook(records.filter((r) => chosen.some((item) => item.key === r.key))).ingredients.filter((line) => line.status === 'flagged').length
+  const waiting = wholeBook(records.filter((r) => chosen.some((item) => item.key === r.key))).ingredients.filter(
+    (line) => line.status === 'flagged',
+  ).length
   const something = chosen.length > 0 || contents.length > 0 || sections.length > 0 || measuring || only.index.length > 0
   const ready = maker.state.step === 'ready'
   // What this PDF holds. Another tab may have made a different one since.
@@ -118,10 +159,20 @@ export function Changes({ own, linked = [], binder, onMade, onFiled }) {
         <section class="todo">
           <h2>Recipes to print</h2>
           <ul>
-            {print.filter((item) => !isOffer(item.key)).map((item) => <Tick key={item.key} name={item.title} checked={item.on} onChange={() => flip(item.key)}>{where(item)}</Tick>)}
+            {print
+              .filter((item) => !isOffer(item.key))
+              .map((item) => (
+                <Tick key={item.key} name={item.title} checked={item.on} onChange={() => flip(item.key)}>
+                  {where(item)}
+                </Tick>
+              ))}
             {offers.map(({ record, from }) => {
               const item = print.find((p) => p.key === record.key)
-              return <Tick key={record.key} name={titleOf(record)} checked={Boolean(item)} onChange={() => bring(record.key)}>{item ? where(item) : `Not in this book, but ${from} links to it.`}</Tick>
+              return (
+                <Tick key={record.key} name={titleOf(record)} checked={Boolean(item)} onChange={() => bring(record.key)}>
+                  {item ? where(item) : `Not in this book, but ${from} links to it.`}
+                </Tick>
+              )
             })}
           </ul>
         </section>
@@ -129,7 +180,13 @@ export function Changes({ own, linked = [], binder, onMade, onFiled }) {
       {out.length > 0 && (
         <section class="todo">
           <h2>To take out</h2>
-          <ul>{out.map((item) => <Item key={item.key} take name={item.title}>No longer in this book. Take its sheet out of {chapterName(item.chapter)}.</Item>)}</ul>
+          <ul>
+            {out.map((item) => (
+              <Item key={item.key} take name={item.title}>
+                No longer in this book. Take its sheet out of {chapterName(item.chapter)}.
+              </Item>
+            ))}
+          </ul>
         </section>
       )}
       <section class="todo">
@@ -138,28 +195,47 @@ export function Changes({ own, linked = [], binder, onMade, onFiled }) {
           {contents.length > 0 && (
             <Item name={contents.length === 1 ? 'Contents, 1 chapter' : `Contents, ${contents.length} chapters`}>
               {listed(contents) && `${listed(contents)}. `}
-              {now.contents ? 'Swap for the old sheet, if there is one.' : 'Each chapter now has its own contents sheet. Take the old contents pages out.'}
+              {now.contents
+                ? 'Swap for the old sheet, if there is one.'
+                : 'Each chapter now has its own contents sheet. Take the old contents pages out.'}
             </Item>
           )}
-          {contentsOut.map((name) => <Item key={name} take name={name ? `Contents: ${name}` : 'Contents'}>This list is no longer needed. Take it out.</Item>)}
+          {contentsOut.map((name) => (
+            <Item key={name} take name={name ? `Contents: ${name}` : 'Contents'}>
+              This list is no longer needed. Take it out.
+            </Item>
+          ))}
           {sections.length > 0 && (
             <Item name={sections.length === 1 ? 'Chapter page' : `${sections.length} chapter pages`}>
-              {listed(sections)}. {now.look.sections === 'list' ? 'Goes in front of its chapter, in place of the old sheet if there is one.' : 'New. Goes in front of its chapter.'}
+              {listed(sections)}.{' '}
+              {now.look.sections === 'list'
+                ? 'Goes in front of its chapter, in place of the old sheet if there is one.'
+                : 'New. Goes in front of its chapter.'}
             </Item>
           )}
-          {sectionsOut.map((name) => <Item key={`page ${name}`} take name={`Chapter page: ${name}`}>This chapter is no longer in the binder. Take it out.</Item>)}
+          {sectionsOut.map((name) => (
+            <Item key={`page ${name}`} take name={`Chapter page: ${name}`}>
+              This chapter is no longer in the binder. Take it out.
+            </Item>
+          ))}
           {measuring && <Item name="How to measure">Swap for the old sheet.</Item>}
-          {Object.keys(next.sheets).length > 0 && <Tick name="Both indexes" checked={indexes} onChange={() => (setIndexes(!indexes), maker.again())}>
-            {now.indexes && nothingElse ? 'They are up to date.' : 'They go out of date with most changes. Print them now and then.'}
-          </Tick>}
+          {Object.keys(next.sheets).length > 0 && (
+            <Tick name="Both indexes" checked={indexes} onChange={() => (setIndexes(!indexes), maker.again())}>
+              {now.indexes && nothingElse ? 'They are up to date.' : 'They go out of date with most changes. Print them now and then.'}
+            </Tick>
+          )}
         </ul>
       </section>
       <div class="field" role="status">
         {ready ? (
           <>
-            <p><strong>{maker.state.sheets === 1 ? '1 sheet is ready.' : `${maker.state.sheets ?? 'Your'} sheets are ready.`}</strong></p>
+            <p>
+              <strong>{maker.state.sheets === 1 ? '1 sheet is ready.' : `${maker.state.sheets ?? 'Your'} sheets are ready.`}</strong>
+            </p>
             <div class="row">
-              <a class="btn go" href={maker.state.url} download="binder-changes.pdf">Download PDF</a>
+              <a class="btn go" href={maker.state.url} download="binder-changes.pdf">
+                Download PDF
+              </a>
               <Filed onFiled={() => onFiled(made.current)} />
             </div>
             <small>Tap the second button once the sheets are printed and in place. Until then, this list stays as it is.</small>
@@ -170,7 +246,11 @@ export function Changes({ own, linked = [], binder, onMade, onFiled }) {
             <Waiting lines={waiting} />
           </MakeButton>
         ) : out.length > 0 ? (
-          <div class="row"><button class="btn go" onClick={() => onFiled(next)}>I’ve taken {out.length === 1 ? 'it' : 'them'} out</button></div>
+          <div class="row">
+            <button class="btn go" onClick={() => onFiled(next)}>
+              I’ve taken {out.length === 1 ? 'it' : 'them'} out
+            </button>
+          </div>
         ) : (
           <p>Nothing to print.</p>
         )}

@@ -27,10 +27,25 @@ export function PasteLink() {
     <form class="field narrow" onSubmit={submit}>
       <label for="friend-link">Paste a friend’s link</label>
       <div class="find">
-        <input id="friend-link" type="text" autoComplete="off" autoCapitalize="off" spellcheck={false} value={text} onInput={(e) => type(e.target.value)} onPaste={paste} />
+        <input
+          id="friend-link"
+          type="text"
+          autoComplete="off"
+          autoCapitalize="off"
+          spellcheck={false}
+          value={text}
+          onInput={(e) => type(e.target.value)}
+          onPaste={paste}
+        />
         <button class="btn go">Open</button>
       </div>
-      {wrong ? <p class="wrong" role="alert">This is not a link to a recipe or a book. Copy the whole link from your friend’s message.</p> : <small>A link to a book or to one recipe.</small>}
+      {wrong ? (
+        <p class="wrong" role="alert">
+          This is not a link to a recipe or a book. Copy the whole link from your friend’s message.
+        </p>
+      ) : (
+        <small>A link to a book or to one recipe.</small>
+      )}
     </form>
   )
 }
@@ -42,12 +57,21 @@ const inPhoneBrowser = () => navigator.standalone === false && navigator.maxTouc
 export function CopyToApp({ hash }) {
   const [said, setSaid] = useState('')
   if (!inPhoneBrowser()) return null
-  const copy = () => navigator.clipboard.writeText(location.href.split('#')[0] + hash).then(() => setSaid('Copied.'), () => setSaid('The browser did not allow copying. Copy the link from your friend’s message.'))
+  const copy = () =>
+    navigator.clipboard.writeText(location.href.split('#')[0] + hash).then(
+      () => setSaid('Copied.'),
+      () => setSaid('The browser did not allow copying. Copy the link from your friend’s message.'),
+    )
   return (
     <div class="tip">
-      <p><strong>Is CookToBook on your home screen?</strong> It can’t see what you open here. Copy this link, then paste it there under “What friends are making”.</p>
+      <p>
+        <strong>Is CookToBook on your home screen?</strong> It can’t see what you open here. Copy this link, then paste it there under “What
+        friends are making”.
+      </p>
       <div class="row">
-        <button class="btn" onClick={copy}>Copy the link</button>
+        <button class="btn" onClick={copy}>
+          Copy the link
+        </button>
         <span role="status">{said}</span>
       </div>
     </div>

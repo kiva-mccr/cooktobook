@@ -52,7 +52,11 @@ export function shapesIn(gray, width, limit) {
 }
 
 const middle = (values, part = 0.5) => [...values].sort((a, b) => a - b)[Math.floor((values.length - 1) * part)]
-const usual = (shapes) => middle(shapes.map((s) => s.h), 0.85)
+const usual = (shapes) =>
+  middle(
+    shapes.map((s) => s.h),
+    0.85,
+  )
 // The box to tick before an ingredient on a website: square, and mostly empty.
 const isTickBox = (s) => s.w > 0.8 * s.h && s.area < 0.35 * s.w * s.h
 
@@ -65,13 +69,25 @@ function fractionAt(gray, width, limit) {
   for (const upper of shapes) {
     if (upper.x > 3.2 * tall) return
     if (!small(upper) || upper.y + upper.h > base - 0.28 * tall) continue
-    const lower = shapes.find((s) => s !== upper && small(s) && s.y > upper.y + 0.22 * tall && Math.abs(s.y + s.h - base) < 0.3 * tall && s.x - upper.x > -0.3 * tall && s.x - upper.x < 1.1 * tall && Math.abs(s.h - upper.h) < 0.3 * Math.max(s.h, upper.h))
+    const lower = shapes.find(
+      (s) =>
+        s !== upper &&
+        small(s) &&
+        s.y > upper.y + 0.22 * tall &&
+        Math.abs(s.y + s.h - base) < 0.3 * tall &&
+        s.x - upper.x > -0.3 * tall &&
+        s.x - upper.x < 1.1 * tall &&
+        Math.abs(s.h - upper.h) < 0.3 * Math.max(s.h, upper.h),
+    )
     if (!lower) continue
-    const before = shapes.filter((s) => s.x + s.w <= upper.x + 0.12 * tall && s.h > 0.6 * tall && Math.abs(s.y + s.h - base) < 0.25 * tall && !isTickBox(s))
+    const before = shapes.filter(
+      (s) => s.x + s.w <= upper.x + 0.12 * tall && s.h > 0.6 * tall && Math.abs(s.y + s.h - base) < 0.25 * tall && !isTickBox(s),
+    )
     // Only digits right beside it, not the side of a box to tick.
     const whole = []
-    for (const s of before.reverse()) if ((whole[0]?.x ?? upper.x) - (s.x + s.w) < 0.45 * tall) whole.unshift(s)
-    else break
+    for (const s of before.reverse())
+      if ((whole[0]?.x ?? upper.x) - (s.x + s.w) < 0.45 * tall) whole.unshift(s)
+      else break
     if (whole.length < 3) return { map, whole, upper, lower }
   }
 }
@@ -80,7 +96,8 @@ function fractionAt(gray, width, limit) {
 export function fractionsIn(gray, width) {
   const limit = inkLimit(gray)
   const found = [1, 0.8, 0.62, 1.15].map((part) => fractionAt(gray, width, limit * part)).filter(Boolean)
-  const key = ({ whole, upper, lower }) => [whole.length, ...[upper, lower].flatMap((s) => [s.x, s.y, s.w, s.h].map((v) => Math.round(v / 6)))].join()
+  const key = ({ whole, upper, lower }) =>
+    [whole.length, ...[upper, lower].flatMap((s) => [s.x, s.y, s.w, s.h].map((v) => Math.round(v / 6)))].join()
   return found.filter((one, i) => found.findIndex((other) => key(other) === key(one)) === i)
 }
 

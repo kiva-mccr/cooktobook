@@ -10,12 +10,28 @@ import { Trouble } from './trouble.js'
 const empty = (value) => value === undefined || value === null || value === '' || (Array.isArray(value) && !value.length)
 const round = (_, value) => (typeof value === 'number' ? Number(value.toPrecision(12)) : value)
 export function textOf({ book }) {
-  const tidy = (list, row) => Object.keys(fields[list]).flatMap((name) => (['recipeId', 'order'].includes(name) || (list === 'recipes' && name === 'id') || empty(row[name]) || (name === 'kind' && row[name] === 'food') ? [] : [[name, row[name]]]))
-  return JSON.stringify(Object.keys(fields).map((list) => inOrder(book[list]).map((row) => tidy(list, row))), round)
+  const tidy = (list, row) =>
+    Object.keys(fields[list]).flatMap((name) =>
+      ['recipeId', 'order'].includes(name) ||
+      (list === 'recipes' && name === 'id') ||
+      empty(row[name]) ||
+      (name === 'kind' && row[name] === 'food')
+        ? []
+        : [[name, row[name]]],
+    )
+  return JSON.stringify(
+    Object.keys(fields).map((list) => inOrder(book[list]).map((row) => tidy(list, row))),
+    round,
+  )
 }
 
 // The same text whatever order the parts are in.
-const steady = (value) => JSON.stringify(value, (_, part) => (part && typeof part === 'object' && !Array.isArray(part) ? Object.fromEntries(Object.entries(part).sort(([a], [b]) => (a < b ? -1 : 1))) : part))
+const steady = (value) =>
+  JSON.stringify(value, (_, part) =>
+    part && typeof part === 'object' && !Array.isArray(part)
+      ? Object.fromEntries(Object.entries(part).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : part,
+  )
 const byKey = (list, value, key = 'key') => Object.fromEntries(list.map((item) => [item[key], value(item)]))
 
 /** Everything that is synced, as short texts to compare. */
@@ -26,13 +42,29 @@ export const piecesOf = ({ records, choices, books, binders, friends, shares, st
   picks: { ...choices.picks },
   brands: { ...choices.brands },
   own: Object.fromEntries(choices.own.map(({ names, grams }) => [names[0], grams])),
-  binders: Object.fromEntries(Object.entries(binders).filter(([, binder]) => binder?.now).map(([id, { now, changed }]) => [id, print(JSON.stringify([now, changed]))])),
+  binders: Object.fromEntries(
+    Object.entries(binders)
+      .filter(([, binder]) => binder?.now)
+      .map(([id, { now, changed }]) => [id, print(JSON.stringify([now, changed]))]),
+  ),
   friends: { ...friends },
   shares: Object.fromEntries(Object.entries(shares ?? {}).map(([id, share]) => [id, JSON.stringify(share)])),
   styles: byKey(styles ?? [], steady, 'id'),
   wears: { ...wears },
 })
-export const nothingSeen = { text: {}, places: {}, books: {}, picks: {}, brands: {}, own: {}, binders: {}, friends: {}, shares: {}, styles: {}, wears: {} }
+export const nothingSeen = {
+  text: {},
+  places: {},
+  books: {},
+  picks: {},
+  brands: {},
+  own: {},
+  binders: {},
+  friends: {},
+  shares: {},
+  styles: {},
+  wears: {},
+}
 const whole = (seen) => ({ ...nothingSeen, ...seen })
 
 const keysOf = (...maps) => [...new Set(maps.flatMap((map) => Object.keys(map)))]
@@ -76,11 +108,25 @@ const later = (a, b) => (Date.parse(a) || 0) > (Date.parse(b) || 0)
 /** The same recipe as one of its own, to keep beside the first. */
 export function otherVersion(record, taken) {
   const id = freeId(`${idOf(record)}-other-version`, taken)
-  const { recipes: [recipe], ingredients, steps, notes } = rename(record, id).book
+  const {
+    recipes: [recipe],
+    ingredients,
+    steps,
+    notes,
+  } = rename(record, id).book
   // Rows of their own, because ids may not repeat between recipes.
   const ids = new Map([...ingredients, ...steps].map((row) => [row.id, newId()]))
   const fresh = (rows) => rows.map((row) => ({ ...row, id: ids.get(row.id) }))
-  return { ...record, key: crypto.randomUUID(), book: { recipes: [{ ...recipe, title: `${recipe.title} (other version)` }], ingredients: fresh(ingredients), steps: fresh(steps), notes: notes.map((n) => ({ ...n, id: newId(), on: isWhole(n) ? n.on : ids.get(n.on) })) } }
+  return {
+    ...record,
+    key: crypto.randomUUID(),
+    book: {
+      recipes: [{ ...recipe, title: `${recipe.title} (other version)` }],
+      ingredients: fresh(ingredients),
+      steps: fresh(steps),
+      notes: notes.map((n) => ({ ...n, id: newId(), on: isWhole(n) ? n.on : ids.get(n.on) })),
+    },
+  }
 }
 
 /**
@@ -98,7 +144,10 @@ export function merge(mine, sheet, seen, { missing } = {}) {
   const inSheet = new Set([...theirRecords.keys(), ...unread])
   const known = new Set(mine.records.filter((r) => !inSheet.has(r.key)).map(idOf))
   const stray = sheet.strays.find((id) => !known.has(id))
-  if (stray) throw new Trouble(`The spreadsheet has lines for “${stray}”, but no such id in the “Recipes” tab. Make the id there and the recipeId of those lines the same, or delete the lines, then sync again.`)
+  if (stray)
+    throw new Trouble(
+      `The spreadsheet has lines for “${stray}”, but no such id in the “Recipes” tab. Make the id there and the recipeId of those lines the same, or delete the lines, then sync again.`,
+    )
 
   const pick = new Map()
   for (const key of new Set([...theirRecords.keys(), ...myRecords.keys()])) {
@@ -108,7 +157,17 @@ export function merge(mine, sheet, seen, { missing } = {}) {
     else if (side === 'both' && t === undefined) side = 'mine'
     pick.set(key, side)
   }
-  const hurt = [...pick].filter(([key, side]) => side === 'theirs' && myRecords.has(key) && (!theirRecords.has(key) || ['ingredients', 'steps', 'notes'].some((list) => myRecords.get(key).book[list].length && !theirRecords.get(key).book[list].length))).map(([key]) => key)
+  const hurt = [...pick]
+    .filter(
+      ([key, side]) =>
+        side === 'theirs' &&
+        myRecords.has(key) &&
+        (!theirRecords.has(key) ||
+          ['ingredients', 'steps', 'notes'].some(
+            (list) => myRecords.get(key).book[list].length && !theirRecords.get(key).book[list].length,
+          )),
+    )
+    .map(([key]) => key)
   if (hurt.length >= 5 || (hurt.length > 1 && hurt.length === mine.records.length)) {
     if (!missing) return { many: hurt.length }
     if (missing === 'keep') for (const key of hurt) pick.set(key, 'mine')
@@ -141,7 +200,10 @@ export function merge(mine, sheet, seen, { missing } = {}) {
   }
 
   // Ids must be unique. Those in the spreadsheet stay.
-  const taken = [...sheet.unread.map(({ id }) => id), ...records.filter((r) => theirRecords.has(r.key)).map((r) => idOf(theirRecords.get(r.key)))]
+  const taken = [
+    ...sheet.unread.map(({ id }) => id),
+    ...records.filter((r) => theirRecords.has(r.key)).map((r) => idOf(theirRecords.get(r.key))),
+  ]
   const named = records.map((record) => {
     const theirs = theirRecords.get(record.key)
     const id = theirs ? idOf(theirs) : unread.has(record.key) ? idOf(record) : freeId(idOf(record), taken)
@@ -167,7 +229,9 @@ export function merge(mine, sheet, seen, { missing } = {}) {
   const settings = (part) => {
     const result = {}
     for (const key of keysOf(there[part], here[part])) {
-      const theirs = sideOf(was[part][key], here[part][key], there[part][key]) === 'theirs' || here[part][key] === undefined && there[part][key] !== was[part][key]
+      const theirs =
+        sideOf(was[part][key], here[part][key], there[part][key]) === 'theirs' ||
+        (here[part][key] === undefined && there[part][key] !== was[part][key])
       const value = (theirs ? there : here)[part][key]
       if (value !== undefined) result[key] = value
     }
@@ -179,7 +243,10 @@ export function merge(mine, sheet, seen, { missing } = {}) {
   const friends = sheet.knowsFriends ? settings('friends') : { ...sheet.friends, ...mine.friends }
   const shares = {}
   for (const id of keysOf(here.shares, there.shares)) {
-    const share = sheet.knowsFriends && !sheet.badShares[id] ? mergeShare(mine.shares?.[id], sheet.shares[id], was.shares[id]) : mine.shares?.[id] ?? sheet.shares[id]
+    const share =
+      sheet.knowsFriends && !sheet.badShares[id]
+        ? mergeShare(mine.shares?.[id], sheet.shares[id], was.shares[id])
+        : (mine.shares?.[id] ?? sheet.shares[id])
     if (share) shares[id] = share
   }
   const wears = {}
@@ -188,7 +255,19 @@ export function merge(mine, sheet, seen, { missing } = {}) {
     const side = sideOf(was.wears[id], m, t)
     wears[id] = t && (!m || side === 'theirs' || (side === 'both' && !seen?.wears)) ? t : m
   }
-  return { state: { records: named, choices: { ...(Object.keys(brands).length && { brands }), picks: settings('picks'), own }, books, binders, friends, shares, styles: mergeStyles(mine, sheet, was.styles, here.styles, there.styles), wears }, count }
+  return {
+    state: {
+      records: named,
+      choices: { ...(Object.keys(brands).length && { brands }), picks: settings('picks'), own },
+      books,
+      binders,
+      friends,
+      shares,
+      styles: mergeStyles(mine, sheet, was.styles, here.styles, there.styles),
+      wears,
+    },
+    count,
+  }
 }
 
 function mergeStyles({ styles: mine = [] }, { styles: theirs, knowsStyles, damaged }, was, here, there) {
@@ -232,12 +311,22 @@ function placesOf(mine, theirs, seen) {
 
 function mergeBooks(mine, sheet, seen) {
   // On a new device the first book is only a stand-in.
-  const standIn = ({ id, name }) => !seen && !sheet.empty && id === first && name === usualName && !mine.records.some((r) => booksOf(r).includes(first))
-  const [here, there] = [mine.books.filter((book) => !standIn(book)), sheet.books].map((list) => new Map(list.map((book) => [book.id, book])))
+  const standIn = ({ id, name }) =>
+    !seen && !sheet.empty && id === first && name === usualName && !mine.records.some((r) => booksOf(r).includes(first))
+  const [here, there] = [mine.books.filter((book) => !standIn(book)), sheet.books].map(
+    (list) => new Map(list.map((book) => [book.id, book])),
+  )
   return [...new Set([...there.keys(), ...here.keys()])].flatMap((id) => {
     const [m, t] = [here.get(id), there.get(id)]
     const side = sideOf(seen?.books[id], m?.name, t?.name)
-    const book = side === 'both' ? (!m || (t && (later(t.changed, m.changed) || (m.name === usualName && !later(m.changed, t.changed)))) ? t : m) : side === 'theirs' ? t : m
+    const book =
+      side === 'both'
+        ? !m || (t && (later(t.changed, m.changed) || (m.name === usualName && !later(m.changed, t.changed))))
+          ? t
+          : m
+        : side === 'theirs'
+          ? t
+          : m
     return book ? [book] : []
   })
 }
@@ -248,7 +337,9 @@ export function changesTo(state, mine) {
   const ids = Object.fromEntries(mine.records.map((r) => [r.key, idOf(r)]))
   const same = (part) => JSON.stringify(Object.entries(now[part]).sort()) === JSON.stringify(Object.entries(next[part]).sort())
   return {
-    records: state.records.filter((r) => now.text[r.key] !== next.text[r.key] || now.places[r.key] !== next.places[r.key] || ids[r.key] !== idOf(r)),
+    records: state.records.filter(
+      (r) => now.text[r.key] !== next.text[r.key] || now.places[r.key] !== next.places[r.key] || ids[r.key] !== idOf(r),
+    ),
     gone: mine.records.map((r) => r.key).filter((key) => !(key in next.text)),
     ...(!['picks', 'brands', 'own'].every(same) && { choices: state.choices }),
     ...(!same('books') && { books: state.books }),
@@ -257,6 +348,10 @@ export function changesTo(state, mine) {
     ...(!same('styles') && { styles: state.styles }),
     ...(!same('wears') && { wears: state.wears }),
     // null removes one, but not a PDF that was only just made.
-    binders: Object.fromEntries(keysOf(next.binders, now.binders).filter((id) => next.binders[id] !== now.binders[id]).map((id) => [id, state.binders[id] ?? (mine.binders[id].made ? { ...mine.binders[id], now: null } : null)])),
+    binders: Object.fromEntries(
+      keysOf(next.binders, now.binders)
+        .filter((id) => next.binders[id] !== now.binders[id])
+        .map((id) => [id, state.binders[id] ?? (mine.binders[id].made ? { ...mine.binders[id], now: null } : null)]),
+    ),
   }
 }

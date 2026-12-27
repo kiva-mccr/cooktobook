@@ -19,7 +19,8 @@ const said = (line, test) =>
 const amountOf = (line) => said(line, (m) => ['quantity', 'unit'].includes(m.part))
 
 // What may follow an ingredient without changing what a cup of it weighs.
-const harmless = /^(?:divided|optional|as needed|to taste|or to taste|softened|cold|warm|chilled|(?:at )?room temperature|(?:plus|or) (?:more|extra)\b.*|(?:for|preferably|such as)\b.*)$/i
+const harmless =
+  /^(?:divided|optional|as needed|to taste|or to taste|softened|cold|warm|chilled|(?:at )?room temperature|(?:plus|or) (?:more|extra)\b.*|(?:for|preferably|such as)\b.*)$/i
 
 /** What a pick is remembered under, such as "chopped black walnuts". */
 export function pickKey(line) {
@@ -53,7 +54,10 @@ export const withSalts = (choices, lines) => ({ ...choices, salts: matchesOf(lin
  * Adds everything this recipe was matched to, for editing it. A recipe from a
  * friend was matched with picks that are not on this device.
  */
-export const withMatches = (choices, lines) => ({ ...withSalts(choices, lines), picks: { ...matchesOf(lines.filter((l) => l.match && !isSalt(l))), ...choices.picks } })
+export const withMatches = (choices, lines) => ({
+  ...withSalts(choices, lines),
+  picks: { ...matchesOf(lines.filter((l) => l.match && !isSalt(l))), ...choices.picks },
+})
 /** What may be saved for all recipes. */
 export const withoutSalts = ({ salts, ...choices }) => choices
 
@@ -64,13 +68,21 @@ export function doubtsOf(line) {
   const fresh = inPlace.brand === brand ? inPlace : parseLine(withoutBrand(line).original, { brand: '' })
   const oneSpace = (text) => text.replace(/\s+/g, ' ')
   const sameAmount = amountOf(line) === amountOf(fresh)
-  const doubts = fresh.doubts.filter((doubt) => doubt === 'inexact measure' || (amountDoubts.includes(doubt) ? sameAmount : oneSpace(line.ingredient) === oneSpace(fresh.ingredient)))
+  const doubts = fresh.doubts.filter(
+    (doubt) =>
+      doubt === 'inexact measure' || (amountDoubts.includes(doubt) ? sameAmount : oneSpace(line.ingredient) === oneSpace(fresh.ingredient)),
+  )
   if (!sameAmount) {
-    if (['quantity', 'unit'].some((part) => line.marks.filter((m) => m.part === part).length > 1) || line.marks.some((m) => ['quantity', 'unit'].includes(m.part) && line.original.slice(m.start, m.end).includes('('))) doubts.push('two amounts')
+    if (
+      ['quantity', 'unit'].some((part) => line.marks.filter((m) => m.part === part).length > 1) ||
+      line.marks.some((m) => ['quantity', 'unit'].includes(m.part) && line.original.slice(m.start, m.end).includes('('))
+    )
+      doubts.push('two amounts')
     const amount = parseAmount(line)
     doubts.push(...amount.doubts)
     // Something in the amount was not a number or a unit.
-    if (saidAs(line, 'quantity') && (amount.ingredient !== 'x' || amount.preparation || amount.quantity === null)) doubts.push('two readings of the number')
+    if (saidAs(line, 'quantity') && (amount.ingredient !== 'x' || amount.preparation || amount.quantity === null))
+      doubts.push('two readings of the number')
   }
   if (!line.ingredient) doubts.push('no ingredient found')
   return doubts
@@ -95,7 +107,10 @@ export function setPart(line, start, end, part, options) {
   const pieces = cutOut(original, line.marks, { start, end })
   if (part !== 'none') pieces.push({ part, start, end })
   const marks = []
-  for (const m of pieces.map(trimmed).filter((m) => m.end > m.start).sort((a, b) => a.start - b.start)) {
+  for (const m of pieces
+    .map(trimmed)
+    .filter((m) => m.end > m.start)
+    .sort((a, b) => a.start - b.start)) {
     const last = marks.at(-1)
     if (last?.part === m.part && !original.slice(last.end, m.start).trim()) last.end = m.end
     else marks.push({ ...m })
@@ -150,7 +165,11 @@ export function addPicks(latest, before, after) {
   const own = after.own.filter((entry) => !before.own.includes(entry))
   const names = own.map((entry) => entry.names[0])
   const brands = Object.entries(after.brands ?? {}).filter(([name, is]) => before.brands?.[name] !== is)
-  return { brands: { ...latest.brands, ...Object.fromEntries(brands) }, picks: { ...latest.picks, ...Object.fromEntries(picks) }, own: [...latest.own.filter((entry) => !names.includes(entry.names[0])), ...own] }
+  return {
+    brands: { ...latest.brands, ...Object.fromEntries(brands) },
+    picks: { ...latest.picks, ...Object.fromEntries(picks) },
+    own: [...latest.own.filter((entry) => !names.includes(entry.names[0])), ...own],
+  }
 }
 
 /** Takes back from the latest choices what was picked between `before` and `after`. Own weights may stay. */
@@ -180,10 +199,19 @@ export function suggest(line, { own }) {
   // "cold rice" was cooked, so its raw weight is never offered.
   const cooked = isCookedGrain(line)
   return (salt ? [...table, ...own] : [...own, ...table])
-    .filter((entry) => words(entryName(entry)).includes(main) && !(entryName(entry) === seaSalt && saysFlakes(line)) && !(cooked && isRawGrain(entry)))
+    .filter(
+      (entry) =>
+        words(entryName(entry)).includes(main) && !(entryName(entry) === seaSalt && saysFlakes(line)) && !(cooked && isRawGrain(entry)),
+    )
     .map((entry) => {
       const have = words(entryName(entry))
-      return { entry, score: have.filter((word) => wanted.has(word)).length - (salt ? 0 : have.length / 10) + (cooked && entry.prep?.includes('cooked') ? 9 : 0) }
+      return {
+        entry,
+        score:
+          have.filter((word) => wanted.has(word)).length -
+          (salt ? 0 : have.length / 10) +
+          (cooked && entry.prep?.includes('cooked') ? 9 : 0),
+      }
     })
     .sort((a, b) => b.score - a.score)
     .map(({ entry }) => entry)

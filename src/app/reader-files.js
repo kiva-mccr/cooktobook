@@ -27,7 +27,7 @@ export async function getReader(onProgress = () => {}, signal) {
     const response = await fetch(file.url, { signal })
     if (!response.ok) throw new Error(`Could not download ${file.url} (${response.status}).`)
     let size = 0
-    for (const reader = response.body.getReader(); ; ) {
+    for (const reader = response.body.getReader(); ;) {
       const { done: end, value } = await reader.read()
       if (end) break
       size += value.length

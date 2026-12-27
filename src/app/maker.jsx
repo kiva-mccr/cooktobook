@@ -5,7 +5,8 @@ import { FontProblem } from '../book/own-fonts.js'
 import { haveTypst } from '../book/typesetter.js'
 
 /** How many sheets a PDF has, or undefined if it cannot be read. */
-export const sheetCount = (pdf) => Number(new TextDecoder('latin1').decode(pdf).match(/\/Type\s*\/Pages\b[^>]*?\/Count (\d+)/)?.[1]) || undefined
+export const sheetCount = (pdf) =>
+  Number(new TextDecoder('latin1').decode(pdf).match(/\/Type\s*\/Pages\b[^>]*?\/Count (\d+)/)?.[1]) || undefined
 
 export const fileName = (title) => `${title.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'recipes'}.pdf`
 
@@ -44,7 +45,8 @@ export function useMaker() {
 }
 
 /** Said before the first PDF on a device. */
-export const FirstTime = ({ maker }) => maker.have === false && <small>The first PDF on this device downloads 11 MB, once. After that it works offline.</small>
+export const FirstTime = ({ maker }) =>
+  maker.have === false && <small>The first PDF on this device downloads 11 MB, once. After that it works offline.</small>
 
 /** The button, or how far it is. `children` are shown under the button. */
 export function MakeButton({ maker, label = 'Make the PDF', disabled, onClick, children }) {
@@ -60,12 +62,19 @@ export function MakeButton({ maker, label = 'Make the PDF', disabled, onClick, c
   }
   return (
     <>
-      {state.step === 'failed' && <p class="wrong">{state.why ?? 'The PDF could not be made. Check the connection, reload the page and try again.'}</p>}
-      <button class="btn go" disabled={disabled} onClick={onClick}>{label}</button>
+      {state.step === 'failed' && (
+        <p class="wrong">{state.why ?? 'The PDF could not be made. Check the connection, reload the page and try again.'}</p>
+      )}
+      <button class="btn go" disabled={disabled} onClick={onClick}>
+        {label}
+      </button>
       {children}
     </>
   )
 }
 
 /** Says how many lines will print without a weight, if any. */
-export const Waiting = ({ lines }) => lines > 0 && <small>{lines === 1 ? '1 line is' : `${lines} lines are`} still waiting to be checked, and will print without a weight.</small>
+export const Waiting = ({ lines }) =>
+  lines > 0 && (
+    <small>{lines === 1 ? '1 line is' : `${lines} lines are`} still waiting to be checked, and will print without a weight.</small>
+  )

@@ -60,12 +60,24 @@ export function squeezeOf(lines, width) {
   for (let round = 0, moved = 1; round < 25 && moved > 0.003; round++) {
     const last = curve
     for (const line of used) own[line] = middle(spots.filter((s) => s.line === line).map((s) => s.size - at(s.x)))
-    seen = near.map((some, k) => (new Set(some.map((s) => s.line)).size >= 5 ? trend(some.map((s) => ({ x: s.x, y: s.size - own[s.line] })), (k * width) / (knots - 1), (1.7 * width) / (knots - 1)) : null))
+    seen = near.map((some, k) =>
+      new Set(some.map((s) => s.line)).size >= 5
+        ? trend(
+            some.map((s) => ({ x: s.x, y: s.size - own[s.line] })),
+            (k * width) / (knots - 1),
+            (1.7 * width) / (knots - 1),
+          )
+        : null,
+    )
     // Where nothing is printed the bend goes on for one step.
     curve = seen.map((v, k) => {
       if (v !== null) return v
       for (let d = 1; d < knots; d++) {
-        for (const [i, inner] of [[k - d, k - d - 1], [k + d, k + d + 1]]) if (seen[i] != null) return seen[i] + Math.min(0, seen[i] - (seen[inner] ?? seen[i]))
+        for (const [i, inner] of [
+          [k - d, k - d - 1],
+          [k + d, k + d + 1],
+        ])
+          if (seen[i] != null) return seen[i] + Math.min(0, seen[i] - (seen[inner] ?? seen[i]))
       }
       return 0
     })
@@ -73,11 +85,14 @@ export function squeezeOf(lines, width) {
   }
   // Columns that no line connects can't be compared, so each has its own normal.
   const place = (x) => Math.round((x / width) * (knots - 1))
-  const reaches = used.map((line) => spots.filter((s) => s.line === line).map((s) => place(s.x))).map((all) => [Math.min(...all), Math.max(...all)])
+  const reaches = used
+    .map((line) => spots.filter((s) => s.line === line).map((s) => place(s.x)))
+    .map((all) => [Math.min(...all), Math.max(...all)])
   // The margins belong to the column beside them.
   const [first, last] = [reaches.map(([from]) => from).sort((a, b) => a - b)[2], reaches.map(([, to]) => to).sort((a, b) => b - a)[2]]
   const parts = [[0]]
-  for (let k = 1; k < knots; k++) k <= first || k > last || reaches.filter(([from, to]) => from < k && to >= k).length >= 3 ? parts.at(-1).push(k) : parts.push([k])
+  for (let k = 1; k < knots; k++)
+    k <= first || k > last || reaches.filter(([from, to]) => from < k && to >= k).length >= 3 ? parts.at(-1).push(k) : parts.push([k])
   const wider = parts.flatMap((part) => {
     const normal = middle(part.map((k) => curve[k]))
     return part.map((k) => Math.min(most, Math.max(1, Math.exp(normal - curve[k]))))
@@ -89,7 +104,7 @@ export function squeezeOf(lines, width) {
 /** For each column of the new picture, the column of the old one. */
 export function columnsFor(wider, width) {
   const from = []
-  for (let x = 0; x < width - 1; ) {
+  for (let x = 0; x < width - 1;) {
     from.push(x)
     const u = (x / width) * (knots - 1)
     const i = Math.min(knots - 2, Math.floor(u))

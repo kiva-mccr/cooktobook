@@ -71,7 +71,8 @@ const isVolume = ({ unit, size }) => !size && allUnits[unit]?.type === 'volume'
 
 // How many times the amount in `base` the line asks for, or null.
 function timesOf(line, base, measures) {
-  if (isVolume(line) && isVolume(base)) return millilitres(line.quantity, line.unit, measures) / millilitres(base.quantity, base.unit, measures)
+  if (isVolume(line) && isVolume(base))
+    return millilitres(line.quantity, line.unit, measures) / millilitres(base.quantity, base.unit, measures)
   if (line.grams !== null && base.grams !== null) return line.grams / base.grams
   const [unit, wanted] = [line, base].map((row) => (row.unit === 'clove' ? null : row.unit))
   return !line.size && unit === null && wanted === null ? line.quantity / base.quantity : null
@@ -80,7 +81,8 @@ function timesOf(line, base, measures) {
 function amountOf(text, times, measures) {
   const { quantity, unit, ingredient } = parseLine(text)
   const n = quantity * times
-  if (!spoons.includes(unit)) return Number.isInteger(n) ? `${formatNumber(n)} ${n > 1 ? pluralize(ingredient) : pluralize.singular(ingredient)}` : null
+  if (!spoons.includes(unit))
+    return Number.isInteger(n) ? `${formatNumber(n)} ${n > 1 ? pluralize(ingredient) : pluralize.singular(ingredient)}` : null
   const found = measure(n, unit, measures)
   return found && !found.rough ? `${found.text} ${ingredient}` : null
 }

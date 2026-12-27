@@ -14,7 +14,9 @@ const withWeight = ({ weight: _, ...units }, weight) => (weight === 'oz' ? { ...
 const withOven = ({ oven: _, ...units }, oven) => (oven && oven !== 'typed' && Object.hasOwn(names.oven, oven) ? { ...units, oven } : units)
 export function myUnits() {
   const saved = recall('units') ?? {}
-  const usual = Object.fromEntries(Object.keys(usualUnits).map((kind) => [kind, Object.hasOwn(names[kind], saved[kind]) ? saved[kind] : usualUnits[kind]]))
+  const usual = Object.fromEntries(
+    Object.keys(usualUnits).map((kind) => [kind, Object.hasOwn(names[kind], saved[kind]) ? saved[kind] : usualUnits[kind]]),
+  )
   return withOven(withWeight(usual, saved.weight), saved.oven)
 }
 export const keepUnits = (units) => remember('units', units)
@@ -30,13 +32,23 @@ export const UnitChoice = ({ kinds, units, onChange, children }) =>
         {kind === 'food' && units.food !== 'cups' && (
           <>
             Weights in
-            <Choice label="Weights in" options={names.weight} value={units.weight ?? 'g'} onChange={(weight) => onChange(withWeight(units, weight))} />
+            <Choice
+              label="Weights in"
+              options={names.weight}
+              value={units.weight ?? 'g'}
+              onChange={(weight) => onChange(withWeight(units, weight))}
+            />
           </>
         )}
         {kind === 'food' && (
           <>
             Oven and pans in
-            <Choice label="Oven and pans in" options={names.oven} value={units.oven ?? 'typed'} onChange={(oven) => onChange(withOven(units, oven))} />
+            <Choice
+              label="Oven and pans in"
+              options={names.oven}
+              value={units.oven ?? 'typed'}
+              onChange={(oven) => onChange(withOven(units, oven))}
+            />
           </>
         )}
         {i === kinds.length - 1 && children}

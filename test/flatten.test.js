@@ -12,7 +12,8 @@ function page(bend) {
   ink.fillStyle = '#eee'
   ink.fillRect(0, 0, width, height)
   ink.fillStyle = '#222'
-  for (let y = 60; y < height - 80; y += 34) for (let x = 60, i = 0; x < width - 60; x += 11, i++) if (i % 6 !== 5) ink.fillRect(x, y + bend(x), 7, i % 4 === 1 ? 20 : 14)
+  for (let y = 60; y < height - 80; y += 34)
+    for (let x = 60, i = 0; x < width - 60; x += 11, i++) if (i % 6 !== 5) ink.fillRect(x, y + bend(x), 7, i % 4 === 1 ? 20 : 14)
   return ink.getImageData(0, 0, width, height).data
 }
 const grayOf = (data) => Float32Array.from({ length: width * height }, (_, i) => data[i * 4])

@@ -4,7 +4,12 @@ import { leaveOut, noChoices, pick, reweigh } from '../src/engine/check.js'
 import { checkBook, makeRecipe, reviseRecipe, typedText } from '../src/engine/recipe.js'
 
 function recipe() {
-  const book = makeRecipe({ title: 'Buns', source: 'Aunt Jo', ingredients: 'For the dough:\n1 cup flour\n1 tsp salt\nFor the icing:\n1 cup lovely sugar', steps: 'Mix the dough well.\nBake for 20 minutes.' })
+  const book = makeRecipe({
+    title: 'Buns',
+    source: 'Aunt Jo',
+    ingredients: 'For the dough:\n1 cup flour\n1 tsp salt\nFor the icing:\n1 cup lovely sugar',
+    steps: 'Mix the dough well.\nBake for 20 minutes.',
+  })
   const note = (on, text) => ({ id: text, recipeId: 'buns', on, kind: 'tip', text })
   book.notes = [note(book.ingredients[1].id, 'on salt'), note(book.steps[1].id, 'on baking'), note(null, 'on all'), note('top', 'on top')]
   return book
@@ -18,7 +23,11 @@ test('saving without a change changes nothing', () => {
 })
 
 test('text comes back as it was typed', () => {
-  expect(typedText(recipe())).toMatchObject({ source: 'Aunt Jo', ingredients: 'For the dough:\n1 cup flour\n1 tsp salt\nFor the icing:\n1 cup lovely sugar', steps: 'Mix the dough well.\nBake for 20 minutes.' })
+  expect(typedText(recipe())).toMatchObject({
+    source: 'Aunt Jo',
+    ingredients: 'For the dough:\n1 cup flour\n1 tsp salt\nFor the icing:\n1 cup lovely sugar',
+    steps: 'Mix the dough well.\nBake for 20 minutes.',
+  })
 })
 
 test('checked lines keep their weight when other lines change', () => {
@@ -33,7 +42,10 @@ test('checked lines keep their weight when other lines change', () => {
 
 test('a note stays with its line when the line is edited or moved', () => {
   const book = recipe()
-  const next = edit(book, (t) => ({ ingredients: t.ingredients.replace('1 tsp salt', '2 tsp salt'), steps: 'Bake for 25 minutes.\nMix the dough well.' }))
+  const next = edit(book, (t) => ({
+    ingredients: t.ingredients.replace('1 tsp salt', '2 tsp salt'),
+    steps: 'Bake for 25 minutes.\nMix the dough well.',
+  }))
   expect(next.ingredients.find((i) => i.id === noteOn(next, 'on salt')).original).toBe('2 tsp salt')
   expect(next.steps.find((s) => s.id === noteOn(next, 'on baking')).text).toBe('Bake for 25 minutes.')
   expect(checkBook(next)).toEqual([])
@@ -62,7 +74,11 @@ test('another cup size weighs the lines again, but not those left out by hand', 
 })
 
 test('a note does not jump to another ingredient, step or section', () => {
-  const book = makeRecipe({ title: 'X', ingredients: 'For the dough:\n1 cup sugar\nFor the icing:\n1 cup sugar\n1 tsp vanilla', steps: 'Bake at 350 for 30 minutes.' })
+  const book = makeRecipe({
+    title: 'X',
+    ingredients: 'For the dough:\n1 cup sugar\nFor the icing:\n1 cup sugar\n1 tsp vanilla',
+    steps: 'Bake at 350 for 30 minutes.',
+  })
   const rows = [...book.ingredients, ...book.steps]
   book.notes = rows.map((row, i) => ({ id: `n${i}`, recipeId: 'x', on: row.id, kind: 'tip', text: `n${i}` }))
   const next = edit(book, () => ({ ingredients: 'For the icing:\n1 cup sugar\n1 tsp baking soda', steps: 'Chill for 30 minutes.' }))

@@ -31,7 +31,10 @@ export function OwnPages({ have, onHave, book, options, children }) {
         onHave()
       } catch (error) {
         console.error(error)
-        show({ busy: run.done !== run.version, trouble: error instanceof FontProblem ? error.message : 'Your pages could not be made. Check the connection and try again.' })
+        show({
+          busy: run.done !== run.version,
+          trouble: error instanceof FontProblem ? error.message : 'Your pages could not be made. Check the connection and try again.',
+        })
       }
     }
     run.going = false
@@ -56,32 +59,56 @@ export function OwnPages({ have, onHave, book, options, children }) {
     return (
       <figure ref={place} tabIndex={-1}>
         <div class="pages" role="group" aria-label="Pages">
-          {pages.map(({ name, url }) => <button key={name} aria-pressed={name === now.name} onClick={() => setAt(name)}><img src={url} alt="" />{names[name]}</button>)}
+          {pages.map(({ name, url }) => (
+            <button key={name} aria-pressed={name === now.name} onClick={() => setAt(name)}>
+              <img src={url} alt="" />
+              {names[name]}
+            </button>
+          ))}
         </div>
-        <div class="page live"><img src={now.url} alt={`${names[now.name]} page of your book`} /></div>
-        <figcaption class="soft" role="status">{busy ? 'Setting your pages…' : 'Pages from your own book.'}</figcaption>
+        <div class="page live">
+          <img src={now.url} alt={`${names[now.name]} page of your book`} />
+        </div>
+        <figcaption class="soft" role="status">
+          {busy ? 'Setting your pages…' : 'Pages from your own book.'}
+        </figcaption>
       </figure>
     )
   }
   return (
     <figure ref={place} tabIndex={-1}>
-      {trouble && <p class="wrong" role="alert">{trouble}</p>}
+      {trouble && (
+        <p class="wrong" role="alert">
+          {trouble}
+        </p>
+      )}
       {busy ? (
         <>
-          <p role="status">{share === undefined || have ? 'Setting your pages…' : `Getting the typesetter, 11 MB: ${Math.floor(share * 100)}%`}</p>
+          <p role="status">
+            {share === undefined || have ? 'Setting your pages…' : `Getting the typesetter, 11 MB: ${Math.floor(share * 100)}%`}
+          </p>
           <progress max="1" value={have ? undefined : share} aria-label="Progress" />
         </>
       ) : trouble ? (
-        <button class="btn" onClick={press(() => (run.version++, setState({ busy: true }), make()))}>Try again</button>
+        <button class="btn" onClick={press(() => (run.version++, setState({ busy: true }), make()))}>
+          Try again
+        </button>
       ) : (
         have === false && (
           <>
-            <button class="btn" onClick={press(() => setAsked(true))}>See my own pages</button>
+            <button class="btn" onClick={press(() => setAsked(true))}>
+              See my own pages
+            </button>
             <small>Downloads 11 MB, once.</small>
           </>
         )
       )}
-      {children && <>{children}<figcaption class="soft">A sample page in this style.</figcaption></>}
+      {children && (
+        <>
+          {children}
+          <figcaption class="soft">A sample page in this style.</figcaption>
+        </>
+      )}
     </figure>
   )
 }

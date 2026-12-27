@@ -33,7 +33,14 @@ beforeEach(async () => {
   asked = []
   window_ = (config) => config.callback({ access_token: 'pass', expires_in: 3599, scope: config.scope })
   vi.stubGlobal('fetch', google.fetch)
-  vi.stubGlobal('google', { accounts: { oauth2: { initTokenClient: (config) => ({ requestAccessToken: () => (asked.push(config), window_(config)) }), hasGrantedAllScopes: (answer, scope) => answer.scope.includes(scope) } } })
+  vi.stubGlobal('google', {
+    accounts: {
+      oauth2: {
+        initTokenClient: (config) => ({ requestAccessToken: () => (asked.push(config), window_(config)) }),
+        hasGrantedAllScopes: (answer, scope) => answer.scope.includes(scope),
+      },
+    },
+  })
   await save({ gone: (await load()).records.map((r) => r.key), drive: null })
   await add('Soup')
 })
@@ -144,7 +151,10 @@ test('a change that arrives while you type is kept beside yours', async () => {
   await new Promise((done) => setTimeout(done, 200))
   await press('Save recipe')
   await screen.findByText(/both versions are kept/)
-  expect((await load()).records.map((r) => [r.book.recipes[0].title, r.book.recipes[0].intro]).sort()).toEqual([['Soup (other version)', 'From the phone'], ['Soup of mine', '']])
+  expect((await load()).records.map((r) => [r.book.recipes[0].title, r.book.recipes[0].intro]).sort()).toEqual([
+    ['Soup (other version)', 'From the phone'],
+    ['Soup of mine', ''],
+  ])
 })
 
 test('one failed save does not stop the next', async () => {

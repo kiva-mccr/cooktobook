@@ -29,26 +29,41 @@ function askGoogle({ account, choose }) {
       loadGoogle().catch(() => {})
       throw new Trouble('Google’s sign-in is not loaded yet. Check your connection and try again.')
     }
-    oauth.initTokenClient({
-      client_id: clientId,
-      scope,
-      prompt: choose || !account ? 'select_account' : '',
-      ...(account && { login_hint: account }),
-      callback: (answer) => {
-        if (answer.error === 'access_denied') resolve(null)
-        else if (answer.error) reject(new Trouble(`Google did not sign you in (${answer.error}). Try again.`))
-        else if (!oauth.hasGrantedAllScopes(answer, scope)) reject(new Trouble('CookToBook needs your permission to keep its files in your Drive. Try again and tick that box.'))
-        else resolve({ token: answer.access_token, until: Date.now() + (Number(answer.expires_in) - 60) * 1000 })
-      },
-      error_callback: ({ type }) => (type === 'popup_closed' ? resolve(null) : reject(new Trouble(type === 'popup_failed_to_open' ? 'Your browser blocked Google’s window. Allow pop-ups for this site and try again.' : 'Google did not sign you in. Try again.'))),
-    }).requestAccessToken()
+    oauth
+      .initTokenClient({
+        client_id: clientId,
+        scope,
+        prompt: choose || !account ? 'select_account' : '',
+        ...(account && { login_hint: account }),
+        callback: (answer) => {
+          if (answer.error === 'access_denied') resolve(null)
+          else if (answer.error) reject(new Trouble(`Google did not sign you in (${answer.error}). Try again.`))
+          else if (!oauth.hasGrantedAllScopes(answer, scope))
+            reject(new Trouble('CookToBook needs your permission to keep its files in your Drive. Try again and tick that box.'))
+          else resolve({ token: answer.access_token, until: Date.now() + (Number(answer.expires_in) - 60) * 1000 })
+        },
+        error_callback: ({ type }) =>
+          type === 'popup_closed'
+            ? resolve(null)
+            : reject(
+                new Trouble(
+                  type === 'popup_failed_to_open'
+                    ? 'Your browser blocked Google’s window. Allow pop-ups for this site and try again.'
+                    : 'Google did not sign you in. Try again.',
+                ),
+              ),
+      })
+      .requestAccessToken()
   })
 }
 
 async function call({ token }, url, body) {
   let response
   try {
-    response = await fetch(url, { headers: { Authorization: `Bearer ${token}`, ...(body && { 'Content-Type': 'application/json' }) }, ...(body && { method: 'POST', body: JSON.stringify(body) }) })
+    response = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}`, ...(body && { 'Content-Type': 'application/json' }) },
+      ...(body && { method: 'POST', body: JSON.stringify(body) }),
+    })
   } catch {
     throw offline('Google')
   }
@@ -56,7 +71,8 @@ async function call({ token }, url, body) {
   if (response.status === 401) throw new SignedOut('google')
   const { error } = await response.json().catch(() => ({}))
   const reason = error?.errors?.[0]?.reason ?? error?.status ?? ''
-  if (/storageQuota/i.test(reason)) throw new Trouble('Your Google Drive is full. Make some room there, then sync again. Your changes are safe on this device.')
+  if (/storageQuota/i.test(reason))
+    throw new Trouble('Your Google Drive is full. Make some room there, then sync again. Your changes are safe on this device.')
   if (response.status === 429 || response.status >= 500 || /rateLimit|RESOURCE_EXHAUSTED/i.test(reason)) throw busy('Google')
   throw Object.assign(new Trouble(`Google refused this: ${error?.message ?? response.status}`), { status: response.status })
 }
@@ -77,7 +93,14 @@ async function findFile(pass, known) {
     if (file && !file.trashed) return known
   }
 }
-const make = async (pass) => (await call(pass, `${files}?fields=id`, { name: 'CookToBook recipes', mimeType: 'application/vnd.google-apps.spreadsheet', appProperties: { cooktobook: 'recipes' } })).id
+const make = async (pass) =>
+  (
+    await call(pass, `${files}?fields=id`, {
+      name: 'CookToBook recipes',
+      mimeType: 'application/vnd.google-apps.spreadsheet',
+      appProperties: { cooktobook: 'recipes' },
+    })
+  ).id
 
 async function readTabs(pass, file) {
   const about = async () => (await call(pass, `${sheets}/${file}?fields=sheets.properties`)).sheets.map((sheet) => sheet.properties)
@@ -89,18 +112,35 @@ async function readTabs(pass, file) {
     const look = { gridProperties: { frozenRowCount: 1 } }
     await call(pass, `${sheets}/${file}:batchUpdate`, {
       requests: [
-        ...(rest.length ? [] : [{ updateSheetProperties: { properties: { sheetId: only.sheetId, title: tabNames[0], ...look }, fields: 'title,gridProperties.frozenRowCount' } }]),
+        ...(rest.length
+          ? []
+          : [
+              {
+                updateSheetProperties: {
+                  properties: { sheetId: only.sheetId, title: tabNames[0], ...look },
+                  fields: 'title,gridProperties.frozenRowCount',
+                },
+              },
+            ]),
         ...made.map((title) => ({ addSheet: { properties: { title, ...look } } })),
       ],
     })
     tabs = await about()
-  } else if (missing.length) throw new Trouble(`The tab “${missing[0]}” is missing from the spreadsheet. In Google Sheets, use File > Version history to bring it back, then sync again.`)
-  const query = new URLSearchParams([...tabNames.map((name) => ['ranges', `'${name}'`]), ['valueRenderOption', 'UNFORMATTED_VALUE'], ['dateTimeRenderOption', 'FORMATTED_STRING']])
+  } else if (missing.length)
+    throw new Trouble(
+      `The tab “${missing[0]}” is missing from the spreadsheet. In Google Sheets, use File > Version history to bring it back, then sync again.`,
+    )
+  const query = new URLSearchParams([
+    ...tabNames.map((name) => ['ranges', `'${name}'`]),
+    ['valueRenderOption', 'UNFORMATTED_VALUE'],
+    ['dateTimeRenderOption', 'FORMATTED_STRING'],
+  ])
   const { valueRanges } = await call(pass, `${sheets}/${file}/values:batchGet?${query}`)
   return { tabs, values: Object.fromEntries(tabNames.map((name, i) => [name, valueRanges[i].values ?? []])) }
 }
 
-const cellOf = (value) => (value === '' ? {} : { userEnteredValue: { [`${typeof value === 'boolean' ? 'bool' : typeof value}Value`]: value } })
+const cellOf = (value) =>
+  value === '' ? {} : { userEnteredValue: { [`${typeof value === 'boolean' ? 'bool' : typeof value}Value`]: value } }
 
 const extrasOf = (rows, tab) => trimmed(rows.map((row) => row.slice(widthOf(tab))))
 
@@ -112,8 +152,17 @@ async function write(pass, { file, tabs, values }, next) {
   const requests = tabNames.flatMap((name) => {
     const { sheetId, gridProperties } = tabs.find(({ title }) => title === name)
     const [ours, width] = [widthOf(name), Math.max(...next[name].map((row) => row.length))]
-    const short = [['ROWS', next[name].length - gridProperties.rowCount], ['COLUMNS', width - gridProperties.columnCount]].filter(([, length]) => length > 0)
-    const fill = (from, to, fields) => ({ updateCells: { range: { sheetId, startColumnIndex: from, ...(to < Infinity && { endColumnIndex: to }) }, fields, rows: next[name].map((row) => ({ values: row.slice(from, to).map(cellOf) })) } })
+    const short = [
+      ['ROWS', next[name].length - gridProperties.rowCount],
+      ['COLUMNS', width - gridProperties.columnCount],
+    ].filter(([, length]) => length > 0)
+    const fill = (from, to, fields) => ({
+      updateCells: {
+        range: { sheetId, startColumnIndex: from, ...(to < Infinity && { endColumnIndex: to }) },
+        fields,
+        rows: next[name].map((row) => ({ values: row.slice(from, to).map(cellOf) })),
+      },
+    })
     return [
       ...short.map(([dimension, length]) => ({ appendDimension: { sheetId, dimension, length } })),
       fill(0, ours, 'userEnteredValue,userEnteredFormat.numberFormat'),

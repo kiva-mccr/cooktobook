@@ -74,14 +74,22 @@ export async function readFile(file) {
     }
   }
   // Old Word files, RTF, PDF and pictures.
-  if (starts(0xd0, 0xcf, 0x11, 0xe0) || starts(0x7b, 0x5c, 0x72, 0x74, 0x66)) throw new Unreadable('This is an older kind of file. Open it in Word, save it as .docx, and try that one. Or copy the text and paste it.')
+  if (starts(0xd0, 0xcf, 0x11, 0xe0) || starts(0x7b, 0x5c, 0x72, 0x74, 0x66))
+    throw new Unreadable(
+      'This is an older kind of file. Open it in Word, save it as .docx, and try that one. Or copy the text and paste it.',
+    )
   const decode = (encoding) => {
     try {
       return new TextDecoder(encoding, { fatal: true }).decode(bytes)
     } catch {}
   }
   // Older Windows programs save text in a code of their own.
-  const text = starts(0xff, 0xfe) ? decode('utf-16le') : starts(0xfe, 0xff) ? decode('utf-16be') : (decode('utf-8') ?? decode('windows-1252'))
-  if (text === undefined || starts(0x25, 0x50, 0x44, 0x46) || /[\0-\x08]/.test(text)) throw new Unreadable('This kind of file cannot be opened. Word files (.docx) and plain text can. Or copy the text and paste it.')
+  const text = starts(0xff, 0xfe)
+    ? decode('utf-16le')
+    : starts(0xfe, 0xff)
+      ? decode('utf-16be')
+      : (decode('utf-8') ?? decode('windows-1252'))
+  if (text === undefined || starts(0x25, 0x50, 0x44, 0x46) || /[\0-\x08]/.test(text))
+    throw new Unreadable('This kind of file cannot be opened. Word files (.docx) and plain text can. Or copy the text and paste it.')
   return linesOf(text)
 }

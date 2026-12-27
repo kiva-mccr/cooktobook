@@ -1,10 +1,18 @@
 // Notes: letter-files.js.md
 import lists from './letters.json'
 
-const files = import.meta.glob('/node_modules/@fontsource/noto-sans-{arabic,hebrew,jp,kr,sc,tc}/files/*-{400,700}-normal.woff', { query: '?url', import: 'default', eager: true })
+const files = import.meta.glob('/node_modules/@fontsource/noto-sans-{arabic,hebrew,jp,kr,sc,tc}/files/*-{400,700}-normal.woff', {
+  query: '?url',
+  import: 'default',
+  eager: true,
+})
 
 const pieces = Object.entries(lists).flatMap(([font, all]) =>
-  Object.entries(all).map(([piece, codes]) => ({ font, piece, stretches: codes.split(',').map((stretch) => stretch.split('-').map((code) => parseInt(code, 16))) })),
+  Object.entries(all).map(([piece, codes]) => ({
+    font,
+    piece,
+    stretches: codes.split(',').map((stretch) => stretch.split('-').map((code) => parseInt(code, 16))),
+  })),
 )
 const kana = /[\p{Script=Hiragana}\p{Script=Katakana}]/u
 
@@ -18,7 +26,9 @@ export function piecesFor(letters) {
     const [best] = pieces
       .filter(({ stretches }) => stretches.some(([first, last = first]) => code >= first && code <= last))
       .sort((a, b) => order.indexOf(a.font) - order.indexOf(b.font))
-    if (best) for (const weight of [400, 700]) urls.add(files[`/node_modules/@fontsource/noto-sans-${best.font}/files/noto-sans-${best.font}-${best.piece}-${weight}-normal.woff`])
+    if (best)
+      for (const weight of [400, 700])
+        urls.add(files[`/node_modules/@fontsource/noto-sans-${best.font}/files/noto-sans-${best.font}-${best.piece}-${weight}-normal.woff`])
   }
   return [...urls].sort()
 }

@@ -10,8 +10,8 @@ function inkIn(gray, width, height) {
     let sum = 0
     let count = 0
     for (let y = -reach; y < height; y++) {
-      if (y + reach < height) (sum += gray[(y + reach) * width + x]), count++
-      if (y - reach - 1 >= 0) (sum -= gray[(y - reach - 1) * width + x]), count--
+      if (y + reach < height) ((sum += gray[(y + reach) * width + x]), count++)
+      if (y - reach - 1 >= 0) ((sum -= gray[(y - reach - 1) * width + x]), count--)
       if (y >= 0) ink[y * width + x] = Math.min(60, Math.abs(sum / count - gray[y * width + x]))
     }
   }
@@ -47,7 +47,12 @@ function slopesIn(gray, width, height) {
       const best = marks.indexOf(Math.max(...marks))
       if (marks[best] < 0.6 || best === 0 || best === marks.length - 1) continue
       const [a, b, c] = marks.slice(best - 1, best + 2)
-      found.push({ x: ((i + 1) * wide) / width, y: (top + high / 2) / height, slope: (best - most + (a - c) / (2 * (a - 2 * b + c) || 1)) / wide, sure: marks[best] })
+      found.push({
+        x: ((i + 1) * wide) / width,
+        y: (top + high / 2) / height,
+        slope: (best - most + (a - c) / (2 * (a - 2 * b + c) || 1)) / wide,
+        sure: marks[best],
+      })
     }
   }
   return found
@@ -77,7 +82,12 @@ function around(x, y) {
   const [i, j] = [Math.min(Math.floor(u), across - 2), Math.min(Math.floor(v), down - 2)]
   const [a, b] = [u - i, v - j]
   const at = j * across + i
-  return [[at, (1 - a) * (1 - b)], [at + 1, a * (1 - b)], [at + across, (1 - a) * b], [at + across + 1, a * b]]
+  return [
+    [at, (1 - a) * (1 - b)],
+    [at + 1, a * (1 - b)],
+    [at + across, (1 - a) * b],
+    [at + across + 1, a * b],
+  ]
 }
 
 function surface(slopes) {
@@ -103,9 +113,35 @@ function surface(slopes) {
       for (let i = 0; i < across; i++) {
         const at = j * across + i
         add([[at, 1]], 0, stiff * 0.002)
-        if (i > 0 && i < across - 1) add([[at - 1, 1], [at, -2], [at + 1, 1]], 0, stiff * 0.3)
-        if (j > 0 && j < down - 1) add([[at - across, 1], [at, -2], [at + across, 1]], 0, stiff * 0.3)
-        if (j > 0) add([[at - across, 1], [at, -1]], 0, stiff * 0.05)
+        if (i > 0 && i < across - 1)
+          add(
+            [
+              [at - 1, 1],
+              [at, -2],
+              [at + 1, 1],
+            ],
+            0,
+            stiff * 0.3,
+          )
+        if (j > 0 && j < down - 1)
+          add(
+            [
+              [at - across, 1],
+              [at, -2],
+              [at + across, 1],
+            ],
+            0,
+            stiff * 0.3,
+          )
+        if (j > 0)
+          add(
+            [
+              [at - across, 1],
+              [at, -1],
+            ],
+            0,
+            stiff * 0.05,
+          )
       }
     }
     knots = solve(rows, right)

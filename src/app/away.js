@@ -7,7 +7,8 @@ export const home = () => location.origin + import.meta.env.BASE_URL
 
 /** Notes { state, verifier, then } for when the page opens again. */
 export function leaving({ id, company }, asked) {
-  if (!remember(nameOf(id), asked)) throw new Trouble(`Your browser keeps nothing for this site, so it cannot sign in to ${company}. Allow it to store data and try again.`)
+  if (!remember(nameOf(id), asked))
+    throw new Trouble(`Your browser keeps nothing for this site, so it cannot sign in to ${company}. Allow it to store data and try again.`)
 }
 
 /** What a service put in the address, or null. Takes it out of there. */

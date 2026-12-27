@@ -5,7 +5,25 @@ export const [from, to] = ['\ue000', '\ue001']
 const gap = '[\\s]{0,2}'
 const parts = { '½': 1 / 2, '⅓': 1 / 3, '⅔': 2 / 3, '¼': 1 / 4, '¾': 3 / 4, '⅛': 1 / 8, '⅜': 3 / 8, '⅝': 5 / 8, '⅞': 7 / 8 }
 const sign = `[${Object.keys(parts).join('')}]`
-const inWords = { 'half an': 1 / 2, 'a half': 1 / 2, half: 1 / 2, 'a quarter': 1 / 4, quarter: 1 / 4, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12 }
+const inWords = {
+  'half an': 1 / 2,
+  'a half': 1 / 2,
+  half: 1 / 2,
+  'a quarter': 1 / 4,
+  quarter: 1 / 4,
+  an: 1,
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  twelve: 12,
+}
 const number = `(?:\\d+[ -]\\d/\\d(?!\\d)|\\d/\\d(?!\\d)|\\d+ ?${sign}|${sign}|\\d+(?:\\.\\d+)?)`
 function valueOf(text) {
   const [, whole, a, b] = text.match(/^(?:(\d+)[ -])?(\d)\/(\d)$/) ?? []
@@ -19,19 +37,25 @@ const round = (n, step) => Math.round(n / step) * step
 
 const degree = `(?:${gap}(?:[°º˚]|·(?=\\s)|['’](?=${gap}[FC](?!\\p{L}))|-?(?:degrees?(?!\\p{L})|degs?(?!\\p{L})\\.?)))`
 const letter = `(?:${gap}(f[ahrenit]{5,10}|cel[cs]ius|centigrade|[FC℉℃])(?!\\p{L}))`
-const temperature = new RegExp(`(?<![\\p{L}\\d.,⁄$£€#]|\\d/)(\\d{2,3})(${degree})?${letter}?(?![\\p{L}\\d℉℃]|(?<=\\d)[/⁄]|[.,]\\d|${gap}%)`, 'giu')
+const temperature = new RegExp(
+  `(?<![\\p{L}\\d.,⁄$£€#]|\\d/)(\\d{2,3})(${degree})?${letter}?(?![\\p{L}\\d℉℃]|(?<=\\d)[/⁄]|[.,]\\d|${gap}%)`,
+  'giu',
+)
 const cooking = /\b(?:oven|bake[ds]?|baking|preheat(?:ed)?|broil|roast(?:ed|ing)?|air fryer|heat|cook|grill|smoker|temp(?:erature)?)\b/i
-const notHeat = /^(?:\s?-?\s?(?:mins?|minutes?|hours?|hrs?|secs?|seconds?|g|gr|grams?|ml|oz|ounces?|lbs?|pounds?|cal|calories|watts?|w|x|by|inch(?:es)?|in\.|cm|mm|people|servings?|pieces?|cookies|muffins)\b|\s?[×"”]|\s[A-Z]|\s?-\s?\d{4})/
+const notHeat =
+  /^(?:\s?-?\s?(?:mins?|minutes?|hours?|hrs?|secs?|seconds?|g|gr|grams?|ml|oz|ounces?|lbs?|pounds?|cal|calories|watts?|w|x|by|inch(?:es)?|in\.|cm|mm|people|servings?|pieces?|cookies|muffins)\b|\s?[×"”]|\s[A-Z]|\s?-\s?\d{4})/
 const leadsTo = /(?:\b(?:at|to|on|preheated|moderate|hot|oven|temp(?:erature)?|is|was)(?: (?:about|around|approximately|of))?|@|:)\s?$/i
 const thenTime = /^(?: for|,)? (?:about )?\d+[^.]{0,12}\b(?:min|h(?:ou)?r)/i
 const ofOven = /(?<!\bdutch )\boven|\b(?:bak(?:e[ds]?|ing)|preheat|broil|roast|air fryer|grill|smoker|cook)/gi
-const ofFood = /\b(?:intern|interior|inside|center|centre|thermometer|registers?|reads?|syrup|candy|caramel|oil|water|milk|dough|meat|until|should be)\b/gi
+const ofFood =
+  /\b(?:intern|interior|inside|center|centre|thermometer|registers?|reads?|syrup|candy|caramel|oil|water|milk|dough|meat|until|should be)\b/gi
 const last = (words, text) => [...text.matchAll(words)].at(-1)?.index ?? -1
 const ovenNext = /^\s?oven\b/i
 // "rotate the pan 180°", "at a 45° angle", but not "turn the oven to 180°"
 const turns = /\b(?:turn|rotat|angle|twist|swivel|spin|flip|swirl|tilt|bias|diagonal|clockwise|slic|knife|cut)/i
 // "by 25 degrees", "rises 10 to 15 degrees", "runs 25 degrees hot"
-const changes = /\b(?:by|add|subtract|plus|minus|within|another|extra|ris(?:es?|ing)|drops?|falls?|climbs?|increase|decrease|raise|lower|reduce|runs?|off|coast)\b[^.]{0,30}$/i
+const changes =
+  /\b(?:by|add|subtract|plus|minus|within|another|extra|ris(?:es?|ing)|drops?|falls?|climbs?|increase|decrease|raise|lower|reduce|runs?|off|coast)\b[^.]{0,30}$/i
 const compared = /^\s?(?:hot|cool|low|high|less|more|warm|cold|below|above|off|under|over|either|difference)/i
 
 const toC = (n, isOven) => round(((n - 32) * 5) / 9, isOven && n >= 225 ? oven : 1)
@@ -42,17 +66,38 @@ function temperaturesIn(text) {
   const all = [...text.matchAll(temperature)].map((match) => {
     const [typed, digits, hasSign, name] = match
     const unit = name && (/^[f℉]/i.test(name) ? 'F' : 'C')
-    return { start: match.index, end: match.index + typed.length, values: [Number(digits)], unit, hasSign: Boolean(hasSign) || /^(?:.{2,}|[℉℃])$/.test(name ?? '') }
+    return {
+      start: match.index,
+      end: match.index + typed.length,
+      values: [Number(digits)],
+      unit,
+      hasSign: Boolean(hasSign) || /^(?:.{2,}|[℉℃])$/.test(name ?? ''),
+    }
   })
   // "325-350°F", "325 to 350", but not "350° - 45 min"
   const joined = []
   for (const next of all) {
     const before = joined.at(-1)
     const between = before && text.slice(before.end, next.start)
-    const isPair = before?.values.length === 1 && (/^\s?(?:-|–|to|or)\s?$/.test(between) || (/^\s?and\s?$/.test(between) && /\bbetween\s?$/i.test(text.slice(0, before.start))))
+    const isPair =
+      before?.values.length === 1 &&
+      (/^\s?(?:-|–|to|or)\s?$/.test(between) || (/^\s?and\s?$/.test(between) && /\bbetween\s?$/i.test(text.slice(0, before.start))))
     const [a, b] = [before?.values[0], next.values[0]]
-    if (isPair && Math.abs(a - b) <= 100 && !(before.unit && next.unit && before.unit !== next.unit) && !(a >= 100 !== b >= 100 && b < a) && !notHeat.test(text.slice(next.end))) {
-      joined[joined.length - 1] = { start: before.start, end: next.end, values: [a, b], unit: next.unit ?? before.unit, hasSign: before.hasSign || next.hasSign, bare: !before.hasSign && !before.unit }
+    if (
+      isPair &&
+      Math.abs(a - b) <= 100 &&
+      !(before.unit && next.unit && before.unit !== next.unit) &&
+      !(a >= 100 !== b >= 100 && b < a) &&
+      !notHeat.test(text.slice(next.end))
+    ) {
+      joined[joined.length - 1] = {
+        start: before.start,
+        end: next.end,
+        values: [a, b],
+        unit: next.unit ?? before.unit,
+        hasSign: before.hasSign || next.hasSign,
+        bare: !before.hasSign && !before.unit,
+      }
     } else joined.push(next)
   }
   return joined.flatMap((one) => {
@@ -67,12 +112,23 @@ function temperaturesIn(text) {
     // "12 C popcorn" is cups
     if (unit === 'C' && !hasSign && (values[0] < 100 || !cooking.test(sentence + rest))) return []
     if (unit === 'F' && !hasSign && values[0] < 30) return []
-    if (values.every((n) => n <= 75) && ((changes.test(sentence) && !/\b(?:to|at)(?: about)?\s?$/i.test(before)) || compared.test(after))) return []
-    if (!unit && [45, 90, 180, 360].includes(values.at(-1)) && !/\boven\b/i.test(sentence.slice(-40)) && (turns.test(sentence.slice(-40)) || turns.test(rest.slice(0, 25)))) return []
+    if (values.every((n) => n <= 75) && ((changes.test(sentence) && !/\b(?:to|at)(?: about)?\s?$/i.test(before)) || compared.test(after)))
+      return []
+    if (
+      !unit &&
+      [45, 90, 180, 360].includes(values.at(-1)) &&
+      !/\boven\b/i.test(sentence.slice(-40)) &&
+      (turns.test(sentence.slice(-40)) || turns.test(rest.slice(0, 25)))
+    )
+      return []
     if (!unit && !hasSign) {
       // "Bake at 350", "a 375 oven", but not "350 g" or "bake 350 cookies"
       if (values.some((n) => n < 200 || n > 550 || n % 5) || notHeat.test(after)) return []
-      if (!ovenNext.test(after) && !(cooking.test(sentence) && (leadsTo.test(before) || (/\bbetween\s?$/i.test(before) && values[1]) || thenTime.test(after)))) return []
+      if (
+        !ovenNext.test(after) &&
+        !(cooking.test(sentence) && (leadsTo.test(before) || (/\bbetween\s?$/i.test(before) && values[1]) || thenTime.test(after)))
+      )
+        return []
     }
     const [byOven, byFood] = [last(ofOven, sentence), last(ofFood, sentence)]
     return [{ start, end, values, unit, isOven: ovenNext.test(after) || byOven > byFood || (byFood < 0 && values[0] >= 100) }]
@@ -90,14 +146,25 @@ export function scaleOf(texts) {
 const lettered = new RegExp(`(\\d{2,3})${degree}?${letter}`, 'giu')
 function besideIt(text, start, end) {
   const [before, after] = [text.slice(Math.max(0, start - 36), start), text.slice(end, end + 36)]
-  const near = [/(\d{2,3})[^\d\s.]?\s?[FC]?\s?[()/,]+\s?$/i.exec(before)?.[1], /^\s?[()/,]+\s?(?:or |about )?(\d{2,3})(?!\d)/.exec(after)?.[1]].filter(Boolean).map(Number)
+  const near = [
+    /(\d{2,3})[^\d\s.]?\s?[FC]?\s?[()/,]+\s?$/i.exec(before)?.[1],
+    /^\s?[()/,]+\s?(?:or |about )?(\d{2,3})(?!\d)/.exec(after)?.[1],
+  ]
+    .filter(Boolean)
+    .map(Number)
   const clusters = [before.split(/[.;]\s/).at(-1), after.split(/[.;]\s/)[0]]
-  const named = clusters.flatMap((part, i) =>
-    [...part.matchAll(lettered)].map((m) => {
-      const between = i ? part.slice(0, m.index) : part.slice(m.index + m[0].length)
-      return { n: Number(m[1]), unit: /^[f℉]/i.test(m[2]) ? 'F' : 'C', isJoined: /[/(,]|\bor\b/.test(between) && !/\b(?:then|until|bake|reduce)\b/i.test(between) }
-    }),
-  ).filter((one) => one.isJoined)
+  const named = clusters
+    .flatMap((part, i) =>
+      [...part.matchAll(lettered)].map((m) => {
+        const between = i ? part.slice(0, m.index) : part.slice(m.index + m[0].length)
+        return {
+          n: Number(m[1]),
+          unit: /^[f℉]/i.test(m[2]) ? 'F' : 'C',
+          isJoined: /[/(,]|\bor\b/.test(between) && !/\b(?:then|until|bake|reduce)\b/i.test(between),
+        }
+      }),
+    )
+    .filter((one) => one.isJoined)
   return { near, named }
 }
 
@@ -125,13 +192,19 @@ const inch = `(?:${gap}-?${gap}(?:inch(?:es)?(?!\\p{L})|["”″])|(?<=\\d)in(?!
 const by = `${gap}-?${gap}(?:x|×|by)${gap}-?${gap}`
 const range = `(?:${gap}[-–]${gap}|\\s(?:to|or)\\s)`
 const words = Object.keys(inWords).join('|')
-const size = new RegExp(`(?<![\\p{L}\\d.,/⁄'’]|\\p{L}-)(?:(${words})(?=[\\s-]${gap}inch)|${number})${inch}?(?:(?:${by}|${range})${number}${inch}?){0,2}(?:(?<=${inch})|(?!${inch}))`, 'giu')
+const size = new RegExp(
+  `(?<![\\p{L}\\d.,/⁄'’]|\\p{L}-)(?:(${words})(?=[\\s-]${gap}inch)|${number})${inch}?(?:(?:${by}|${range})${number}${inch}?){0,2}(?:(?<=${inch})|(?!${inch}))`,
+  'giu',
+)
 const isInches = new RegExp(inch, 'iu')
 const isBy = new RegExp(`${by}(?=\\d|${sign})`, 'iu')
 const isRange = new RegExp(`${range}(?=\\d|${sign})`, 'iu')
 const numbers = new RegExp(number, 'gu')
 const kind = '(?:pans?|dish(?:es)?|tins?|sheets?|skillets?|casseroles?|mou?lds?|loaf|springform)'
-const pan = new RegExp(`^\\s?-?\\s?(?:(?:inch(?:es)?|round|square|rectangular|rectangle|baking|cake|bread|loaf|tart|pie|quiche|bundt|tube|glass|metal|pyrex|ceramic|greased|buttered|oiled|lined|nonstick|non-stick|roasting|jelly|roll|jelly-roll|cookie|cast|iron|sauté|frying|removable-bottom)\\s){0,4}${kind}\\b`, 'i')
+const pan = new RegExp(
+  `^\\s?-?\\s?(?:(?:inch(?:es)?|round|square|rectangular|rectangle|baking|cake|bread|loaf|tart|pie|quiche|bundt|tube|glass|metal|pyrex|ceramic|greased|buttered|oiled|lined|nonstick|non-stick|roasting|jelly|roll|jelly-roll|cookie|cast|iron|sauté|frying|removable-bottom)\\s){0,4}${kind}\\b`,
+  'i',
+)
 const isLength = /^\s?(?:long|wide|high|deep|apart|from|above|below)\b/i
 const centimeters = /^\s?-?\s?(?:cms?|mms?|centimet|millimet)/i
 const metricNext = /^[\s()/,]{0,3}(?:or |about )?[\d.,]+(?:\s?(?:x|×|by|-|–)\s?[\d.,]+){0,2}[\s-]?(?:cm|mm|centimet|millimet)/i
@@ -156,18 +229,31 @@ function sizesIn(text) {
     if (crossed && isRange.test(typed)) continue // "1 - 9x13 pan"
     if (/\sinch$/i.test(typed) && /^-/.test(after)) continue // "3 inch-long pieces": three pieces
     // "4 1/2-inch slices": four slices, or four and a half inches
-    if (new RegExp(`^\\d+ (?:\\d/\\d|${sign})`).test(typed) && !/inches$/i.test(typed) && !crossed && !pan.test(after) && !isLength.test(after)) continue
+    if (
+      new RegExp(`^\\d+ (?:\\d/\\d|${sign})`).test(typed) &&
+      !/inches$/i.test(typed) &&
+      !crossed &&
+      !pan.test(after) &&
+      !isLength.test(after)
+    )
+      continue
     const values = match[1] ? [inWords[match[1].toLowerCase()]] : [...typed.matchAll(numbers)].map(([n]) => valueOf(n))
     if (values.some((n) => !(n > 0) || n > 40)) continue
     const [first, second] = values
     // "a 9x13 pan" needs no inches, but "20 x 30 tin" is in centimeters
     if (!hasInches && !(pan.test(after) && first >= 4 && second >= 4 && Math.max(...values) <= 18)) continue
     // "2 x 9-inch pans", "2-9 inch pans": two pans
-    if (values.length === 2 && Number.isInteger(first) && first <= 4 && second >= 6 && !/\sto\s|by|["”″].*["”″]|inch.*inch/i.test(typed)) continue
+    if (values.length === 2 && Number.isInteger(first) && first <= 4 && second >= 6 && !/\sto\s|by|["”″].*["”″]|inch.*inch/i.test(typed))
+      continue
     const all = values.map(metric)
     const unit = all.every(([, one]) => one === 'mm') ? 'mm' : 'cm'
     const between = crossed ? ' × ' : (typed.match(/\s(?:to|or)\s/)?.[0] ?? '–')
-    found.push({ start, end, typed, made: `${all.map(([n, one]) => (one === unit ? n : n / 10)).join(between)}${/-\s?inch$/i.test(typed) ? '-' : '\u00a0'}${unit}` })
+    found.push({
+      start,
+      end,
+      typed,
+      made: `${all.map(([n, one]) => (one === unit ? n : n / 10)).join(between)}${/-\s?inch$/i.test(typed) ? '-' : '\u00a0'}${unit}`,
+    })
   }
   return found
 }
@@ -177,7 +263,12 @@ function sizesIn(text) {
  * them beside what was typed, or missing. `scale` comes from scaleOf().
  */
 export function withMetric(text, show, scale) {
-  const spots = [...temperaturesIn(text).map((t) => shownTemperature(text, show ?? 'typed', scale, t)).filter(Boolean), ...(show ? sizesIn(text) : [])].sort((a, b) => a.start - b.start)
+  const spots = [
+    ...temperaturesIn(text)
+      .map((t) => shownTemperature(text, show ?? 'typed', scale, t))
+      .filter(Boolean),
+    ...(show ? sizesIn(text) : []),
+  ].sort((a, b) => a.start - b.start)
   let [shown, at] = ['', 0]
   for (const { start, end, typed, made } of spots) {
     if (start < at) continue
@@ -202,11 +293,18 @@ const ofCenter = /\b(?:intern\w*|interior|inside|cent(?:er|re)|thermometer|regis
 export function ovenIn(texts) {
   const scale = scaleOf(texts)
   const found = new Map()
-  let others = texts.some((text) => /\b(?:lower|reduce|decrease|drop|increase|raise|turn(?: it)? (?:up|down))\b[^.]*(?:\b(?:oven|temp\w*)\b|\bby \d+ ?(?:°|deg))/i.test(text))
+  let others = texts.some((text) =>
+    /\b(?:lower|reduce|decrease|drop|increase|raise|turn(?: it)? (?:up|down))\b[^.]*(?:\b(?:oven|temp\w*)\b|\bby \d+ ?(?:°|deg))/i.test(
+      text,
+    ),
+  )
   for (const text of texts) {
     let left = text
     for (const { start, end, values, unit, isOven } of temperaturesIn(text)) {
-      const sentence = `${text.slice(0, start).split(/[.;!?]\s+(?=[A-Z])|\n/).at(-1)}${text.slice(end).split(/[.;!?]\s/)[0]}`
+      const sentence = `${text
+        .slice(0, start)
+        .split(/[.;!?]\s+(?=[A-Z])|\n/)
+        .at(-1)}${text.slice(end).split(/[.;!?]\s/)[0]}`
       left = left.slice(0, start) + ' '.repeat(end - start) + left.slice(end)
       const is = unit ?? (values[0] >= 275 ? 'F' : scale)
       // Lower than any baking, such as the center of a roast or a warm place to rise
@@ -217,12 +315,18 @@ export function ovenIn(texts) {
       if (!is || !isOven || !named.test(sentence) || elsewhere.test(sentence)) others = true
       else found.set(`${values.join('–')}°${is}`, { is, value: values[0], isRange: values.length > 1 })
     }
-    const loose = [...left.matchAll(/(?<![\d.,/$])([1-5]\d[05])(?![\d/]|[.,]\d|\s?(?:g|gr|grams?|ml|cal\w*|w|watts?|°?\s?F?\s?(?:in the|internal))\b)/g)].map(([, n]) => Number(n))
+    const loose = [
+      ...left.matchAll(/(?<![\d.,/$])([1-5]\d[05])(?![\d/]|[.,]\d|\s?(?:g|gr|grams?|ml|cal\w*|w|watts?|°?\s?F?\s?(?:in the|internal))\b)/g),
+    ].map(([, n]) => Number(n))
     if (loose.some((n) => n >= (scale === 'C' ? 110 : 225) && ![...found.values()].some((one) => one.value === n))) others = true
   }
   const all = [...found]
   // A recipe often says it twice: "350°F (180°C)"
-  const isSame = all.length === 2 && all[0][1].is !== all[1][1].is && all.every(([, one]) => !one.isRange) && close(...all.map(([, { is, value }]) => (is === 'C' ? value : toC(value))))
+  const isSame =
+    all.length === 2 &&
+    all[0][1].is !== all[1][1].is &&
+    all.every(([, one]) => !one.isRange) &&
+    close(...all.map(([, { is, value }]) => (is === 'C' ? value : toC(value))))
   if (others || !all.length || (all.length > 1 && !isSame)) return null
   const [text, { is, value }] = all[0]
   return value < (is === 'C' ? 105 : 220) ? null : text

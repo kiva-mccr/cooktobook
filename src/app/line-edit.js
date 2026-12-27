@@ -5,7 +5,9 @@ import { same } from '../engine/same.js'
 
 /** `id` is undefined for a new line. */
 export function openLine(book, list, id) {
-  const notes = book.notes.filter((n) => (list === 'whole' ? n.on === id : id && n.on === id)).map(({ id, kind, text, on }) => ({ id, kind, text, on }))
+  const notes = book.notes
+    .filter((n) => (list === 'whole' ? n.on === id : id && n.on === id))
+    .map(({ id, kind, text, on }) => ({ id, kind, text, on }))
   if (list === 'info') return { list, info: {} }
   if (list === 'whole') return { list, id, notes: notes.length ? notes : [blankNote(id)] }
   if (list === 'steps') return { list, id, text: book.steps.find((s) => s.id === id)?.text ?? '', notes }
@@ -16,7 +18,12 @@ export function openLine(book, list, id) {
 function openSwap(rows) {
   const [first] = rows
   const made = first.swap === 'make'
-  return { key: first.id, was: first.id, text: made ? '' : rows.map((row) => row.original).join('\n'), ...(made ? { make: { title: first.original, link: first.link } } : { rows }) }
+  return {
+    key: first.id,
+    was: first.id,
+    text: made ? '' : rows.map((row) => row.original).join('\n'),
+    ...(made ? { make: { title: first.original, link: first.link } } : { rows }),
+  }
 }
 export const blankNote = (on = null) => ({ id: newId(), kind: on === 'top' ? 'story' : 'tip', text: '', on, isNew: true })
 export const blankSwap = () => ({ key: newId(), text: '' })
@@ -34,15 +41,24 @@ export function readLine(book, text, saved, choices) {
   return saved?.original === original ? saved : readRow({ original }, { ...rulesOf(book.recipes[0]), choices })
 }
 /** The same for the parts of a swap. */
-export const readSwap = (book, text, saved = [], choices) => swapParts(text).map((part) => ({ ...(saved.find((row) => row.original === part.original) ?? { id: newId(), ...readRow(part, { ...rulesOf(book.recipes[0]), choices }) }), swap: part.swap }))
+export const readSwap = (book, text, saved = [], choices) =>
+  swapParts(text).map((part) => ({
+    ...(saved.find((row) => row.original === part.original) ?? { id: newId(), ...readRow(part, { ...rulesOf(book.recipes[0]), choices }) }),
+    swap: part.swap,
+  }))
 
-const isThere = (book, { list, id }) => (list === 'steps' ? book.steps.some((s) => s.id === id) : withSwaps(book.ingredients).some(({ line }) => line.id === id))
+const isThere = (book, { list, id }) =>
+  list === 'steps' ? book.steps.some((s) => s.id === id) : withSwaps(book.ingredients).some(({ line }) => line.id === id)
 
 /** The recipe with what was changed. */
 export function applyEdit(book, form, choices) {
   const { list, id, text = '', row, swaps = [], notes = [], info = {}, said, rules } = form
   if (list === 'info') {
-    const changed = Object.fromEntries(Object.entries(info).map(([name, value]) => [name, value.trim()]).filter(([name, value]) => name !== 'title' || value))
+    const changed = Object.fromEntries(
+      Object.entries(info)
+        .map(([name, value]) => [name, value.trim()])
+        .filter(([name, value]) => name !== 'title' || value),
+    )
     return reviseRecipe(book, { ...typedText(book), ...changed }, { choices })
   }
   if (list === 'heading') return putHeading(book, id, text)
@@ -53,13 +69,31 @@ export function applyEdit(book, form, choices) {
   const there = isThere(book, form)
   // What was read here was weighed with the cups that the recipe had then.
   const now = rulesOf(book.recipes[0])
-  const weighed = (one) => (one && rules && !same(rules, now) && one.swap !== 'make' && !fixed.includes(one.reason) ? reweigh(one, { ...now, choices: known }) : one)
+  const weighed = (one) =>
+    one && rules && !same(rules, now) && one.swap !== 'make' && !fixed.includes(one.reason) ? reweigh(one, { ...now, choices: known }) : one
   const some = (all) => (there ? all.filter((one) => one.touched) : all)
-  return putLine(book, { list, id, text: there && !said ? '' : text, row: there && !said ? undefined : weighed(row), swaps: some(swaps).map((swap) => ({ ...swap, rows: swap.rows?.map(weighed) })), notes: noted(some(notes)) }, known)
+  return putLine(
+    book,
+    {
+      list,
+      id,
+      text: there && !said ? '' : text,
+      row: there && !said ? undefined : weighed(row),
+      swaps: some(swaps).map((swap) => ({ ...swap, rows: swap.rows?.map(weighed) })),
+      notes: noted(some(notes)),
+    },
+    known,
+  )
 }
 
 /** Nothing is in it, such as in a new line that was opened by mistake. */
-export const isBlank = (form) => !form.touched || (['ingredients', 'steps'].includes(form.list) && !form.id && !form.text.trim() && !(form.swaps ?? []).some((swap) => swap.text.trim() || swap.make) && !form.notes.some((note) => note.text.trim()))
+export const isBlank = (form) =>
+  !form.touched ||
+  (['ingredients', 'steps'].includes(form.list) &&
+    !form.id &&
+    !form.text.trim() &&
+    !(form.swaps ?? []).some((swap) => swap.text.trim() || swap.make) &&
+    !form.notes.some((note) => note.text.trim()))
 /** It cannot be saved like this: a line needs words, and a recipe a title. */
 export const isShort = (form) => (['ingredients', 'steps'].includes(form.list) && !form.text.trim()) || form.info?.title?.trim() === ''
 

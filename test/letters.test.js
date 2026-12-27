@@ -30,7 +30,9 @@ async function printed(recipe, options) {
   const page = await doc.getPage(4)
   await page.getOperatorList()
   const { items } = await page.getTextContent()
-  return items.filter((i) => i.str.trim()).map((i) => ({ str: i.str, font: page.commonObjs.get(i.fontName).name, x: i.transform[4], width: i.width }))
+  return items
+    .filter((i) => i.str.trim())
+    .map((i) => ({ str: i.str, font: page.commonObjs.get(i.fontName).name, x: i.transform[4], width: i.width }))
 }
 const fontOf = (texts, part) => texts.find((t) => t.str.includes(part))?.font
 
@@ -56,7 +58,8 @@ test('emoji print in black, also with a skin tone and as a number', async () => 
 test('a book without them fetches nothing more', async () => {
   await makePdf(sampleBook())
   expect(fetched.filter((url) => /Noto|noto/.test(url))).toEqual([])
-  for (const text of ['', 'crème brûlée', 'Philadelphia™ at 350°F → “½ cup” – 2 × 3″', 'Борщ', '©®']) expect(await lettersFor(text), text).toEqual({ names: [], pieces: [] })
+  for (const text of ['', 'crème brûlée', 'Philadelphia™ at 350°F → “½ cup” – 2 × 3″', 'Борщ', '©®'])
+    expect(await lettersFor(text), text).toEqual({ names: [], pieces: [] })
 })
 
 test('kana decides whether shared letters are drawn the Japanese way', async () => {
@@ -75,7 +78,12 @@ test('which texts have emoji or run from the right', () => {
 })
 
 test('a Hebrew recipe runs from the right, with amounts on the right side of their words', async () => {
-  const hebrew = { title: 'חלה', ingredients: '2 ביצים\n2 1/2 cups all-purpose flour (sifted)', steps: 'מערבבים את הקמח והסוכר בקערה גדולה ואופים 35 דקות.', yield: '2 חלות' }
+  const hebrew = {
+    title: 'חלה',
+    ingredients: '2 ביצים\n2 1/2 cups all-purpose flour (sifted)',
+    steps: 'מערבבים את הקמח והסוכר בקערה גדולה ואופים 35 דקות.',
+    yield: '2 חלות',
+  }
   const texts = await printed(hebrew)
   const at = (part) => texts.find((t) => t.str.includes(part))
   expect(at('INGREDIENTS').x).toBeGreaterThan(306)
@@ -91,7 +99,8 @@ test('a Hebrew recipe runs from the right, with amounts on the right side of the
 
 test('the signs that need no other font are those in IBM Plex Sans', async () => {
   const codes = new Set(codesIn(await readFile('src/book/fonts/IBMPlexSans-400.ttf')))
-  for (let code = 0x2010; code < 0x2c00; code++) if (ours.test(String.fromCharCode(code))) expect(codes.has(code), code.toString(16)).toBe(true)
+  for (let code = 0x2010; code < 0x2c00; code++)
+    if (ours.test(String.fromCharCode(code))) expect(codes.has(code), code.toString(16)).toBe(true)
   for (const code of [0x2103, 0x2606, 0x25cb]) expect(codes.has(code)).toBe(false)
 })
 
@@ -99,10 +108,13 @@ test('the list of letters is that of the font files', async () => {
   expect(JSON.parse(await readFile('src/book/letters.json', 'utf8'))).toEqual(await allPieces())
 })
 
-test.each(['オーブンを180℃に予熱する', '▲注意 ☆盐 ①', 'Bake at 180℃ ☆ ♡ ※'])('signs print, and so do the letters beside them: %s', async (step) => {
-  const texts = await printed({ title: 'Test', ingredients: '1 egg', steps: step })
-  for (const sign of step.match(/[^\x00-\x7f]/g)) expect(fontOf(texts, sign), sign).toMatch(/Noto/)
-})
+test.each(['オーブンを180℃に予熱する', '▲注意 ☆盐 ①', 'Bake at 180℃ ☆ ♡ ※'])(
+  'signs print, and so do the letters beside them: %s',
+  async (step) => {
+    const texts = await printed({ title: 'Test', ingredients: '1 egg', steps: step })
+    for (const sign of step.match(/[^\x00-\x7f]/g)) expect(fontOf(texts, sign), sign).toMatch(/Noto/)
+  },
+)
 
 test('Korean in loose parts prints as whole syllables', async () => {
   const texts = await printed({ title: '김치찌개'.normalize('NFD'), steps: '끓인다'.normalize('NFD') })
@@ -112,7 +124,11 @@ test('Korean in loose parts prints as whole syllables', async () => {
 test('each line runs its own way, whatever the way of the recipe', async () => {
   const mixed = '1 cup honey (דבש)'
   const inOrder = (texts, ...parts) => parts.map((part) => texts.filter((t) => t.str.includes(part)).at(-1).x)
-  const hebrew = await printed({ title: 'חלה', ingredients: `${mixed}\n2 ביצים`, steps: 'מערבבים את הקמח והסוכר בקערה גדולה.\nאופים ב-180°C כ-35 דקות.' })
+  const hebrew = await printed({
+    title: 'חלה',
+    ingredients: `${mixed}\n2 ביצים`,
+    steps: 'מערבבים את הקמח והסוכר בקערה גדולה.\nאופים ב-180°C כ-35 דקות.',
+  })
   const english = await printed({ title: 'Challah for a long weekend', ingredients: mixed, steps: 'Mix.\nאופים ב-180°C כ-35 דקות.' })
   for (const texts of [hebrew, english]) {
     const [cup, honey] = inOrder(texts, 'cup', 'דבש')

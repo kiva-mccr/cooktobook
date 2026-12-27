@@ -37,8 +37,13 @@ export function useFound({ typing, records, choices, here, main, adding, savedNo
     // The field still holds what was pasted before. Unchanged, the corrections stay.
     if (pasted && now.some((r) => r.pasted) && typing.read('sorted') === pasted) return true
     const names = recipes.map((r) => slug(foundTitle(r)))
-    const again = (old) => pasted && old.pasted && now.filter((r) => r.pasted === old.pasted).every((r) => foundTitle(r) && names.includes(slug(foundTitle(r))))
-    beside(now.filter((r) => !again(r)), recipes, pasted ? 'paste' : 'file')
+    const again = (old) =>
+      pasted && old.pasted && now.filter((r) => r.pasted === old.pasted).every((r) => foundTitle(r) && names.includes(slug(foundTitle(r))))
+    beside(
+      now.filter((r) => !again(r)),
+      recipes,
+      pasted ? 'paste' : 'file',
+    )
     if (pasted) typing.write('sorted', pasted)
     return true
   }
@@ -89,22 +94,42 @@ export function useFound({ typing, records, choices, here, main, adding, savedNo
       // Right after a download it takes longer than it will the next time.
       if (step.had) remember('photo times', [...(recall('photo times') ?? []), (Date.now() - since) / 1000].slice(-5))
       vague = blurred
-      const sorted = sortPhoto(lines, more).map(({ of, ...line }) => (of ? { ...line, ...piecesOf(of), marks: marksFor(line.text, of.flatMap((i) => lines[i].words ?? [])) } : line))
+      const sorted = sortPhoto(lines, more).map(({ of, ...line }) =>
+        of
+          ? {
+              ...line,
+              ...piecesOf(of),
+              marks: marksFor(
+                line.text,
+                of.flatMap((i) => lines[i].words ?? []),
+              ),
+            }
+          : line,
+      )
       const now = typing.read('found')
-      if (!sorted.some((line) => line.kind !== 'skip')) said = 'No text was found in this photo. Try one that is sharper, or closer to the page.'
+      if (!sorted.some((line) => line.kind !== 'skip'))
+        said = 'No text was found in this photo. Try one that is sharper, or closer to the page.'
       // Reading takes a while, and this one may have been added or deleted.
-      else if (more && !(now?.length === 1 && typing.read('found by') === 'photo' && foundTitle(now[0]) === foundTitle(before[0]))) said = 'The recipe this photo belongs to is not waiting here any more, so its lines were not added.'
+      else if (more && !(now?.length === 1 && typing.read('found by') === 'photo' && foundTitle(now[0]) === foundTitle(before[0])))
+        said = 'The recipe this photo belongs to is not waiting here any more, so its lines were not added.'
       else if (more) setFound([{ ...now[0], lines: [...now[0].lines, ...sorted] }])
       else {
-        const named = !now || sorted.some((line) => line.kind === 'title') ? sorted : [{ kind: 'title', text: 'Recipe from a photo' }, ...sorted]
+        const named =
+          !now || sorted.some((line) => line.kind === 'title') ? sorted : [{ kind: 'title', text: 'Recipe from a photo' }, ...sorted]
         beside(now ?? [], regroup([{ lines: named }]), 'photo')
       }
     } catch (error) {
       if (mine.signal.aborted) return
-      said = error instanceof Unreadable ? error.message : 'This photo could not be read. The reader may not have downloaded, or this device may not have enough memory for it. Try again, or use a computer.'
+      said =
+        error instanceof Unreadable
+          ? error.message
+          : 'This photo could not be read. The reader may not have downloaded, or this device may not have enough memory for it. Try again, or use a computer.'
     }
     stopReading()
-    if (said || vague) setTrouble(said || 'This photo was hard to read: it is small or blurred, so expect mistakes. The original, or a closer photo, works better.')
+    if (said || vague)
+      setTrouble(
+        said || 'This photo was hard to read: it is small or blurred, so expect mistakes. The original, or a closer photo, works better.',
+      )
     // Do not pull someone away from what they do now. Replaced, so that Back does
     // not lead to a page for a photo that was read.
     if (place().screen === 'photo') location.replace(linkTo(typing.read('found') && (!said || more) ? 'found' : 'add'))
@@ -133,50 +158,63 @@ export function useFound({ typing, records, choices, here, main, adding, savedNo
     const recipes = regroup(gone)
     forgetFound()
     setTrouble('')
-    setToast({ text: `Deleted ${recipes.length === 1 ? `“${foundTitle(recipes[0]) || recipes[0].lines[0].text}”` : counted(recipes.length)}.`, undo })
+    setToast({
+      text: `Deleted ${recipes.length === 1 ? `“${foundTitle(recipes[0]) || recipes[0].lines[0].text}”` : counted(recipes.length)}.`,
+      undo,
+    })
     foundGone.current = Date.now()
     go('add')
     main.current?.focus({ preventScroll: true }) // The button is gone.
   }
   // One recipe goes through the same check as a typed one.
   function checkFound([recipe]) {
-    if (halfTyped()) return setTrouble('There is a half-typed recipe under “Add a recipe”. Save or cancel that one first. This one waits here.')
+    if (halfTyped())
+      return setTrouble('There is a half-typed recipe under “Add a recipe”. Save or cancel that one first. This one waits here.')
     const { typed, notes } = typedOf(recipe)
     const books = here.id === all.id ? [] : [here.id]
     const book = typed.title && makeRecipe(typed, { taken: records.map(idOf), choices })
     typing.write('new', { text: book ? typedText(book) : typed, books, notes })
     typing.write('last', 'new')
     forgetFound()
-    if (!book) return setDraft(null), go('add')
+    if (!book) return (setDraft(null), go('add'))
     book.notes = storiesOf(notes, book.recipes[0].id)
     setDraft({ key: null, books, book, choices, from: { choices }, typed: true })
     go('check')
   }
   const addFound = (recipes) =>
-    oneAtATime(adding, () => inTurn(async () => {
-      const latest = await savedNow()
-      const taken = latest.records.map(idOf)
-      // Another tab may have added some of them meanwhile.
-      const there = new Set(latest.records.map((r) => slug(titleOf(r))))
-      const added = recipes.filter((r) => isOn(r, (title) => there.has(slug(title)))).map((recipe) => {
-        const { typed, notes } = typedOf(foundTitle(recipe) ? recipe : { ...recipe, lines: recipe.lines.with(0, { ...recipe.lines[0], kind: 'title' }) })
-        const book = makeRecipe(typed, { taken, choices })
-        const id = book.recipes[0].id
-        taken.push(id)
-        return newRecord({ ...book, notes: storiesOf(notes, id) }, here.id === all.id ? [] : [here.id])
-      })
-      const waiting = added.filter((r) => r.book.ingredients.some((l) => l.status === 'flagged')).length
-      const before = [typing.read('pasted'), typing.read('found by')]
-      const undo = async () => {
-        if (!(await keep({ gone: added.map((r) => r.key) }, 'Taken out again. They wait under “Add a recipe”.')) || typing.read('found')) return
-        typing.write('pasted', before[0])
-        typing.write('found by', before[1])
-        setFound(recipes)
-      }
-      const said = added.length ? `Added ${counted(added.length)}.${waiting ? ` ${waiting === 1 ? '1 has' : `${waiting} have`} lines to check.` : ''}` : 'You already have these. Nothing was added.'
-      if (!(await keep({ records: added }, said, added.length ? undo : undefined))) return
-      forgetFound()
-      go('recipes')
-    }))
+    oneAtATime(adding, () =>
+      inTurn(async () => {
+        const latest = await savedNow()
+        const taken = latest.records.map(idOf)
+        // Another tab may have added some of them meanwhile.
+        const there = new Set(latest.records.map((r) => slug(titleOf(r))))
+        const added = recipes
+          .filter((r) => isOn(r, (title) => there.has(slug(title))))
+          .map((recipe) => {
+            const { typed, notes } = typedOf(
+              foundTitle(recipe) ? recipe : { ...recipe, lines: recipe.lines.with(0, { ...recipe.lines[0], kind: 'title' }) },
+            )
+            const book = makeRecipe(typed, { taken, choices })
+            const id = book.recipes[0].id
+            taken.push(id)
+            return newRecord({ ...book, notes: storiesOf(notes, id) }, here.id === all.id ? [] : [here.id])
+          })
+        const waiting = added.filter((r) => r.book.ingredients.some((l) => l.status === 'flagged')).length
+        const before = [typing.read('pasted'), typing.read('found by')]
+        const undo = async () => {
+          if (!(await keep({ gone: added.map((r) => r.key) }, 'Taken out again. They wait under “Add a recipe”.')) || typing.read('found'))
+            return
+          typing.write('pasted', before[0])
+          typing.write('found by', before[1])
+          setFound(recipes)
+        }
+        const said = added.length
+          ? `Added ${counted(added.length)}.${waiting ? ` ${waiting === 1 ? '1 has' : `${waiting} have`} lines to check.` : ''}`
+          : 'You already have these. Nothing was added.'
+        if (!(await keep({ records: added }, said, added.length ? undo : undefined))) return
+        forgetFound()
+        go('recipes')
+      }),
+    )
   return { found, setFound, photo, have, bring, bringFile, bringPhoto, stopReading, deleteFound, foundGone, checkFound, addFound }
 }

@@ -23,13 +23,20 @@ export const widthOf = (tab) => (tab === 'Settings' ? Infinity : columns[tab].le
 
 /** Rows as a text to compare, without what a spreadsheet may drop. */
 export const trimmed = (rows) => {
-  const lines = rows.map((row) => row.slice(0, row.findLastIndex((cell) => cell !== '' && cell !== null) + 1).map((cell) => (typeof cell === 'number' ? Number(cell.toPrecision(12)) : cell)))
+  const lines = rows.map((row) =>
+    row
+      .slice(0, row.findLastIndex((cell) => cell !== '' && cell !== null) + 1)
+      .map((cell) => (typeof cell === 'number' ? Number(cell.toPrecision(12)) : cell)),
+  )
   return JSON.stringify(lines.slice(0, lines.findLastIndex((row) => row.length) + 1))
 }
 
 const inside = (schema) => (schema.wrapped ? inside(schema.wrapped) : schema)
 /** Whether a column is ours and holds text. */
-export const isText = (tab, heading) => tab !== 'Settings' && columns[tab].includes(heading) && !(fields[lists[tab]]?.[heading] && ['number', 'boolean'].includes(inside(fields[lists[tab]][heading]).type))
+export const isText = (tab, heading) =>
+  tab !== 'Settings' &&
+  columns[tab].includes(heading) &&
+  !(fields[lists[tab]]?.[heading] && ['number', 'boolean'].includes(inside(fields[lists[tab]][heading]).type))
 
 const blank = (cell) => cell === undefined || cell === null || cell === ''
 const isDate = (text) => v.is(v.pipe(v.string(), v.isoTimestamp()), text)
@@ -42,7 +49,8 @@ function fromCell(schema, cell) {
     inner = inner.wrapped
   }
   if (schema.type === 'optional' && v.is(schema, '')) none = ''
-  if (blank(cell) || (!['string', 'picklist'].includes(inner.type) && !String(cell).trim())) return inner !== schema ? none : inner.type === 'string' ? '' : inner.type === 'array' ? [] : undefined
+  if (blank(cell) || (!['string', 'picklist'].includes(inner.type) && !String(cell).trim()))
+    return inner !== schema ? none : inner.type === 'string' ? '' : inner.type === 'array' ? [] : undefined
   if (inner.type === 'number') return typeof cell === 'string' ? Number(cell) : cell
   if (inner.type === 'boolean') return cell === true || /^true$/i.test(cell)
   if (['array', 'strict_object', 'object', 'record'].includes(inner.type)) return JSON.parse(cell)
@@ -60,12 +68,35 @@ function rowsOf(tab, values) {
   return {
     headings,
     added: others.map((i) => headings[i]),
-    rows: rows.flatMap((row, i) => (row.every(blank) ? [] : [{ at: i + 2, cells: Object.fromEntries([...ours].map(([name, at]) => [name, row[at]])), extra: others.map((at) => row[at] ?? '') }])),
+    rows: rows.flatMap((row, i) =>
+      row.every(blank)
+        ? []
+        : [
+            {
+              at: i + 2,
+              cells: Object.fromEntries([...ours].map(([name, at]) => [name, row[at]])),
+              extra: others.map((at) => row[at] ?? ''),
+            },
+          ],
+    ),
   }
 }
 
 function readSettings(rows) {
-  const found = { devices: {}, picks: {}, brands: {}, own: [], binders: {}, friends: {}, shares: {}, badShares: {}, styles: [], wears: {}, damaged: {}, others: [] }
+  const found = {
+    devices: {},
+    picks: {},
+    brands: {},
+    own: [],
+    binders: {},
+    friends: {},
+    shares: {},
+    badShares: {},
+    styles: [],
+    wears: {},
+    damaged: {},
+    others: [],
+  }
   for (const row of rows.slice(1)) {
     const [name, ...cells] = row
     if (blank(name)) continue
@@ -82,11 +113,21 @@ function readSettings(rows) {
         found.moved = { service: String(service), file, ...(seen && { seen: { ...nothingSeen, ...seen } }) }
       } else if (kind === 'match' && value) found.picks[rest] = value
       else if (kind === 'brand' && /^(true|false)$/i.test(value)) found.brands[rest] = /^true$/i.test(value)
-      else if (kind === 'weight' && Number(value) > 0) found.own.push({ names: [rest], grams: Number(value), amount: 1, unit: 'cup', liquid: true })
+      else if (kind === 'weight' && Number(value) > 0)
+        found.own.push({ names: [rest], grams: Number(value), amount: 1, unit: 'cup', liquid: true })
       else if (kind === 'binder') found.binders[rest] = v.parse(Binder, JSON.parse(value))
       else if (kind === 'friend' && addressOf(rest) && /^true$/i.test(value)) found.friends[rest] = true
       else if (kind === 'share') found.shares[rest] = readShare(JSON.parse(value))
-      else if (kind === 'style' && rest) found.styles.push(v.parse(v.pipe(OwnStyle, v.check(({ id }) => id === rest)), JSON.parse(value)))
+      else if (kind === 'style' && rest)
+        found.styles.push(
+          v.parse(
+            v.pipe(
+              OwnStyle,
+              v.check(({ id }) => id === rest),
+            ),
+            JSON.parse(value),
+          ),
+        )
       else if (kind === 'styleOf' && rest) value && (found.wears[rest] = value)
       else found.others.push(row)
     } catch {
@@ -116,7 +157,13 @@ function readLine(line, readAs, { choices, ...rules }) {
   // Only the size of the cups, or food or drink, was changed.
   if (!turned && text === line.original) return fixed.includes(line.reason) ? line : reweigh(line, { ...rules, choices })
   // A linked recipe with another title typed over it is found again by that.
-  return { ...readRow({ ...line, original }, { ...rules, choices }), id: line.id, recipeId: line.recipeId, order: line.order, section: line.section }
+  return {
+    ...readRow({ ...line, original }, { ...rules, choices }),
+    id: line.id,
+    recipeId: line.recipeId,
+    order: line.order,
+    section: line.section,
+  }
 }
 
 /** In order, with a place and an id for the rows that people added. */
@@ -133,18 +180,57 @@ function placed(rows) {
  * no row in Recipes, and what writeSheet() needs to put everything back.
  */
 export function readSheet(values) {
-  const nothing = { records: [], choices: noChoices, books: [], binders: {}, friends: {}, shares: {}, badShares: {}, styles: [], wears: {}, unread: [], strays: [], devices: {}, damaged: {}, others: [], added: {}, extras: {} }
+  const nothing = {
+    records: [],
+    choices: noChoices,
+    books: [],
+    binders: {},
+    friends: {},
+    shares: {},
+    badShares: {},
+    styles: [],
+    wears: {},
+    unread: [],
+    strays: [],
+    devices: {},
+    damaged: {},
+    others: [],
+    added: {},
+    extras: {},
+  }
   if (tabNames.every((tab) => values[tab].every((row) => row.every(blank)))) return { ...nothing, empty: true }
-  const { format: found, headings, devices, picks, brands, own, binders, friends, shares, badShares, knowsFriends, styles, wears, knowsStyles, damaged, others, moved } = readSettings(values.Settings)
+  const {
+    format: found,
+    headings,
+    devices,
+    picks,
+    brands,
+    own,
+    binders,
+    friends,
+    shares,
+    badShares,
+    knowsFriends,
+    styles,
+    wears,
+    knowsStyles,
+    damaged,
+    others,
+    moved,
+  } = readSettings(values.Settings)
   if (found > format) throw new Trouble('The spreadsheet was saved by a newer CookToBook. Reload the page and try again.')
-  if (!found || !headings) throw new Trouble('The “Settings” tab of the spreadsheet is damaged. Bring back an older version of the file, then sync again.')
+  if (!found || !headings)
+    throw new Trouble('The “Settings” tab of the spreadsheet is damaged. Bring back an older version of the file, then sync again.')
 
   const tables = {}
   const [added, extras] = [{}, {}]
   for (const tab of tabNames.filter((name) => name !== 'Settings')) {
     tables[tab] = rowsOf(tab, values[tab])
     const gone = (headings[tab] ?? []).find((name) => !tables[tab].headings.includes(name))
-    if (gone) throw new Trouble(`The heading “${gone}” is missing from the “${tab}” tab of the spreadsheet. Put it back in the first row, then sync again.`)
+    if (gone)
+      throw new Trouble(
+        `The heading “${gone}” is missing from the “${tab}” tab of the spreadsheet. Put it back in the first row, then sync again.`,
+      )
     added[tab] = tables[tab].added
   }
   const keepExtra = (tab, id, { extra }) => extra.some((cell) => !blank(cell)) && (extras[`${tab} ${id}`] = extra)
@@ -156,9 +242,13 @@ export function readSheet(values) {
     const title = String(cells.title ?? '').trim()
     const key = blank(cells.key) ? crypto.randomUUID() : String(cells.key)
     const id = blank(cells.id) ? slug(title) : String(cells.id)
-    if (!title && blank(cells.key)) throw new Trouble(`Row ${at} of the “Recipes” tab has no title. Give it one or delete the row, then sync again.`)
+    if (!title && blank(cells.key))
+      throw new Trouble(`Row ${at} of the “Recipes” tab has no title. Give it one or delete the row, then sync again.`)
     for (const name of [`key ${key}`, `id ${id}`]) {
-      if (taken.has(name)) throw new Trouble(`The “Recipes” tab of the spreadsheet has “${title || id}” twice, with the same key or id. Delete one of the two rows, then sync again.`)
+      if (taken.has(name))
+        throw new Trouble(
+          `The “Recipes” tab of the spreadsheet has “${title || id}” twice, with the same key or id. Delete one of the two rows, then sync again.`,
+        )
       taken.add(name)
     }
     keepExtra('Recipes', key, row)
@@ -170,7 +260,10 @@ export function readSheet(values) {
   for (const tab of ['Ingredients', 'Steps', 'Notes']) {
     for (const row of tables[tab].rows) {
       const text = row.cells[tab === 'Ingredients' ? 'original' : 'text']
-      if (blank(row.cells.recipeId) && !blank(text)) throw new Trouble(`Row ${row.at} of the “${tab}” tab does not say which recipe it belongs to. Fill in its recipeId or delete the row, then sync again.`)
+      if (blank(row.cells.recipeId) && !blank(text))
+        throw new Trouble(
+          `Row ${row.at} of the “${tab}” tab does not say which recipe it belongs to. Fill in its recipeId or delete the row, then sync again.`,
+        )
       if (blank(text) || !String(text).trim()) continue // Emptied by hand: the line is gone.
       const id = blank(row.cells.id) || ids.has(String(row.cells.id)) ? newId() : String(row.cells.id)
       ids.add(id)
@@ -184,60 +277,137 @@ export function readSheet(values) {
   const unread = []
   const records = recipes.flatMap(({ key, id, title, cells, rows }) => {
     try {
-      const decode = (list, row) => Object.fromEntries(Object.entries(fields[list]).flatMap(([name, schema]) => {
-        const value = fromCell(schema, row[name])
-        return value === undefined ? [] : [[name, value]]
-      }))
+      const decode = (list, row) =>
+        Object.fromEntries(
+          Object.entries(fields[list]).flatMap(([name, schema]) => {
+            const value = fromCell(schema, row[name])
+            return value === undefined ? [] : [[name, value]]
+          }),
+        )
       const recipe = decode('recipes', { ...cells, id, title, measures: cells.measures || 'us' })
       const steps = placed(rows.Steps.map((row) => decode('steps', row)))
-      const typed = rows.Ingredients.map((row) => decode('ingredients', { ...row, swap: String(row.swap ?? '').trim().toLowerCase() }))
-      const options = { ...rulesOf(recipe), choices: withSalts(choices, typed.filter((line, i) => line.match && line.marks.length && textRead(rows.Ingredients[i].readAs) === line.original)) }
+      const typed = rows.Ingredients.map((row) =>
+        decode('ingredients', {
+          ...row,
+          swap: String(row.swap ?? '')
+            .trim()
+            .toLowerCase(),
+        }),
+      )
+      const options = {
+        ...rulesOf(recipe),
+        choices: withSalts(
+          choices,
+          typed.filter((line, i) => line.match && line.marks.length && textRead(rows.Ingredients[i].readAs) === line.original),
+        ),
+      }
       const ingredients = placed(typed.map((line, i) => readLine(line, rows.Ingredients[i].readAs, options)))
-      const notes = settleNotes(rows.Notes.map((row) => decode('notes', { ...row, kind: row.kind || 'tip' })), { ingredients, steps })
+      const notes = settleNotes(
+        rows.Notes.map((row) => decode('notes', { ...row, kind: row.kind || 'tip' })),
+        { ingredients, steps },
+      )
       const book = { recipes: [recipe], ingredients, steps, notes }
       if (checkBook(book).length) throw new Error('not a recipe')
-      return [{
-        key,
-        changed: isDate(cells.changed) ? cells.changed : new Date().toISOString(),
-        books: [...new Set(String(cells.books ?? '').split(',').map((name) => name.trim()).filter(Boolean))],
-        ...(isDate(cells.sorted) && { sorted: cells.sorted }),
-        book,
-      }]
+      return [
+        {
+          key,
+          changed: isDate(cells.changed) ? cells.changed : new Date().toISOString(),
+          books: [
+            ...new Set(
+              String(cells.books ?? '')
+                .split(',')
+                .map((name) => name.trim())
+                .filter(Boolean),
+            ),
+          ],
+          ...(isDate(cells.sorted) && { sorted: cells.sorted }),
+          book,
+        },
+      ]
     } catch {
       unread.push({ key, id, title: title || id, rows: { Recipes: [cells], ...rows } })
       return []
     }
   })
 
-  const books = tables.Books.rows.filter(({ cells }) => !blank(cells.name)).map((row) => {
-    const { id, name, changed } = row.cells
-    const book = { id: blank(id) ? crypto.randomUUID() : String(id), name: String(name), changed: isDate(changed) ? changed : new Date().toISOString() }
-    keepExtra('Books', book.id, row)
-    return book
-  })
-  return { records, choices, books: books.filter((b, i) => books.findIndex(({ id }) => id === b.id) === i), binders, friends, shares, badShares, knowsFriends, styles: styles.filter((s, i) => styles.findIndex(({ id }) => id === s.id) === i), wears, knowsStyles, unread, strays: [...strays], devices, damaged, others, moved, added, extras }
+  const books = tables.Books.rows
+    .filter(({ cells }) => !blank(cells.name))
+    .map((row) => {
+      const { id, name, changed } = row.cells
+      const book = {
+        id: blank(id) ? crypto.randomUUID() : String(id),
+        name: String(name),
+        changed: isDate(changed) ? changed : new Date().toISOString(),
+      }
+      keepExtra('Books', book.id, row)
+      return book
+    })
+  return {
+    records,
+    choices,
+    books: books.filter((b, i) => books.findIndex(({ id }) => id === b.id) === i),
+    binders,
+    friends,
+    shares,
+    badShares,
+    knowsFriends,
+    styles: styles.filter((s, i) => styles.findIndex(({ id }) => id === s.id) === i),
+    wears,
+    knowsStyles,
+    unread,
+    strays: [...strays],
+    devices,
+    damaged,
+    others,
+    moved,
+    added,
+    extras,
+  }
 }
 
 const long = (value) => JSON.stringify(value).match(/.{1,16000}/gsu)
 
 /** The same tabs, with a note that the recipes moved to `service`. */
-export const withNote = (values, note) => ({ ...values, Settings: [...values.Settings.filter(([name]) => name !== 'moved'), ['moved', ...long(note)]] })
+export const withNote = (values, note) => ({
+  ...values,
+  Settings: [...values.Settings.filter(([name]) => name !== 'moved'), ['moved', ...long(note)]],
+})
 
 /** The tabs that hold `state`. `sheet` is what readSheet() found before. */
-export function writeSheet({ records: everything, choices, books, binders, friends = {}, shares = {}, styles = [], wears = {} }, { unread, devices, damaged, others, added, extras, badShares = {} }) {
+export function writeSheet(
+  { records: everything, choices, books, binders, friends = {}, shares = {}, styles = [], wears = {} },
+  { unread, devices, damaged, others, added, extras, badShares = {} },
+) {
   const records = everything.filter(({ key }) => !unread.some((recipe) => recipe.key === key))
   const tabs = {}
   const table = (tab, rows) => {
     const names = [...columns[tab], ...(added[tab] ?? [])]
-    const asTheyWere = unread.flatMap((recipe) => (recipe.rows[tab] ?? []).map((cells) => [tab === 'Recipes' ? cells.key : cells.id, cells]))
-    tabs[tab] = [names, ...[...rows, ...asTheyWere].map(([id, row]) => [...columns[tab].map((name) => toCell(row[name])), ...(extras[`${tab} ${id}`] ?? (added[tab] ?? []).map(() => ''))])]
+    const asTheyWere = unread.flatMap((recipe) =>
+      (recipe.rows[tab] ?? []).map((cells) => [tab === 'Recipes' ? cells.key : cells.id, cells]),
+    )
+    tabs[tab] = [
+      names,
+      ...[...rows, ...asTheyWere].map(([id, row]) => [
+        ...columns[tab].map((name) => toCell(row[name])),
+        ...(extras[`${tab} ${id}`] ?? (added[tab] ?? []).map(() => '')),
+      ]),
+    ]
   }
-  table('Recipes', records.map((r) => [r.key, { ...r.book.recipes[0], key: r.key, books: booksOf(r).join(', '), changed: r.changed, sorted: r.sorted }]))
+  table(
+    'Recipes',
+    records.map((r) => [r.key, { ...r.book.recipes[0], key: r.key, books: booksOf(r).join(', '), changed: r.changed, sorted: r.sorted }]),
+  )
   const all = (list) => records.flatMap((r) => inOrder(r.book[list]).map((row) => [row.id, row, rulesOf(r.book.recipes[0])]))
-  table('Ingredients', all('ingredients').map(([id, row, rules]) => [id, { ...row, readAs: readAsOf(rules, row.original) }]))
+  table(
+    'Ingredients',
+    all('ingredients').map(([id, row, rules]) => [id, { ...row, readAs: readAsOf(rules, row.original) }]),
+  )
   table('Steps', all('steps'))
   table('Notes', all('notes'))
-  table('Books', books.map((book) => [book.id, book]))
+  table(
+    'Books',
+    books.map((book) => [book.id, book]),
+  )
   const headings = Object.fromEntries(Object.entries(columns).filter(([tab]) => tab !== 'Settings'))
   tabs.Settings = [
     columns.Settings,
@@ -248,7 +418,9 @@ export function writeSheet({ records: everything, choices, books, binders, frien
     ...Object.entries(choices.brands ?? {}).map(([name, is]) => [`brand: ${name}`, is]),
     ...choices.own.map(({ names, grams }) => [`weight: ${names[0]}`, grams]),
     ...Object.values(damaged),
-    ...Object.entries(binders).filter(([id]) => !damaged[id]).map(([id, binder]) => [`binder ${id}`, ...long(binder)]),
+    ...Object.entries(binders)
+      .filter(([id]) => !damaged[id])
+      .map(([id, binder]) => [`binder ${id}`, ...long(binder)]),
     // Without it, an older app made this file, and missing friends were not removed.
     ['knows friends', true],
     ...Object.keys(friends).map((token) => [`friend: ${token}`, true]),

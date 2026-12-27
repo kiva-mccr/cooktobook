@@ -29,7 +29,17 @@ async function read(tx) {
   const setting = (name) => values[names.indexOf(name)]
   const drive = setting('drive')
   const books = setting('books') ?? [onlyBook()]
-  return { records, choices: setting('choices') ?? noChoices, books, styles: setting('styles') ?? [], wears: setting('wears') ?? wornBefore(books), friends: setting('friends') ?? {}, shares: setting('shares') ?? {}, binders, ...(drive && { drive }) }
+  return {
+    records,
+    choices: setting('choices') ?? noChoices,
+    books,
+    styles: setting('styles') ?? [],
+    wears: setting('wears') ?? wornBefore(books),
+    friends: setting('friends') ?? {},
+    shares: setting('shares') ?? {},
+    binders,
+    ...(drive && { drive }),
+  }
 }
 export const load = async () => read((await open()).transaction(['recipes', 'settings']))
 
@@ -63,7 +73,18 @@ export async function update(change) {
   const db = await open()
   const tx = db.transaction(['recipes', 'settings'], 'readwrite')
   // Without a reader, nothing has to be read first.
-  const { records = [], gone = [], choices, books, styles, wears, friends, shares, binders = {}, drive } = change(change.length ? await read(tx) : undefined)
+  const {
+    records = [],
+    gone = [],
+    choices,
+    books,
+    styles,
+    wears,
+    friends,
+    shares,
+    binders = {},
+    drive,
+  } = change(change.length ? await read(tx) : undefined)
   const recipes = tx.objectStore('recipes')
   const work = [...records.map((record) => recipes.put(record)), ...gone.map((key) => recipes.delete(key))]
   const settings = tx.objectStore('settings')

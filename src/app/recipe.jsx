@@ -20,13 +20,55 @@ function readSize(text) {
 }
 export const kinds = { story: 'Story', tip: 'Tip', warning: 'Warning' }
 // What was worked out, such as °C, is bold (see engine/metric.js).
-const Words = ({ text }) => text.split(new RegExp(`[${opens}${closes}]`)).map((part, i) => (i % 2 ? <strong key={i} class="worked">{part}</strong> : part))
-const Amounts = ({ line }) => <><Words text={line.before} />{line.grams && <strong>{line.alone && /^$|\($/.test(line.before) ? '' : ' '}{line.grams}</strong>}<Words text={line.after} /></>
-export const NoteText = ({ note: { kind, text } }) => <>{kind !== 'story' && <><strong>{kinds[kind]}</strong>{' '}</>}<Words text={withFractions(text)} /></>
+const Words = ({ text }) =>
+  text.split(new RegExp(`[${opens}${closes}]`)).map((part, i) =>
+    i % 2 ? (
+      <strong key={i} class="worked">
+        {part}
+      </strong>
+    ) : (
+      part
+    ),
+  )
+const Amounts = ({ line }) => (
+  <>
+    <Words text={line.before} />
+    {line.grams && (
+      <strong>
+        {line.alone && /^$|\($/.test(line.before) ? '' : ' '}
+        {line.grams}
+      </strong>
+    )}
+    <Words text={line.after} />
+  </>
+)
+export const NoteText = ({ note: { kind, text } }) => (
+  <>
+    {kind !== 'story' && (
+      <>
+        <strong>{kinds[kind]}</strong>{' '}
+      </>
+    )}
+    <Words text={withFractions(text)} />
+  </>
+)
 const Baking = ({ baking: { title, text, rows } }) => (
   <div class="bake">
     <h3>{title}</h3>
-    {rows ? <dl>{rows.map(([name, said]) => <Fragment key={name}><dt>{name}</dt><dd><Words text={said} /></dd></Fragment>)}</dl> : <p>{text}</p>}
+    {rows ? (
+      <dl>
+        {rows.map(([name, said]) => (
+          <Fragment key={name}>
+            <dt>{name}</dt>
+            <dd>
+              <Words text={said} />
+            </dd>
+          </Fragment>
+        ))}
+      </dl>
+    ) : (
+      <p>{text}</p>
+    )}
   </div>
 )
 /** The title and the facts, for `batch` times the recipe. */
@@ -34,9 +76,25 @@ export const Heading = ({ recipe, batch = 1, measured = (text) => text }) => (
   <>
     {recipe.category && <p class="soft">{recipe.category}</p>}
     <h1>{recipe.title}</h1>
-    {recipe.intro && <p><Words text={measured(recipe.intro)} /></p>}
+    {recipe.intro && (
+      <p>
+        <Words text={measured(recipe.intro)} />
+      </p>
+    )}
     <p class="facts soft">
-      {[['Makes', batchYield(recipe.yield, batch)], ['Prep', recipe.prepTime], ['Cook', recipe.cookTime], ['From', recipe.source]].map(([name, value]) => value && <span key={name}><strong>{name}</strong> {name === 'From' ? value : <Words text={measured(value)} />}</span>)}
+      {[
+        ['Makes', batchYield(recipe.yield, batch)],
+        ['Prep', recipe.prepTime],
+        ['Cook', recipe.cookTime],
+        ['From', recipe.source],
+      ].map(
+        ([name, value]) =>
+          value && (
+            <span key={name}>
+              <strong>{name}</strong> {name === 'From' ? value : <Words text={measured(value)} />}
+            </span>
+          ),
+      )}
     </p>
   </>
 )
@@ -56,8 +114,12 @@ function Print({ book, batch, disabled, look, binder, styles, wears, units, chil
         <div class="field" role="status">
           {maker.state.step === 'ready' ? (
             <>
-              <p><strong>Your page is ready to print.</strong></p>
-              <a class="btn go" href={maker.state.url} download={fileName(`${book.recipes[0].title} ${name}`)}>Download PDF</a>
+              <p>
+                <strong>Your page is ready to print.</strong>
+              </p>
+              <a class="btn go" href={maker.state.url} download={fileName(`${book.recipes[0].title} ${name}`)}>
+                Download PDF
+              </a>
             </>
           ) : (
             <MakeButton maker={maker} label={name ? `Print: ${name}` : 'Print this recipe'} disabled={disabled} onClick={make} />
@@ -75,49 +137,105 @@ function Print({ book, batch, disabled, look, binder, styles, wears, units, chil
 // { key, id, title }. With `children` it can only be read, and they take the
 // place of its buttons.
 export function Recipe({ book, from = [], look, binder, styles, wears, books, inBooks, onBooks, others = [], children }) {
-  const { recipes: [recipe], notes } = book
+  const {
+    recipes: [recipe],
+    notes,
+  } = book
   const trail = [recipe.id, ...from]
   const [size, setSize] = useState('x1')
   const [typedSize, setTypedSize] = useState('')
   const own = readSize(typedSize)
-  const batch = size === 'other' ? own ?? 1 : Number(size.slice(1))
+  const batch = size === 'other' ? (own ?? 1) : Number(size.slice(1))
   const [units, setUnits] = useState(myUnits)
   const { measured, words, inLine, inStep } = wordsOf(recipe, [...book.ingredients, ...book.steps, ...notes], units)
   const inBatch = (line) => ({ ...inLine(batchLine(line, batch, { units, measures: recipe.measures })), original: line.original })
   const lines = withSwaps(book.ingredients).map(({ line, swaps }) => ({ ...inBatch(line), swaps }))
   const waiting = book.ingredients.filter((i) => i.status === 'flagged').length
 
-  const notesOn = (on) => notes.filter((n) => n.on === on).map((n) => <p key={n.id} class={`note ${n.kind}`}><NoteText note={{ ...n, text: words(n.text) }} /></p>)
-  const swapsOn = ({ swaps }) => swaps.map((swap) => {
-    const [first] = swap
-    if (first.swap === 'make') {
-      const to = !children && others.find((r) => r.key === first.link)
+  const notesOn = (on) =>
+    notes
+      .filter((n) => n.on === on)
+      .map((n) => (
+        <p key={n.id} class={`note ${n.kind}`}>
+          <NoteText note={{ ...n, text: words(n.text) }} />
+        </p>
+      ))
+  const swapsOn = ({ swaps }) =>
+    swaps.map((swap) => {
+      const [first] = swap
+      if (first.swap === 'make') {
+        const to = !children && others.find((r) => r.key === first.link)
+        return (
+          <p key={first.id} class="made">
+            <span>
+              <b>make it:</b>{' '}
+              {to ? <a href={linkTo('recipe', to.id, trail.slice(trail.indexOf(to.id) + 1))}>{to.title}</a> : first.original}
+            </span>
+          </p>
+        )
+      }
+      const shown = swap.map(inBatch)
       return (
-        <p key={first.id} class="made">
-          <span><b>make it:</b> {to ? <a href={linkTo('recipe', to.id, trail.slice(trail.indexOf(to.id) + 1))}>{to.title}</a> : first.original}</span>
-        </p>
+        <Fragment key={first.id}>
+          <p class="swap">
+            <b>or</b>{' '}
+            {shown.map((line, i) => (
+              <Fragment key={line.id}>
+                {i > 0 && ' + '}
+                <Amounts line={line} />
+              </Fragment>
+            ))}
+          </p>
+          {shown.map(
+            (line) =>
+              line.flag && (
+                <p key={line.id} class="flag check">
+                  {line.flag}
+                </p>
+              ),
+          )}
+        </Fragment>
       )
-    }
-    const shown = swap.map(inBatch)
-    return (
-      <Fragment key={first.id}>
-        <p class="swap">
-          <b>or</b> {shown.map((line, i) => <Fragment key={line.id}>{i > 0 && ' + '}<Amounts line={line} /></Fragment>)}
-        </p>
-        {shown.map((line) => line.flag && <p key={line.id} class="flag check">{line.flag}</p>)}
-      </Fragment>
+    })
+  const heading = (rows, i) =>
+    rows[i].section &&
+    rows[i].section !== rows[i - 1]?.section && (
+      <li class="heading">
+        <h3>{rows[i].section}</h3>
+      </li>
     )
-  })
-  const heading = (rows, i) => rows[i].section && rows[i].section !== rows[i - 1]?.section && <li class="heading"><h3>{rows[i].section}</h3></li>
   const steps = inOrder(book.steps)
   const baking = batchBaking(recipe, steps, book.ingredients, batch, measured)
   return (
     <>
-      <div class="title"><Heading recipe={recipe} batch={batch} measured={measured} /></div>
-      {children ?? <Print key={JSON.stringify([batch, book, look, units])} book={book} look={look} binder={binder} styles={styles} wears={wears} units={units} batch={batch} disabled={size === 'other' && own === null}>
-        <a class="btn" href={linkTo('lines', recipe.id)}>Edit {waiting > 0 && <span class="flag" title={`${waiting} without a weight`}>{waiting}</span>}</a>
-        <a class="btn" href={linkTo('share', recipe.id)}>Share</a>
-      </Print>}
+      <div class="title">
+        <Heading recipe={recipe} batch={batch} measured={measured} />
+      </div>
+      {children ?? (
+        <Print
+          key={JSON.stringify([batch, book, look, units])}
+          book={book}
+          look={look}
+          binder={binder}
+          styles={styles}
+          wears={wears}
+          units={units}
+          batch={batch}
+          disabled={size === 'other' && own === null}
+        >
+          <a class="btn" href={linkTo('lines', recipe.id)}>
+            Edit{' '}
+            {waiting > 0 && (
+              <span class="flag" title={`${waiting} without a weight`}>
+                {waiting}
+              </span>
+            )}
+          </a>
+          <a class="btn" href={linkTo('share', recipe.id)}>
+            Share
+          </a>
+        </Print>
+      )}
       {notesOn('top')}
       <div class="two">
         <section>
@@ -127,7 +245,9 @@ export function Recipe({ book, from = [], look, binder, styles, wears, books, in
               <>
                 {heading(lines, i)}
                 <li key={line.id}>
-                  <p class="said-line"><Amounts line={line} /></p>
+                  <p class="said-line">
+                    <Amounts line={line} />
+                  </p>
                   {line.flag && <p class="flag check">{line.flag}</p>}
                   {swapsOn(line)}
                   {notesOn(line.id)}
@@ -139,14 +259,22 @@ export function Recipe({ book, from = [], look, binder, styles, wears, books, in
         <section>
           <h2>Method</h2>
           <ol>
-            {steps.map((step) => ({ ...step, ...inStep(batchStep(step.text, recipe, book.ingredients, batch)) })).map((step) => (
-              <li key={step.id}>
-                <p><Words text={step.text} /></p>
-                {step.flag && <p class="flag check"><Words text={step.flag} /></p>}
-                {notesOn(step.id)}
-                {baking?.on === step.id && <Baking baking={baking} />}
-              </li>
-            ))}
+            {steps
+              .map((step) => ({ ...step, ...inStep(batchStep(step.text, recipe, book.ingredients, batch)) }))
+              .map((step) => (
+                <li key={step.id}>
+                  <p>
+                    <Words text={step.text} />
+                  </p>
+                  {step.flag && (
+                    <p class="flag check">
+                      <Words text={step.flag} />
+                    </p>
+                  )}
+                  {notesOn(step.id)}
+                  {baking?.on === step.id && <Baking baking={baking} />}
+                </li>
+              ))}
           </ol>
           {notes.some((n) => n.on === null) && (
             <div class="whole">
@@ -161,11 +289,28 @@ export function Recipe({ book, from = [], look, binder, styles, wears, books, in
           Batch size
           <div class="row">
             <Choice label="Batch size" options={sizes} value={size} onChange={setSize} />
-            {size === 'other' && <input type="text" class="times" inputMode="decimal" aria-label="How many times the recipe" placeholder="1.25" value={typedSize} onInput={(e) => setTypedSize(e.target.value)} />}
+            {size === 'other' && (
+              <input
+                type="text"
+                class="times"
+                inputMode="decimal"
+                aria-label="How many times the recipe"
+                placeholder="1.25"
+                value={typedSize}
+                onInput={(e) => setTypedSize(e.target.value)}
+              />
+            )}
           </div>
         </div>
-        {size === 'other' && own === null && <p class={typedSize.trim() ? 'wrong' : 'soft'}>Type a number from 0.1 to 20, such as 1.25 or 1 1/4.</p>}
-        {batch !== 1 && <p class="soft">The ingredients above are now for this batch{children ? '. ' : ', and so is the print. '}{batchNote} {!children && 'Your saved recipe stays the same.'}</p>}
+        {size === 'other' && own === null && (
+          <p class={typedSize.trim() ? 'wrong' : 'soft'}>Type a number from 0.1 to 20, such as 1.25 or 1 1/4.</p>
+        )}
+        {batch !== 1 && (
+          <p class="soft">
+            The ingredients above are now for this batch{children ? '. ' : ', and so is the print. '}
+            {batchNote} {!children && 'Your saved recipe stays the same.'}
+          </p>
+        )}
       </section>
       {lines.length > 0 && (
         <UnitChoice kinds={[isDrink(recipe) ? 'drink' : 'food']} units={units} onChange={(next) => (setUnits(next), keepUnits(next))}>

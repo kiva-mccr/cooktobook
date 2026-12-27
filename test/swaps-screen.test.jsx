@@ -38,7 +38,12 @@ beforeEach(async () => {
   URL.revokeObjectURL = () => {}
   makePdf.mockReset().mockResolvedValue(new Uint8Array())
   localStorage.clear()
-  await save({ gone: (await load()).records.map((r) => r.key), choices: noChoices, books: [{ id: 'first', name: 'Ours', changed: new Date().toISOString() }], binders: { first: null } })
+  await save({
+    gone: (await load()).records.map((r) => r.key),
+    choices: noChoices,
+    books: [{ id: 'first', name: 'Ours', changed: new Date().toISOString() }],
+    binders: { first: null },
+  })
 })
 afterEach(async () => {
   await act(cleanup)
@@ -164,7 +169,9 @@ test('a linked recipe from another book is offered, and printed only when ticked
   await press('Make the PDF')
   await waitFor(() => expect(makePdf).toHaveBeenCalledTimes(1))
   expect(titles()).toEqual(['Pancakes'])
-  await user.click(await screen.findByRole('checkbox', { name: /^Also print Fresh milk, Quick buttermilk|^Also print Quick buttermilk, Fresh milk/ }))
+  await user.click(
+    await screen.findByRole('checkbox', { name: /^Also print Fresh milk, Quick buttermilk|^Also print Quick buttermilk, Fresh milk/ }),
+  )
   await press('Make the PDF')
   await waitFor(() => expect(makePdf).toHaveBeenCalledTimes(2))
   expect(titles().sort()).toEqual(['Fresh milk', 'Pancakes', 'Quick buttermilk'])

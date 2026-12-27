@@ -40,7 +40,9 @@ const Ingredient = v.strictObject({
   link: v.optional(filled),
   ingredient: text,
   preparation: text,
-  marks: v.array(v.strictObject({ part: v.picklist(partNames), start: v.pipe(v.number(), v.integer()), end: v.pipe(v.number(), v.integer()) })),
+  marks: v.array(
+    v.strictObject({ part: v.picklist(partNames), start: v.pipe(v.number(), v.integer()), end: v.pipe(v.number(), v.integer()) }),
+  ),
   match: v.nullable(filled), // the table entry it was weighed with
   grams: amount,
   gramsMax: amount,
@@ -103,7 +105,11 @@ export function withSwaps(rows) {
   return found
 }
 
-const lines = (value) => value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+const lines = (value) =>
+  value
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
 
 // "or 2 cups milk + 2 tbsp lemon juice" is one swap of two rows. A sum such as
 // "1 cup plus 2 tbsp milk" stays whole. A plus sign is what typedText() puts
@@ -138,7 +144,8 @@ const heading = { brand: '', ingredient: '', preparation: '', marks: [] }
 const nothingRead = { quantity: null, quantityMax: null, unit: null, size: null, also: null, ...heading }
 /** What a line or a part of a swap says and weighs, without its place in the recipe. */
 export function readRow({ swap, original }, { choices = noChoices, ...rules }) {
-  if (swap === 'make') return { swap, original, ...nothingRead, match: null, grams: null, gramsMax: null, status: 'skipped', reason: 'a recipe' }
+  if (swap === 'make')
+    return { swap, original, ...nothingRead, match: null, grams: null, gramsMax: null, status: 'skipped', reason: 'a recipe' }
   return { ...(swap && { swap }), ...rowOf(parseLine(original, { known: choices.brands }), { ...rules, choices }) }
 }
 function rowOf({ kind, doubts, ...read }, { choices, ...rules }) {
@@ -148,7 +155,10 @@ function rowOf({ kind, doubts, ...read }, { choices, ...rules }) {
 }
 
 /** The parts of a swap that is typed with one part per line, as { swap, original }. */
-export const swapParts = (text) => lines(text).flatMap((line) => partsOf(line.replace(/^(?:[-•*+]|or\b|and\b|plus\b)\s*(?=\S)|\s*:$/gi, ''))).map((part, i) => ({ ...part, swap: i ? 'and' : 'or' }))
+export const swapParts = (text) =>
+  lines(text)
+    .flatMap((line) => partsOf(line.replace(/^(?:[-•*+]|or\b|and\b|plus\b)\s*(?=\S)|\s*:$/gi, '')))
+    .map((part, i) => ({ ...part, swap: i ? 'and' : 'or' }))
 
 /**
  * The recipe with a swap put on the line `on`: `text` has what to use, one part
@@ -176,7 +186,15 @@ export function putSwap(book, on, { text = '', make, was, rows: read = [] }, cho
     const added = fresh.map((part, i) => {
       const same = old.find((row) => row.original === part.original && (row.swap === 'make') === (part.swap === 'make'))
       if (same) old.splice(old.indexOf(same), 1)
-      return { ...readRow(part, options), ...same, id: i ? idFor(same?.id) : idFor(was, same?.id), swap: part.swap, ...(part.swap === 'make' && { link: make.link || undefined }), recipeId: line.recipeId, section: line.section }
+      return {
+        ...readRow(part, options),
+        ...same,
+        id: i ? idFor(same?.id) : idFor(was, same?.id),
+        swap: part.swap,
+        ...(part.swap === 'make' && { link: make.link || undefined }),
+        recipeId: line.recipeId,
+        section: line.section,
+      }
     })
     return [line, ...swaps.toSpliced(at < 0 ? swaps.length : at, at < 0 ? 0 : 1, added).flat()]
   })
@@ -209,7 +227,12 @@ export function putLine(book, { list, id, text = '', row, swaps = [], notes = []
     const steps = inOrder(book.steps)
     const at = steps.findIndex((step) => step.id === id)
     const near = at < 0 ? steps.at(-1) : steps[at]
-    const added = (at < 0 ? lines(text) : more).map((step) => ({ id: newId(), recipeId: recipe.id, section: near?.section ?? '', text: step }))
+    const added = (at < 0 ? lines(text) : more).map((step) => ({
+      id: newId(),
+      recipeId: recipe.id,
+      section: near?.section ?? '',
+      text: step,
+    }))
     if (at < 0) on = added[0]?.id
     else if (first) steps[at] = { ...near, text: first }
     next = { ...book, steps: numbered(steps.toSpliced(at < 0 ? steps.length : at + 1, 0, ...added)) }
@@ -220,21 +243,34 @@ export function putLine(book, { list, id, text = '', row, swaps = [], notes = []
     const last = at < 0 ? groups.at(-1)?.line : groups[at].line
     const { measures, kind } = recipe
     // Under a line of its own, or "or 1 cup milk" would not be read as a swap of the line above.
-    const typed = (some) => (some.length ? makeRecipe({ title: 'x', measures, kind, ingredients: ['x', ...some].join('\n') }, { choices: matched }).ingredients.slice(1) : [])
+    const typed = (some) =>
+      some.length
+        ? makeRecipe({ title: 'x', measures, kind, ingredients: ['x', ...some].join('\n') }, { choices: matched }).ingredients.slice(1)
+        : []
     const fresh = typed(at < 0 ? lines(text) : more)
     // A heading that got its first line is no longer a line itself.
     const opens = at < 0 && last && isTitle(last) && fresh.length > 0 && !fresh[0].section && !isTitle(fresh[0])
-    const section = opens ? parseLine(last.original).ingredient : last?.section ?? ''
+    const section = opens ? parseLine(last.original).ingredient : (last?.section ?? '')
     // Without a line above, "or" is only how the line starts.
     const lone = !last || opens ? fresh.findIndex((r) => !r.swap) : 0
-    const added = fresh.map(({ swap, ...r }, i) => ({ ...r, ...(swap && lone >= 0 && i >= lone && { swap }), recipeId: recipe.id, section: r.section || section }))
+    const added = fresh.map(({ swap, ...r }, i) => ({
+      ...r,
+      ...(swap && lone >= 0 && i >= lone && { swap }),
+      recipeId: recipe.id,
+      section: r.section || section,
+    }))
     const read = (original) => (row?.original === original ? row : readRow({ original }, { ...rulesOf(recipe), choices: matched }))
     if (at < 0) {
-      if (added[0] && row?.original === added[0].original) added[0] = { ...row, id: added[0].id, recipeId: recipe.id, section: added[0].section }
+      if (added[0] && row?.original === added[0].original)
+        added[0] = { ...row, id: added[0].id, recipeId: recipe.id, section: added[0].section }
       on = added.find((r) => !r.swap)?.id ?? (added.length ? last.id : undefined)
-    } else if (first && (row || first !== last.original)) groups[at] = { ...groups[at], line: { ...read(first), id, recipeId: recipe.id, section: last.section } }
+    } else if (first && (row || first !== last.original))
+      groups[at] = { ...groups[at], line: { ...read(first), id, recipeId: recipe.id, section: last.section } }
     const rows = ({ line, swaps }) => [line, ...swaps.flat()]
-    const all = at < 0 ? [...groups.slice(0, opens ? -1 : undefined).flatMap(rows), ...added] : [...groups.slice(0, at + 1).flatMap(rows), ...added, ...groups.slice(at + 1).flatMap(rows)]
+    const all =
+      at < 0
+        ? [...groups.slice(0, opens ? -1 : undefined).flatMap(rows), ...added]
+        : [...groups.slice(0, at + 1).flatMap(rows), ...added, ...groups.slice(at + 1).flatMap(rows)]
     next = { ...book, ingredients: numbered(all) }
     if (on) for (const swap of swaps) next = putSwap(next, on, swap, matched)
   }
@@ -242,7 +278,13 @@ export function putLine(book, { list, id, text = '', row, swaps = [], notes = []
   const kept = [...next.notes]
   for (const { id: noteId, kind, text: said, on: whole } of notes) {
     const found = kept.findIndex((n) => n.id === noteId)
-    const note = { id: noteId, recipeId: recipe.id, on: list ? on : whole ?? (whole === null ? null : kept[found]?.on ?? null), kind, text: said.trim() }
+    const note = {
+      id: noteId,
+      recipeId: recipe.id,
+      on: list ? on : (whole ?? (whole === null ? null : (kept[found]?.on ?? null))),
+      kind,
+      text: said.trim(),
+    }
     if (note.text) kept.splice(found < 0 ? kept.length : found, found < 0 ? 0 : 1, note)
     else if (found >= 0) kept.splice(found, 1)
   }
@@ -251,7 +293,12 @@ export function putLine(book, { list, id, text = '', row, swaps = [], notes = []
 
 /** The recipe without this line and its swaps. Its notes move to the end. */
 export function dropLine(book, list, id) {
-  const rows = list === 'steps' ? inOrder(book.steps).filter((step) => step.id !== id) : withSwaps(book.ingredients).filter(({ line }) => line.id !== id).flatMap(({ line, swaps }) => [line, ...swaps.flat()])
+  const rows =
+    list === 'steps'
+      ? inOrder(book.steps).filter((step) => step.id !== id)
+      : withSwaps(book.ingredients)
+          .filter(({ line }) => line.id !== id)
+          .flatMap(({ line, swaps }) => [line, ...swaps.flat()])
   const next = { ...book, [list]: numbered(rows) }
   return { ...next, notes: settleNotes(book.notes, next) }
 }
@@ -272,8 +319,22 @@ export function putHeading(book, id, name) {
  */
 export function makeRecipe({ title, ingredients = '', steps = '', ...details }, { taken = [], choices = noChoices } = {}) {
   const id = freeId(slug(title), taken)
-  const recipe = { id, title, intro: '', category: '', yield: '', prepTime: '', cookTime: '', source: '', measures: 'us', kind: 'food', photo: '', ...details }
-  if (!measureNames.includes(recipe.measures)) throw new Error(`Unknown measures "${recipe.measures}". Use one of: ${measureNames.join(', ')}.`)
+  const recipe = {
+    id,
+    title,
+    intro: '',
+    category: '',
+    yield: '',
+    prepTime: '',
+    cookTime: '',
+    source: '',
+    measures: 'us',
+    kind: 'food',
+    photo: '',
+    ...details,
+  }
+  if (!measureNames.includes(recipe.measures))
+    throw new Error(`Unknown measures "${recipe.measures}". Use one of: ${measureNames.join(', ')}.`)
   const rows = []
   let section = ''
   let last = false // whether there is a line above that a swap can belong to
@@ -308,11 +369,21 @@ export function typedText({ recipes: [recipe], ingredients, steps }) {
     const heading = line.section && (line.section !== before?.section || before.reason === 'heading') ? [`${line.section}:`] : []
     return [...heading, line.original, ...swaps.map(said)]
   })
-  return { ...details, ingredients: typed.join('\n'), steps: inOrder(steps).map((step) => step.text).join('\n') }
+  return {
+    ...details,
+    ingredients: typed.join('\n'),
+    steps: inOrder(steps)
+      .map((step) => step.text)
+      .join('\n'),
+  }
 }
 
 // Words that say nothing about which line it is.
-const common = new Set('a an the and or for at to in on of it with until then minute minutes min hour hours cup cups tsp tbsp teaspoon teaspoons tablespoon tablespoons oz lb'.split(' '))
+const common = new Set(
+  'a an the and or for at to in on of it with until then minute minutes min hour hours cup cups tsp tbsp teaspoon teaspoons tablespoon tablespoons oz lb'.split(
+    ' ',
+  ),
+)
 const wordsOf = (text) => new Set((text.toLowerCase().match(/\p{L}+/gu) ?? []).filter((word) => !common.has(word)))
 function likeness(a, b) {
   const [x, y] = [wordsOf(a), wordsOf(b)]
@@ -329,10 +400,22 @@ function matchRows(rows, old, textOf, kindOf = () => '') {
   const found = new Map()
   const take = (row, was) => was && left.delete(was) && found.set(row, was)
   const same = (row, was) => textOf(was) === textOf(row) && kindOf(was) === kindOf(row)
-  for (const row of rows) take(row, [...left].find((was) => same(row, was) && was.section === row.section))
-  for (const row of rows) if (!found.has(row)) take(row, [...left].find((was) => same(row, was)))
-  const pairs = rows.filter((row) => !found.has(row)).flatMap((row) => [...left].map((was) => ({ row, was, score: kindOf(row) === kindOf(was) ? likeness(textOf(row), textOf(was)) : 0 })))
-  for (const { row, was, score } of pairs.sort((a, b) => b.score - a.score)) if (score >= 0.5 && left.has(was) && !found.has(row)) take(row, was)
+  for (const row of rows)
+    take(
+      row,
+      [...left].find((was) => same(row, was) && was.section === row.section),
+    )
+  for (const row of rows)
+    if (!found.has(row))
+      take(
+        row,
+        [...left].find((was) => same(row, was)),
+      )
+  const pairs = rows
+    .filter((row) => !found.has(row))
+    .flatMap((row) => [...left].map((was) => ({ row, was, score: kindOf(row) === kindOf(was) ? likeness(textOf(row), textOf(was)) : 0 })))
+  for (const { row, was, score } of pairs.sort((a, b) => b.score - a.score))
+    if (score >= 0.5 && left.has(was) && !found.has(row)) take(row, was)
   return found
 }
 
@@ -361,7 +444,12 @@ export function reviseRecipe(old, typed, { choices = noChoices, ...rest } = {}) 
   const next = makeRecipe(typed, options)
   const [was] = old.recipes
   const recipe = { ...next.recipes[0], id: was.id, photo: was.photo }
-  const lineOf = matchRows(next.ingredients, old.ingredients, (line) => line.original, (line) => line.swap ?? '')
+  const lineOf = matchRows(
+    next.ingredients,
+    old.ingredients,
+    (line) => line.original,
+    (line) => line.swap ?? '',
+  )
   const stepOf = matchRows(next.steps, old.steps, (step) => step.text)
   const ingredients = next.ingredients.map((line) => {
     const before = lineOf.get(line)
@@ -371,7 +459,12 @@ export function reviseRecipe(old, typed, { choices = noChoices, ...rest } = {}) 
     const sameCups = (recipe.measures === was.measures && isDrink(recipe) === isDrink(was)) || fixed.includes(kept.reason)
     return sameCups ? kept : reweigh(kept, { ...rulesOf(recipe), choices: options.choices })
   })
-  const steps = next.steps.map((step) => ({ ...step, recipeId: was.id, id: stepOf.get(step)?.id ?? step.id, section: stepOf.get(step)?.section ?? '' }))
+  const steps = next.steps.map((step) => ({
+    ...step,
+    recipeId: was.id,
+    id: stepOf.get(step)?.id ?? step.id,
+    section: stepOf.get(step)?.section ?? '',
+  }))
   const notes = old.notes.map((note) => ({ ...note, on: lineBefore(note.on, old.ingredients, ingredients) ?? note.on }))
   return { recipes: [recipe], ingredients, steps, notes: settleNotes(notes, { ingredients, steps }) }
 }
@@ -393,19 +486,26 @@ export function checkBook(book) {
     if (!recipes.has(row.recipeId)) problems.push(`"${row.original ?? row.text}" belongs to a recipe that does not exist.`)
   }
   for (const note of book.notes) {
-    if (!isWhole(note) && lineOf.get(note.on) !== note.recipeId) problems.push(`The note "${note.text}" points at a line that is not in its recipe.`)
+    if (!isWhole(note) && lineOf.get(note.on) !== note.recipeId)
+      problems.push(`The note "${note.text}" points at a line that is not in its recipe.`)
   }
   for (const { original, marks, status, grams, gramsMax, quantity, quantityMax } of book.ingredients) {
     // Recipes from before this was fixed can have a preparation inside another mark.
     const mayOverlap = (a, b) => a.start <= b.start && [a, b].some((m) => m.part === 'preparation')
-    const inOrder = marks.every((m, i) => m.start >= 0 && m.end > m.start && m.end <= original.length && (!i || m.start >= marks[i - 1].end || mayOverlap(marks[i - 1], m)))
+    const inOrder = marks.every(
+      (m, i) =>
+        m.start >= 0 && m.end > m.start && m.end <= original.length && (!i || m.start >= marks[i - 1].end || mayOverlap(marks[i - 1], m)),
+    )
     if (!inOrder) problems.push(`The marks on "${original}" do not fit the line.`)
-    if (['weighed', 'given'].includes(status) !== (grams !== null)) problems.push(`"${original}" is ${status} but ${grams === null ? 'has no' : 'has a'} weight.`)
-    if ((gramsMax !== null && !(gramsMax >= grams)) || (quantityMax !== null && !(quantityMax >= quantity))) problems.push(`The range on "${original}" is upside down.`)
+    if (['weighed', 'given'].includes(status) !== (grams !== null))
+      problems.push(`"${original}" is ${status} but ${grams === null ? 'has no' : 'has a'} weight.`)
+    if ((gramsMax !== null && !(gramsMax >= grams)) || (quantityMax !== null && !(quantityMax >= quantity)))
+      problems.push(`The range on "${original}" is upside down.`)
   }
   for (const list of [book.ingredients, book.steps]) {
     const places = list.map((row) => `${row.recipeId} ${row.order}`)
-    for (const row of list.filter((_, i) => places.indexOf(places[i]) !== i)) problems.push(`"${row.original ?? row.text}" has the same place as another line.`)
+    for (const row of list.filter((_, i) => places.indexOf(places[i]) !== i))
+      problems.push(`"${row.original ?? row.text}" has the same place as another line.`)
   }
   return problems
 }

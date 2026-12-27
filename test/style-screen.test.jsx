@@ -37,7 +37,13 @@ beforeEach(async () => {
   URL.createObjectURL = vi.fn(() => 'blob:page')
   URL.revokeObjectURL = vi.fn()
   await keepFonts([])
-  await save({ gone: (await load()).records.map((r) => r.key), records: [newRecord(makeRecipe({ title: 'Soup', ingredients: '1 cup milk' }))], styles: [], wears: {}, binders: { first: null } })
+  await save({
+    gone: (await load()).records.map((r) => r.key),
+    records: [newRecord(makeRecipe({ title: 'Soup', ingredients: '1 cup milk' }))],
+    styles: [],
+    wears: {},
+    binders: { first: null },
+  })
 })
 afterEach(() => act(cleanup))
 
@@ -46,7 +52,12 @@ test('a style is made, used for the book, changed and deleted', async () => {
   await press('Make your own')
   await type('Name', 'Beach')
   for (const name of ['Warm', 'Large', 'Centered', 'Plain', 'In brackets', 'Navy', 'Weights']) await tick(name)
-  await waitFor(() => expect(lastPage()).toMatchObject({ style: { letters: 'warm', size: 'large', title: 'centered', steps: 'plain', weights: 'brackets', color: '#1f3a68' }, units: { food: 'grams' } }))
+  await waitFor(() =>
+    expect(lastPage()).toMatchObject({
+      style: { letters: 'warm', size: 'large', title: 'centered', steps: 'plain', weights: 'brackets', color: '#1f3a68' },
+      units: { food: 'grams' },
+    }),
+  )
   await press('Save style')
   expect((await screen.findByLabelText('Beach')).checked).toBe(true)
   expect(screen.getByLabelText('Weights').checked).toBe(true)
@@ -85,7 +96,18 @@ test('a printed recipe uses the style of its book', async () => {
 })
 
 test('a style chosen on another device is used here, with its units, also while the page is open', async () => {
-  const style = (id, name) => ({ id, name, changed: '2026-01-02T00:00:00.000Z', letters: 'warm', size: 'medium', title: 'left', steps: 'circles', weights: 'bold', color: '#1f3a68', units: { food: 'grams', drink: 'both' } })
+  const style = (id, name) => ({
+    id,
+    name,
+    changed: '2026-01-02T00:00:00.000Z',
+    letters: 'warm',
+    size: 'medium',
+    title: 'left',
+    steps: 'circles',
+    weights: 'bold',
+    color: '#1f3a68',
+    units: { food: 'grams', drink: 'both' },
+  })
   open()
   await tick('Editorial')
   await waitFor(async () => expect((await load()).wears).toEqual({ first: 'editorial' }))
@@ -205,7 +227,19 @@ test('a font that cannot be used, or is gone, is explained', async () => {
 
 test('a backup carries styles and their fonts, and the newest style wins', async () => {
   const hash = await addFont(new Uint8Array([200, 0, 9]))
-  const style = { id: 'a', name: 'Beach', changed: '2026-01-02T00:00:00.000Z', letters: 'warm', size: 'small', title: 'left', steps: 'plain', weights: 'bold', color: '#1f3a68', units: { food: 'both', drink: 'ml' }, font: { name: 'x', family: 'x', files: [hash], for: 'titles' } }
+  const style = {
+    id: 'a',
+    name: 'Beach',
+    changed: '2026-01-02T00:00:00.000Z',
+    letters: 'warm',
+    size: 'small',
+    title: 'left',
+    steps: 'plain',
+    weights: 'bold',
+    color: '#1f3a68',
+    units: { food: 'both', drink: 'ml' },
+    font: { name: 'x', family: 'x', files: [hash], for: 'titles' },
+  }
   const data = { ...(await load()), styles: [style] }
   const copy = readCopy(makeCopy({ ...data, fonts: await fontsAsText() }))
   await keepFonts([])
@@ -213,7 +247,10 @@ test('a backup carries styles and their fonts, and the newest style wins', async
   expect([...(await readFont(hash))]).toEqual([200, 0, 9])
   expect(mergeCopy(copy, { ...data, styles: [] }).styles).toEqual([style])
   expect(mergeCopy(copy, { ...data, styles: [{ ...style, changed: '2026-01-03T00:00:00.000Z' }] }).styles).toBe(undefined)
-  expect(readCopy(JSON.stringify({ ...JSON.parse(makeCopy(data)), styles: [{ id: 1 }], fonts: 3 }))).toMatchObject({ styles: [], fonts: {} })
+  expect(readCopy(JSON.stringify({ ...JSON.parse(makeCopy(data)), styles: [{ id: 1 }], fonts: 3 }))).toMatchObject({
+    styles: [],
+    fonts: {},
+  })
 })
 
 test('two tabs that make a style from the same draft both keep theirs', async () => {
@@ -266,8 +303,27 @@ test('a style deleted elsewhere can still be saved from here', async () => {
 })
 
 test('a style that only the binder has stays when something else changes', async () => {
-  const style = { id: 'b', name: 'Printed', changed: '2026-01-02T00:00:00.000Z', letters: 'warm', size: 'small', title: 'left', steps: 'plain', weights: 'bold', color: '#1f3a68', units: { food: 'grams', drink: 'both' } }
-  await save({ binders: { first: { now: { look: { style, paper: 'a4', notes: [], sections: 'none' }, sheets: {}, contents: true, indexes: true }, made: null, changed: style.changed } } })
+  const style = {
+    id: 'b',
+    name: 'Printed',
+    changed: '2026-01-02T00:00:00.000Z',
+    letters: 'warm',
+    size: 'small',
+    title: 'left',
+    steps: 'plain',
+    weights: 'bold',
+    color: '#1f3a68',
+    units: { food: 'grams', drink: 'both' },
+  }
+  await save({
+    binders: {
+      first: {
+        now: { look: { style, paper: 'a4', notes: [], sections: 'none' }, sheets: {}, contents: true, indexes: true },
+        made: null,
+        changed: style.changed,
+      },
+    },
+  })
   open()
   await tick('Letter')
   open()
@@ -284,7 +340,18 @@ test('an empty name does not stop the sample page, or make it again', async () =
 })
 
 test('undoing a backup keeps a style made since', async () => {
-  const style = (id, name) => ({ id, name, changed: '2026-01-02T00:00:00.000Z', letters: 'warm', size: 'small', title: 'left', steps: 'plain', weights: 'bold', color: '#1f3a68', units: { food: 'both', drink: 'both' } })
+  const style = (id, name) => ({
+    id,
+    name,
+    changed: '2026-01-02T00:00:00.000Z',
+    letters: 'warm',
+    size: 'small',
+    title: 'left',
+    steps: 'plain',
+    weights: 'bold',
+    color: '#1f3a68',
+    units: { food: 'both', drink: 'both' },
+  })
   open('#recipes')
   const backup = new File([makeCopy({ ...(await load()), styles: [style('a', 'Copy')] })], 'b.json', { type: 'application/json' })
   await user.upload(await screen.findByLabelText('Open a backup'), backup)
@@ -295,7 +362,15 @@ test('undoing a backup keeps a style made since', async () => {
 })
 
 test('answers in the ways AIs write them', () => {
-  expect(readAnswer('Here you go!\n- **Name:** Harvest\n- **letters**: "Sturdy",\n* size: Large\n`title: centered`\nsteps: triangles\nweights: brackets.\nColour: #2F5D3A')).toEqual({ found: { letters: 'sturdy', size: 'large', title: 'centered', weights: 'brackets', color: '#2f5d3a' }, name: 'Harvest', text: 'Style read. Not understood, so left as it was: step numbers. Change anything you like, then save.' })
+  expect(
+    readAnswer(
+      'Here you go!\n- **Name:** Harvest\n- **letters**: "Sturdy",\n* size: Large\n`title: centered`\nsteps: triangles\nweights: brackets.\nColour: #2F5D3A',
+    ),
+  ).toEqual({
+    found: { letters: 'sturdy', size: 'large', title: 'centered', weights: 'brackets', color: '#2f5d3a' },
+    name: 'Harvest',
+    text: 'Style read. Not understood, so left as it was: step numbers. Change anything you like, then save.',
+  })
   expect(readAnswer('letters: old (old book, light)').found).toEqual({ letters: 'old' })
   expect(readAnswer('constructor: x\ncolor: red').found).toBe(undefined)
   expect(request('')).toContain('surprise me')

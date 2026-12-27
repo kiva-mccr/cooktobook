@@ -6,10 +6,18 @@ import { bookPages } from '../src/book/pages.js'
 import { makeRecipe, reviseRecipe, typedText } from '../src/engine/recipe.js'
 
 const look = { style: 'editorial', paper: 'a4', notes: ['tip'] }
-const record = (title, category, more) => newRecord(makeRecipe({ title, category, ingredients: '1 cup milk\n2 eggs', steps: 'Stir.', ...more }))
+const record = (title, category, more) =>
+  newRecord(makeRecipe({ title, category, ingredients: '1 cup milk\n2 eggs', steps: 'Stir.', ...more }))
 const edit = (r, change) => changedRecord(r, reviseRecipe(r.book, { ...typedText(r.book), ...change }))
 const withNote = (r, note) => changedRecord(r, { ...r.book, notes: [{ id: 'n1', recipeId: r.book.recipes[0].id, on: null, ...note }] })
-const brief = ({ print, out, contents, contentsOut, measuring, next }) => ({ print: print.map((i) => i.title), out: out.map((i) => i.title), contents, contentsOut, measuring, indexes: next.indexes })
+const brief = ({ print, out, contents, contentsOut, measuring, next }) => ({
+  print: print.map((i) => i.title),
+  out: out.map((i) => i.title),
+  contents,
+  contentsOut,
+  measuring,
+  indexes: next.indexes,
+})
 
 const [buns, rolls, soup] = [record('Buns', 'Breads'), record('Rolls', 'Breads'), record('Soup', 'Soups')]
 const all = [buns, rolls, soup]
@@ -28,7 +36,12 @@ test('a new recipe asks for itself and its own contents sheet', () => {
   const changes = binderChanges(now, [...all, record('Loaf', 'Breads')])
   expect(brief(changes)).toEqual({ ...nothing, print: ['Loaf'], contents: ['Breads'], indexes: false })
   expect(changes.print[0].follows).toBe('Buns')
-  expect(changes.only).toMatchObject({ recipes: ['loaf'], contents: [{ name: 'Breads', titles: ['Buns', 'Loaf', 'Rolls'] }], measuring: [], index: [] })
+  expect(changes.only).toMatchObject({
+    recipes: ['loaf'],
+    contents: [{ name: 'Breads', titles: ['Buns', 'Loaf', 'Rolls'] }],
+    measuring: [],
+    index: [],
+  })
   expect(brief(binderChanges(changes.next, all))).toMatchObject({ print: [], out: ['Loaf'], contents: ['Breads'] })
 })
 
@@ -51,7 +64,13 @@ test('a new name, a moved recipe and a deleted one', () => {
   const moved = binderChanges(now, [buns, rolls, edit(soup, { category: 'Breads' })])
   expect(brief(moved)).toMatchObject({ print: ['Soup'], contents: ['Breads'], contentsOut: ['Soups'] })
   expect(moved.print[0]).toMatchObject({ was: { chapter: 'Soups' }, follows: 'Rolls' })
-  expect(brief(binderChanges(now, [buns, rolls]))).toMatchObject({ print: [], out: ['Soup'], contents: [], contentsOut: ['Soups'], indexes: false })
+  expect(brief(binderChanges(now, [buns, rolls]))).toMatchObject({
+    print: [],
+    out: ['Soup'],
+    contents: [],
+    contentsOut: ['Soups'],
+    indexes: false,
+  })
   expect(brief(binderChanges(now, []))).toMatchObject({ out: ['Buns', 'Rolls', 'Soup'], contents: [] })
 })
 
@@ -100,16 +119,29 @@ test('a binder keeps the units it was printed in', () => {
 
 test('a page with only the name is needed once for each chapter', () => {
   const named = wholeBinder(all, { ...look, sections: 'name' })
-  const parts = (records) => (({ contents, sections, sectionsOut, only }) => ({ contents, sections, sectionsOut, only: only.sections }))(binderChanges(named, records))
+  const parts = (records) =>
+    (({ contents, sections, sectionsOut, only }) => ({ contents, sections, sectionsOut, only: only.sections }))(
+      binderChanges(named, records),
+    )
   expect(parts([...all, record('Loaf', 'Breads')])).toEqual({ contents: ['Breads'], sections: [], sectionsOut: [], only: [] })
-  expect(parts([buns, rolls, edit(soup, { category: 'Stews' })])).toEqual({ contents: ['Stews'], sections: ['Stews'], sectionsOut: ['Soups'], only: ['Stews'] })
+  expect(parts([buns, rolls, edit(soup, { category: 'Stews' })])).toEqual({
+    contents: ['Stews'],
+    sections: ['Stews'],
+    sectionsOut: ['Soups'],
+    only: ['Stews'],
+  })
 })
 
 test('a page with the recipes takes the place of the contents sheet', () => {
   const listed = wholeBinder(all, { ...look, sections: 'list' })
   const records = [edit(soup, { category: '' }), rolls, buns, record('Loaf', 'Breads')]
   const { contents, contentsOut, sections, sectionsOut, only, next } = binderChanges(listed, records)
-  expect({ contents, contentsOut, sections, sectionsOut }).toEqual({ contents: [], contentsOut: [], sections: ['Breads', 'Other recipes'], sectionsOut: ['Soups'] })
+  expect({ contents, contentsOut, sections, sectionsOut }).toEqual({
+    contents: [],
+    contentsOut: [],
+    sections: ['Breads', 'Other recipes'],
+    sectionsOut: ['Soups'],
+  })
   expect(only.contents).toHaveLength(2)
   expect(binderChanges(next, records)).toMatchObject({ print: [], sections: [], sectionsOut: [] })
 })
@@ -117,5 +149,9 @@ test('a page with the recipes takes the place of the contents sheet', () => {
 test('a binder from before there were section pages has none', () => {
   const { sections, ...before } = now.look
   expect(sections).toBe('none')
-  expect(binderChanges({ ...now, look: before }, [...all, record('Pie', 'Pies')])).toMatchObject({ contents: ['Pies'], sections: [], sectionsOut: [] })
+  expect(binderChanges({ ...now, look: before }, [...all, record('Pie', 'Pies')])).toMatchObject({
+    contents: ['Pies'],
+    sections: [],
+    sectionsOut: [],
+  })
 })

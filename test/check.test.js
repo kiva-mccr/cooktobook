@@ -1,6 +1,19 @@
 // Purpose: checks what correcting a line in the checker does to its weight.
 import { expect, test } from 'vitest'
-import { addOwn, addPicks, leaveOut, noChoices, pick, pickKey, reweigh, search, setPart, suggest, withoutSalts, withSalts } from '../src/engine/check.js'
+import {
+  addOwn,
+  addPicks,
+  leaveOut,
+  noChoices,
+  pick,
+  pickKey,
+  reweigh,
+  search,
+  setPart,
+  suggest,
+  withoutSalts,
+  withSalts,
+} from '../src/engine/check.js'
 import { checkBook, makeRecipe, reviseRecipe, typedText } from '../src/engine/recipe.js'
 import { entryName, formatGrams } from '../src/engine/weigh.js'
 
@@ -72,7 +85,13 @@ test('picking does not weigh a line with a doubt', () => {
 })
 
 test('cold or hot rice is offered cooked rice, and raw rice keeps its own weight', () => {
-  for (const typed of ['4 cups cold jasmine rice', '4 cups hot rice', '2 cups jasmine rice, chilled overnight', '2 cups cooked rice, basmati', '1 cup jasmine rice, cold']) {
+  for (const typed of [
+    '4 cups cold jasmine rice',
+    '4 cups hot rice',
+    '2 cups jasmine rice, chilled overnight',
+    '2 cups cooked rice, basmati',
+    '1 cup jasmine rice, cold',
+  ]) {
     const line = read(typed)
     const offered = suggest(line, noChoices).map(entryName)
     expect(offered[0], typed).toBe('rice, cooked')
@@ -86,12 +105,21 @@ test('cold or hot rice is offered cooked rice, and raw rice keeps its own weight
 })
 
 test('salts are offered as table, kosher, sea, and a named kind comes first', () => {
-  const names = (typed) => suggest(read(typed), noChoices).slice(0, 4).map((e) => e.names[0])
+  const names = (typed) =>
+    suggest(read(typed), noChoices)
+      .slice(0, 4)
+      .map((e) => e.names[0])
   expect(names('1 tsp salt')).toEqual(['table salt', 'diamond crystal kosher salt', 'morton kosher salt', 'granulated sea salt'])
   expect(names('1 tsp kosher salt').slice(0, 2)).toEqual(['diamond crystal kosher salt', 'morton kosher salt'])
   expect(names('1 tsp sea salt')[0]).toBe('granulated sea salt')
   expect(read('1 tsp fine sea salt').grams).toBeCloseTo(5.6)
-  for (const typed of ['1 tsp sea salt', '1 tsp coarse sea salt, preferably flaky', '1 tsp coarse sea salt (such as Maldon)', '1 tsp fine sea salt, like Jacobsen']) expect(read(typed).reason, typed).toBe('which salt?')
+  for (const typed of [
+    '1 tsp sea salt',
+    '1 tsp coarse sea salt, preferably flaky',
+    '1 tsp coarse sea salt (such as Maldon)',
+    '1 tsp fine sea salt, like Jacobsen',
+  ])
+    expect(read(typed).reason, typed).toBe('which salt?')
   expect(read('1 tsp coarse sea salt, plus more flaky salt').grams).toBeCloseTo(5.6)
   expect(names('1 tsp flaky sea salt')).not.toContain('granulated sea salt')
 })
@@ -103,19 +131,31 @@ test('a salt counts in its own recipe only', () => {
   const book = makeRecipe({ title: 'Buns', ingredients: '1 tsp salt\n1 cup flour' })
   book.ingredients[0] = reweigh(book.ingredients[0], { measures: 'us', choices })
   // Kept when the recipe is edited, also for a changed or a second salt line.
-  const next = reviseRecipe(book, { ...typedText(book), ingredients: '2 tsp salt\n1 cup flour\n1 T salt', measures: 'metric' }, { choices: noChoices })
+  const next = reviseRecipe(
+    book,
+    { ...typedText(book), ingredients: '2 tsp salt\n1 cup flour\n1 T salt', measures: 'metric' },
+    { choices: noChoices },
+  )
   expect(next.ingredients.map((l) => l.match)).toEqual(['morton kosher salt', 'all-purpose flour', 'morton kosher salt'])
   // Not copied to another recipe, even if an older version saved it for all.
   expect(read('1 tsp salt', { picks: { salt: 'table salt' }, own: [] }).reason).toBe('which salt?')
 })
 
-test.each(['1 tsp salt.', '1 tsp salt*', '1 tsp salt flakes', '1 tsp salt, coarse', '1 tsp fleur de sel'])('a pick for "%s" is not saved for all recipes', (typed) => {
-  const own = addOwn(noChoices, read(typed), 240)
-  expect(withoutSalts(pick(own, read('1 cup lovely flour'), 'all-purpose flour'))).toEqual({ picks: { 'lovely flour': 'all-purpose flour' }, own: own.own })
-})
+test.each(['1 tsp salt.', '1 tsp salt*', '1 tsp salt flakes', '1 tsp salt, coarse', '1 tsp fleur de sel'])(
+  'a pick for "%s" is not saved for all recipes',
+  (typed) => {
+    const own = addOwn(noChoices, read(typed), 240)
+    expect(withoutSalts(pick(own, read('1 cup lovely flour'), 'all-purpose flour'))).toEqual({
+      picks: { 'lovely flour': 'all-purpose flour' },
+      own: own.own,
+    })
+  },
+)
 
 test('two salts in one recipe: a third line is asked about', () => {
-  const lines = ['table salt', 'morton kosher salt'].map((name) => reweigh(read('1 tsp salt'), { measures: 'us', choices: pick(noChoices, read('1 tsp salt'), name) }))
+  const lines = ['table salt', 'morton kosher salt'].map((name) =>
+    reweigh(read('1 tsp salt'), { measures: 'us', choices: pick(noChoices, read('1 tsp salt'), name) }),
+  )
   expect(read('2 tsp salt', withSalts(noChoices, lines)).reason).toBe('which salt?')
 })
 
@@ -191,7 +231,10 @@ test('after your own weight, the table can be chosen again', () => {
 test('picks made in two places are put together', () => {
   const [sugar, jam] = [read('1 cup lovely sugar'), read('1 cup cherry jam')]
   const latest = pick(noChoices, sugar, 'sugar')
-  expect(addPicks(latest, noChoices, addOwn(noChoices, jam, 300))).toMatchObject({ picks: { 'lovely sugar': 'sugar', 'cherry jam': 'cherry jam (my own weight)' }, own: [{ grams: 300 }] })
+  expect(addPicks(latest, noChoices, addOwn(noChoices, jam, 300))).toMatchObject({
+    picks: { 'lovely sugar': 'sugar', 'cherry jam': 'cherry jam (my own weight)' },
+    own: [{ grams: 300 }],
+  })
 })
 
 test('a word called "none of these" still tells two ingredients apart', () => {

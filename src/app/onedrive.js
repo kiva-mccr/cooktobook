@@ -19,16 +19,18 @@ const graph = 'https://graph.microsoft.com/'
 const drive = `${graph}v1.0/me/drive`
 const fileName = 'CookToBook recipes.xlsx'
 
-const load = (part) => part().catch(() => {
-  throw offline('OneDrive')
-})
+const load = (part) =>
+  part().catch(() => {
+    throw offline('OneDrive')
+  })
 const library = () => load(() => import('oauth4webapi'))
 const excel = () => load(() => import('./excel.js'))
 // Never from the browser's own store: old rows with a new version number would undo
 // what another device wrote.
-const send = (url, options) => fetch(url, { ...options, cache: 'no-store' }).catch(() => {
-  throw offline('OneDrive')
-})
+const send = (url, options) =>
+  fetch(url, { ...options, cache: 'no-store' }).catch(() => {
+    throw offline('OneDrive')
+  })
 
 // The clock of this device may be wrong, and what is checked against it is only a name.
 const lenient = (oauth) => ({ ...client, [oauth.clockTolerance]: day / 1000 })
@@ -39,9 +41,11 @@ async function tokenFor({ refresh }) {
   const oauth = await library()
   const answer = await oauth.refreshTokenGrantRequest(server, client, oauth.None(), refresh, { [oauth.customFetch]: send })
   if (answer.status === 429 || answer.status >= 500) throw busy('OneDrive')
-  const { access_token: token, expires_in: seconds = 0 } = await oauth.processRefreshTokenResponse(server, lenient(oauth), answer).catch((error) => {
-    throw error instanceof oauth.ResponseBodyError ? new SignedOut('onedrive') : offline('OneDrive') // Or it broke off halfway.
-  })
+  const { access_token: token, expires_in: seconds = 0 } = await oauth
+    .processRefreshTokenResponse(server, lenient(oauth), answer)
+    .catch((error) => {
+      throw error instanceof oauth.ResponseBodyError ? new SignedOut('onedrive') : offline('OneDrive') // Or it broke off halfway.
+    })
   access = { refresh, token, until: Date.now() + (seconds - 60) * 1000 }
   return token
 }
@@ -57,8 +61,13 @@ async function call(pass, url, { headers, ...options } = {}) {
     access = undefined
     throw new SignedOut('onedrive')
   }
-  if (status === 423) throw Object.assign(new Trouble('The spreadsheet is open in Excel. Close it there, then sync again. Your changes are safe on this device.'), { passes: true })
-  if (status === 507) throw new Trouble('Your OneDrive is full. Make some room there, then sync again. Your changes are safe on this device.')
+  if (status === 423)
+    throw Object.assign(
+      new Trouble('The spreadsheet is open in Excel. Close it there, then sync again. Your changes are safe on this device.'),
+      { passes: true },
+    )
+  if (status === 507)
+    throw new Trouble('Your OneDrive is full. Make some room there, then sync again. Your changes are safe on this device.')
   if (status === 429 || status >= 500) throw busy('OneDrive')
   const { error } = await response.json().catch(() => ({}))
   throw new Trouble(`OneDrive refused this: ${error?.message ?? status}`)
@@ -92,7 +101,9 @@ export const onedrive = {
     const challenge = await oauth.calculatePKCECodeChallenge(verifier)
     leaving(onedrive, { state, verifier, then })
     const who = choose || !account ? { prompt: 'select_account' } : { login_hint: account }
-    onedrive.go(`${server.authorization_endpoint}?${new URLSearchParams({ ...client, scope, state, redirect_uri: home(), response_type: 'code', response_mode: 'query', code_challenge: challenge, code_challenge_method: 'S256', ...who })}`)
+    onedrive.go(
+      `${server.authorization_endpoint}?${new URLSearchParams({ ...client, scope, state, redirect_uri: home(), response_type: 'code', response_mode: 'query', code_challenge: challenge, code_challenge_method: 'S256', ...who })}`,
+    )
     return 'leaving'
   },
   async back(query) {
@@ -101,11 +112,20 @@ export const onedrive = {
     if (asked.refused) return { pass: null, then: asked.then }
     const oauth = await library()
     const until = Date.now() + day - 60000
-    const answer = await oauth.authorizationCodeGrantRequest(server, client, oauth.None(), oauth.validateAuthResponse(server, client, query, asked.state), home(), asked.verifier, { [oauth.customFetch]: send })
+    const answer = await oauth.authorizationCodeGrantRequest(
+      server,
+      client,
+      oauth.None(),
+      oauth.validateAuthResponse(server, client, query, asked.state),
+      home(),
+      asked.verifier,
+      { [oauth.customFetch]: send },
+    )
     const result = await oauth.processAuthorizationCodeResponse(server, lenient(oauth), answer, { requireIdToken: true }).catch(() => {
       throw new Trouble('Microsoft did not sign you in. Try again.')
     })
-    if (!result.refresh_token || !result.scope?.includes(permission)) throw new Trouble('Microsoft did not give CookToBook permission to keep its file. Try again.')
+    if (!result.refresh_token || !result.scope?.includes(permission))
+      throw new Trouble('Microsoft did not give CookToBook permission to keep its file. Try again.')
     const { preferred_username: account } = oauth.getValidatedIdTokenClaims(result)
     return { pass: { refresh: result.refresh_token, until, account }, then: asked.then }
   },
@@ -119,15 +139,25 @@ export const onedrive = {
     const ours = files.find(({ id }) => id === known) ?? files.find(({ name }) => name === fileName)
     if (ours) return open(pass, ours)
     // Renamed by the user, perhaps. Their other files here are left alone.
-    return firstOurs(files.sort((a, b) => (a.lastModifiedDateTime < b.lastModifiedDateTime ? 1 : -1)), (item) => open(pass, item))
+    return firstOurs(
+      files.sort((a, b) => (a.lastModifiedDateTime < b.lastModifiedDateTime ? 1 : -1)),
+      (item) => open(pass, item),
+    )
   },
   async make(pass) {
     const { toExcel } = await excel()
-    await call(pass, `${drive}/special/approot:/${encodeURIComponent(fileName)}:/content?@microsoft.graph.conflictBehavior=fail`, { method: 'PUT', body: await toExcel({}) }).catch(unlessMade)
+    await call(pass, `${drive}/special/approot:/${encodeURIComponent(fileName)}:/content?@microsoft.graph.conflictBehavior=fail`, {
+      method: 'PUT',
+      body: await toExcel({}),
+    }).catch(unlessMade)
   },
   async write(pass, { file, version, others }, values) {
     const { toExcel } = await excel()
-    const done = await call(pass, `${drive}/items/${file}/content`, { method: 'PUT', headers: { 'If-Match': version }, body: await toExcel(values, others) })
+    const done = await call(pass, `${drive}/items/${file}/content`, {
+      method: 'PUT',
+      headers: { 'If-Match': version },
+      body: await toExcel(values, others),
+    })
     if (!done) throw new Overtaken() // Deleted just now.
   },
 }

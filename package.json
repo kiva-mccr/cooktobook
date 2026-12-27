@@ -13,7 +13,9 @@
     "test": "vitest run",
     "score": "node test/score.js",
     "previews": "node tools/previews.js",
-    "letters": "node tools/letters.js"
+    "letters": "node tools/letters.js",
+    "format": "prettier --write .",
+    "layout": "prettier --check ."
   },
   "devDependencies": {
     "@napi-rs/canvas": "^1.2.1",
@@ -23,6 +25,7 @@
     "jsdom": "^31.3.0",
     "jszip": "^3.10.2",
     "pdfjs-dist": "^6.5.438",
+    "prettier": "^3.10.3",
     "vite": "^8.4.6",
     "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.2"

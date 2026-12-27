@@ -18,12 +18,24 @@ const banana = () =>
 test('typed text becomes rows', () => {
   const { recipes, ingredients, steps } = banana()
   expect(recipes[0]).toMatchObject({ id: 'banana-bread', measures: 'us' })
-  expect(ingredients.map(({ order, section, original, match, grams, status }) => [order, section, original, match, grams && Math.round(grams), status])).toEqual([
+  expect(
+    ingredients.map(({ order, section, original, match, grams, status }) => [
+      order,
+      section,
+      original,
+      match,
+      grams && Math.round(grams),
+      status,
+    ]),
+  ).toEqual([
     [1, '', '1½ cups all-purpose flour, sifted', 'all-purpose flour', 180, 'weighed'],
     [2, '', '3 very ripe bananas', null, null, 'skipped'],
     [3, 'For the topping', '½ cup chopped walnuts', 'walnuts, chopped', 57, 'weighed'],
   ])
-  expect(steps.map((s) => [s.order, s.text])).toEqual([[1, 'Heat the oven.'], [2, 'Mix and bake.']])
+  expect(steps.map((s) => [s.order, s.text])).toEqual([
+    [1, 'Heat the oven.'],
+    [2, 'Mix and bake.'],
+  ])
 })
 
 test('a good book has no problems, also after saving and loading', () => {
@@ -43,8 +55,16 @@ test('a recipe saved with overlapping marks can still be opened, and new ones ha
 })
 
 test.each([
-  ['an unknown note kind', (b) => b.notes.push({ id: 'n1', recipeId: 'banana-bread', on: null, kind: 'joke', text: 'Ha' }), /notes\.0\.kind/],
-  ['a note on a missing line', (b) => b.notes.push({ id: 'n1', recipeId: 'banana-bread', on: 'gone', kind: 'tip', text: 'Hi' }), /not in its recipe/],
+  [
+    'an unknown note kind',
+    (b) => b.notes.push({ id: 'n1', recipeId: 'banana-bread', on: null, kind: 'joke', text: 'Ha' }),
+    /notes\.0\.kind/,
+  ],
+  [
+    'a note on a missing line',
+    (b) => b.notes.push({ id: 'n1', recipeId: 'banana-bread', on: 'gone', kind: 'tip', text: 'Hi' }),
+    /not in its recipe/,
+  ],
   ['a step without a recipe', (b) => (b.steps[0].recipeId = 'gone'), /does not exist/],
   ['the same id twice', (b) => (b.steps[1].id = b.steps[0].id), /used twice/],
   ['a missing title', (b) => (b.recipes[0].title = ' '), /recipes\.0\.title/],

@@ -9,9 +9,24 @@ import { wholeBook } from './store.js'
 import { same } from '../engine/same.js'
 
 const Pages = v.strictObject({
-  look: v.strictObject({ style: Style, paper: v.picklist(['us-letter', 'a4']), notes: v.array(v.picklist(['story', 'tip', 'warning'])), sections: v.optional(v.picklist(sectionKinds), 'none'), units: v.optional(Units) }),
+  look: v.strictObject({
+    style: Style,
+    paper: v.picklist(['us-letter', 'a4']),
+    notes: v.array(v.picklist(['story', 'tip', 'warning'])),
+    sections: v.optional(v.picklist(sectionKinds), 'none'),
+    units: v.optional(Units),
+  }),
   // One for each recipe, by the key of its record.
-  sheets: v.record(v.string(), v.strictObject({ title: v.string(), chapter: v.string(), measures: v.picklist(measureNames), kind: v.optional(v.picklist(['food', 'drink'])), print: v.string() })),
+  sheets: v.record(
+    v.string(),
+    v.strictObject({
+      title: v.string(),
+      chapter: v.string(),
+      measures: v.picklist(measureNames),
+      kind: v.optional(v.picklist(['food', 'drink'])),
+      print: v.string(),
+    }),
+  ),
   contents: v.boolean(), // false: printed before there was a contents sheet for each chapter
   indexes: v.boolean(), // whether they are up to date
 })
@@ -27,10 +42,26 @@ function sheetsOf(records, look) {
     chapters.flatMap(({ name, recipes }) =>
       recipes.map(({ id, print, notes, ingredients, steps, ...rest }) => {
         const place = new Map([...ingredients, ...steps].map((row, i) => [row.id, i]))
-        const plain = (rows) => rows.map(({ id, ...row }) => (row.swaps ? { ...row, swaps: row.swaps.map(({ to, ...swap }) => swap) } : row))
-        const sheet = { chapter: name, ...rest, ingredients: plain(ingredients), steps: plain(steps), notes: notes.map((n) => ({ ...n, on: isWhole(n) ? n.on : place.get(n.on) })) }
+        const plain = (rows) =>
+          rows.map(({ id, ...row }) => (row.swaps ? { ...row, swaps: row.swaps.map(({ to, ...swap }) => swap) } : row))
+        const sheet = {
+          chapter: name,
+          ...rest,
+          ingredients: plain(ingredients),
+          steps: plain(steps),
+          notes: notes.map((n) => ({ ...n, on: isWhole(n) ? n.on : place.get(n.on) })),
+        }
         const { key, book } = recordOf.get(id)
-        return [key, { title: rest.title, chapter: name, measures: book.recipes[0].measures, ...(isDrink(book.recipes[0]) && { kind: 'drink' }), print: JSON.stringify(sheet) }]
+        return [
+          key,
+          {
+            title: rest.title,
+            chapter: name,
+            measures: book.recipes[0].measures,
+            ...(isDrink(book.recipes[0]) && { kind: 'drink' }),
+            print: JSON.stringify(sheet),
+          },
+        ]
       }),
     ),
   )
@@ -44,7 +75,10 @@ function contentsOf(sheets) {
   for (const { title, chapter } of Object.values(sheets)) chapters.set(chapter, [...(chapters.get(chapter) ?? []), title])
   return new Map([...chapters].map(([name, titles]) => [name, titles.sort(byName)]))
 }
-const measuresOf = (sheets) => Object.values(sheets).map(({ title, measures, kind }) => ({ title, measures, ...(kind && { kind }) })).sort((a, b) => byName(a.title, b.title))
+const measuresOf = (sheets) =>
+  Object.values(sheets)
+    .map(({ title, measures, kind }) => ({ title, measures, ...(kind && { kind }) }))
+    .sort((a, b) => byName(a.title, b.title))
 
 /**
  * What to print and take out so that the binder `now` holds these recipes. `off`
@@ -82,9 +116,15 @@ export function binderChanges(now, records, { off = [], indexes = false } = {}) 
   const kind = now.look.sections ?? 'none' // binders from before have none
   const had = contentsOf(now.sheets)
   const inFront = (name) => kind !== 'list' || !name
-  const sections = { none: [], name: [...lists.keys()].filter((name) => name && !had.has(name)), list: changedLists.map((c) => c.name).filter(Boolean) }[kind]
+  const sections = {
+    none: [],
+    name: [...lists.keys()].filter((name) => name && !had.has(name)),
+    list: changedLists.map((c) => c.name).filter(Boolean),
+  }[kind]
   const sectionsOut = { none: [], name: [...had.keys()].filter((name) => name && !lists.has(name)), list: listsOut.filter(Boolean) }[kind]
-  const measures = same(measuring(measuresOf(now.sheets), now.look.units), measuring(measuresOf(after), now.look.units)) ? [] : measuresOf(after)
+  const measures = same(measuring(measuresOf(now.sheets), now.look.units), measuring(measuresOf(after), now.look.units))
+    ? []
+    : measuresOf(after)
 
   const chosen = print.filter((item) => item.on)
   const idFor = new Map(records.map((record) => [record.key, idOf(record)]))
@@ -101,6 +141,12 @@ export function binderChanges(now, records, { off = [], indexes = false } = {}) 
     sectionsOut,
     measuring: measures.length > 0,
     next: { look: now.look, sheets: after, contents: true, indexes: upToDate },
-    only: { recipes: chosen.map((item) => idFor.get(item.key)), contents: changedLists, sections: kind === 'name' ? sections : [], measuring: measures, index: indexes ? Object.keys(after).map((key) => idFor.get(key)) : [] },
+    only: {
+      recipes: chosen.map((item) => idFor.get(item.key)),
+      contents: changedLists,
+      sections: kind === 'name' ? sections : [],
+      measuring: measures,
+      index: indexes ? Object.keys(after).map((key) => idFor.get(key)) : [],
+    },
   }
 }

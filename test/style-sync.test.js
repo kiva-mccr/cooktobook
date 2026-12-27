@@ -10,13 +10,29 @@ let cloud
 const kept = new Map() // the browser's own memory, which these devices share
 beforeEach(() => {
   kept.clear()
-  vi.stubGlobal('localStorage', { getItem: (name) => kept.get(name) ?? null, setItem: (name, value) => kept.set(name, value), removeItem: (name) => kept.delete(name) })
+  vi.stubGlobal('localStorage', {
+    getItem: (name) => kept.get(name) ?? null,
+    setItem: (name, value) => kept.set(name, value),
+    removeItem: (name) => kept.delete(name),
+  })
   cloud = makeDropbox()
   vi.stubGlobal('fetch', (...args) => cloud.fetch(...args))
 })
 
 const at = (minute) => new Date(Date.UTC(2026, 0, 1, 0, minute)).toISOString()
-const style = (id, more) => ({ id, name: `Style ${id}`, changed: at(1), letters: 'clear', size: 'medium', title: 'left', steps: 'circles', weights: 'bold', color: '#1a1a1a', units: { food: 'both', drink: 'both' }, ...more })
+const style = (id, more) => ({
+  id,
+  name: `Style ${id}`,
+  changed: at(1),
+  letters: 'clear',
+  size: 'medium',
+  title: 'left',
+  steps: 'circles',
+  weights: 'bold',
+  color: '#1a1a1a',
+  units: { food: 'both', drink: 'both' },
+  ...more,
+})
 const withFont = (id, ...files) => style(id, { font: { name: 'Mine', family: 'Mine', files, for: 'titles' } })
 const sync = async (d) => {
   const { sheet } = await d.sync()
@@ -64,10 +80,17 @@ test('of a style changed on both sides the one saved last wins, and a changed on
   await laptop.save({ styles: ['a', 'b', 'c', 'd'].map((id) => style(id)) })
   await sync(laptop)
   await sync(phone)
-  await laptop.save({ styles: [style('a', { name: 'Late', changed: at(9) }), style('b', { name: 'Early', changed: at(2) }), style('c', { name: 'Changed', changed: at(2) })] })
+  await laptop.save({
+    styles: [
+      style('a', { name: 'Late', changed: at(9) }),
+      style('b', { name: 'Early', changed: at(2) }),
+      style('c', { name: 'Changed', changed: at(2) }),
+    ],
+  })
   await phone.save({ styles: [style('a', { name: 'Early', changed: at(2) }), style('b', { name: 'Later', changed: at(9) }), style('d')] })
   for (const d of [laptop, phone, laptop]) await sync(d)
-  for (const d of [laptop, phone]) expect((await d.load()).styles.map((s) => `${s.id} ${s.name}`).sort()).toEqual(['a Late', 'b Later', 'c Changed'])
+  for (const d of [laptop, phone])
+    expect((await d.load()).styles.map((s) => `${s.id} ${s.name}`).sort()).toEqual(['a Late', 'b Later', 'c Changed'])
 })
 
 test('two new styles with one name get names of their own, the same on both devices', async () => {
@@ -148,7 +171,11 @@ test('a style that cannot be read stays as it is in the spreadsheet and on the d
   await phone.save({ styles: [] })
   await laptop.add('Pie')
   for (const d of [laptop, phone]) await sync(d)
-  expect(settings().filter(([name]) => name === 'style: a').map((r) => r[1])).toEqual([row[1]])
+  expect(
+    settings()
+      .filter(([name]) => name === 'style: a')
+      .map((r) => r[1]),
+  ).toEqual([row[1]])
   expect(await names(laptop)).toEqual(['Style a'])
 })
 
@@ -233,18 +260,24 @@ test('whatever three devices do, all end up with the same styles, and with the l
       }
     }
     for (let round = 0; round < 3; round++) for (const d of devices) await sync(d)
-    const ends = await Promise.all(devices.map(async (d) => {
-      const { styles, wears } = await d.load()
-      return { styles: Object.fromEntries(styles.map((s) => [s.id, s])), wears }
-    }))
+    const ends = await Promise.all(
+      devices.map(async (d) => {
+        const { styles, wears } = await d.load()
+        return { styles: Object.fromEntries(styles.map((s) => [s.id, s])), wears }
+      }),
+    )
     expect(ends[1], `seed ${seed}`).toEqual(ends[0])
     expect(ends[2], `seed ${seed}`).toEqual(ends[0])
     // Of a style that was also deleted, an edit from before that on another device may stay.
     for (const [id, changed] of last) if (!deleted.has(id)) expect(ends[0].styles[id]?.changed, `seed ${seed} ${id}`).toBe(changed)
-    for (const { font } of Object.values(ends[0].styles)) for (const d of devices) expect(await d.readFont(font.files[0]), `seed ${seed}`).toBeTruthy()
+    for (const { font } of Object.values(ends[0].styles))
+      for (const d of devices) expect(await d.readFont(font.files[0]), `seed ${seed}`).toBeTruthy()
   }
 }, 60000)
 
 test('an empty spreadsheet has no styles', () => {
-  expect(readSheet({ Recipes: [], Ingredients: [], Steps: [], Notes: [], Books: [], Settings: [] })).toMatchObject({ styles: [], wears: {} })
+  expect(readSheet({ Recipes: [], Ingredients: [], Steps: [], Notes: [], Books: [], Settings: [] })).toMatchObject({
+    styles: [],
+    wears: {},
+  })
 })

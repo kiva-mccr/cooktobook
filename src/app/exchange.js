@@ -31,9 +31,19 @@ export async function syncOnce(service, pass, options = {}, tries = 3) {
   const { drive } = mine
   const here = drive?.service === service.id
   const account = await service.account(pass)
-  if (here && drive.account !== account) throw Object.assign(new Trouble(`That is another ${service.company} account. This device is connected to ${drive.account}. Try again to choose that one, or disconnect first to switch.`), { otherAccount: service.id })
+  if (here && drive.account !== account)
+    throw Object.assign(
+      new Trouble(
+        `That is another ${service.company} account. This device is connected to ${drive.account}. Try again to choose that one, or disconnect first to switch.`,
+      ),
+      { otherAccount: service.id },
+    )
 
-  const wrong = () => Object.assign(new Trouble(`Your recipes are not in the ${service.name} of ${account}. Try again with the account that your other device uses.`), { otherAccount: service.id })
+  const wrong = () =>
+    Object.assign(
+      new Trouble(`Your recipes are not in the ${service.name} of ${account}. Try again with the account that your other device uses.`),
+      { otherAccount: service.id },
+    )
   let found = await service.read(pass, here ? drive.file : undefined)
   if (!found && follow) throw wrong()
   if (!found) found = await service.read(pass, await service.make(pass))
@@ -53,7 +63,9 @@ export async function syncOnce(service, pass, options = {}, tries = 3) {
     const { damaged, others, added, extras } = move.sheet
     Object.assign(sheet, { damaged, others, added, extras })
   }
-  const base = sheet.empty ? undefined : drive?.log.findLast((entry) => Object.keys(entry.devices).length && covers(sheet.devices, entry.devices))
+  const base = sheet.empty
+    ? undefined
+    : drive?.log.findLast((entry) => Object.keys(entry.devices).length && covers(sheet.devices, entry.devices))
   const seen = (back ? sheet.moved.seen : here && drive.file === file ? base?.seen : base?.first) ?? null
   const { many, state, count } = merge(mine, sheet, seen, { missing })
   if (many) return { many }
@@ -116,7 +128,11 @@ export async function syncOnce(service, pass, options = {}, tries = 3) {
         ...(still('shares') && { shares }),
         ...(still('styles') && { styles }),
         ...(still('wears') && { wears }),
-        binders: still('binders') ? Object.fromEntries(Object.entries(binders).map(([id, binder]) => [id, binder && { ...binder, made: latest.binders[id]?.made ?? null }])) : {},
+        binders: still('binders')
+          ? Object.fromEntries(
+              Object.entries(binders).map(([id, binder]) => [id, binder && { ...binder, made: latest.binders[id]?.made ?? null }]),
+            )
+          : {},
       }
       const put = new Set([...changes.gone, ...changes.records.map(({ key }) => key)])
       const held = {
@@ -130,14 +146,19 @@ export async function syncOnce(service, pass, options = {}, tries = 3) {
         binders: { ...latest.binders, ...changes.binders },
       }
       const seenNow = agreedOn(state, [mine, held], old)
-      for (const { key } of sheet.unread) for (const part of ['text', 'places']) old[part][key] === undefined ? delete seenNow[part][key] : (seenNow[part][key] = old[part][key])
+      for (const { key } of sheet.unread)
+        for (const part of ['text', 'places'])
+          old[part][key] === undefined ? delete seenNow[part][key] : (seenNow[part][key] = old[part][key])
       const { devices } = sheet
       const entry = log.at(-1)
       if (wrote) log = [...log.slice(0, -1), { ...entry, first: seenNow, seen: seenNow }]
       else if (same(entry?.devices, devices)) log = [...log.slice(0, -1), { ...entry, seen: seenNow }]
       else add({ devices, first: seenNow, seen: seenNow })
-      const whole = changes.records.length === records.length && changes.gone.length === gone.length && still('picks', 'brands', 'own', 'books', 'binders', 'friends', 'shares', 'styles', 'wears')
-      after = { ...facts, devices: whole ? devices : drive?.devices ?? {}, seen: seenNow, log, at: new Date().toISOString() }
+      const whole =
+        changes.records.length === records.length &&
+        changes.gone.length === gone.length &&
+        still('picks', 'brands', 'own', 'books', 'binders', 'friends', 'shares', 'styles', 'wears')
+      after = { ...facts, devices: whole ? devices : (drive?.devices ?? {}), seen: seenNow, log, at: new Date().toISOString() }
       return { ...changes, drive: after }
     }),
   )
@@ -159,7 +180,10 @@ export async function moveOnce(from, to, options = {}, tries = 2) {
   if (last.moved) return last
   if (!last.drive) throw meantime()
   const [broken] = last.count.unread
-  if (broken) throw new Trouble(`“${broken}” cannot be read in the spreadsheet in your ${from.service.name}. Correct it there first, or it would stay behind.`)
+  if (broken)
+    throw new Trouble(
+      `“${broken}” cannot be read in the spreadsheet in your ${from.service.name}. Correct it there first, or it would stay behind.`,
+    )
   const { many, count, drive, sheet } = await syncOnce(to.service, to.pass, { ...rest, missing: old ? undefined : missing, move: last })
   if (many) return { many }
   let told = false

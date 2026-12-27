@@ -29,7 +29,13 @@ const open = async (hash = '') => {
 /** Someone else's device: nothing on it. */
 const clear = async () => {
   localStorage.clear()
-  await save({ gone: (await load()).records.map((r) => r.key), drive: null, friends: {}, shares: {}, books: [{ id: first, name: 'Our recipes', changed: '2026-01-01T00:00:00.000Z' }] })
+  await save({
+    gone: (await load()).records.map((r) => r.key),
+    drive: null,
+    friends: {},
+    shares: {},
+    books: [{ id: first, name: 'Our recipes', changed: '2026-01-01T00:00:00.000Z' }],
+  })
 }
 let dropbox
 
@@ -174,7 +180,24 @@ test('a style with a font of one’s own follows by itself, font and all', async
   await open()
   await screen.findByRole('button', { name: 'Synced' })
   await act(async () => {
-    await save({ styles: [{ id: 'a', name: 'Beach', changed: '2026-01-02T00:00:00.000Z', letters: 'warm', size: 'medium', title: 'left', steps: 'circles', weights: 'bold', color: '#1f3a68', units: { food: 'both', drink: 'both' }, font: { name: 'Granny', family: 'Granny', files: [hash], for: 'titles' } }], wears: { [first]: 'a' } })
+    await save({
+      styles: [
+        {
+          id: 'a',
+          name: 'Beach',
+          changed: '2026-01-02T00:00:00.000Z',
+          letters: 'warm',
+          size: 'medium',
+          title: 'left',
+          steps: 'circles',
+          weights: 'bold',
+          color: '#1f3a68',
+          units: { food: 'both', drink: 'both' },
+          font: { name: 'Granny', family: 'Granny', files: [hash], for: 'titles' },
+        },
+      ],
+      wears: { [first]: 'a' },
+    })
   })
   await open()
   await waitFor(() => expect(dropbox.files.map((f) => f.path)).toContain(`/Fonts/${hash}.ttf`), { timeout: 12000 })
@@ -188,7 +211,24 @@ test('a font from another device is here before its style is shown', async () =>
   const { serviceOf } = await import('../src/app/services.js')
   const bytes = new Uint8Array([3, 1, 4])
   const hash = await hashOf(bytes)
-  await save({ styles: [{ id: 'a', name: 'Beach', changed: '2026-01-02T00:00:00.000Z', letters: 'warm', size: 'medium', title: 'left', steps: 'circles', weights: 'bold', color: '#1f3a68', units: { food: 'both', drink: 'both' }, font: { name: 'Granny', family: 'Granny', files: [hash], for: 'titles' } }], wears: { [first]: 'a' } })
+  await save({
+    styles: [
+      {
+        id: 'a',
+        name: 'Beach',
+        changed: '2026-01-02T00:00:00.000Z',
+        letters: 'warm',
+        size: 'medium',
+        title: 'left',
+        steps: 'circles',
+        weights: 'bold',
+        color: '#1f3a68',
+        units: { food: 'both', drink: 'both' },
+        font: { name: 'Granny', family: 'Granny', files: [hash], for: 'titles' },
+      },
+    ],
+    wears: { [first]: 'a' },
+  })
   await connected()
   await clear()
   await save({ styles: [], wears: {} })

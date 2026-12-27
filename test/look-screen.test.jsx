@@ -50,7 +50,9 @@ test('a flip is kept, and flipping back follows the device again', async () => {
 })
 
 test('it still flips when the browser keeps nothing', () => {
-  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('refused') })
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new Error('refused')
+  })
   render(<LookButton />)
   press('Switch to dark')
   expect(root.dataset.look).toBe('dark')

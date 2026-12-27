@@ -15,8 +15,16 @@ import { formatGrams } from '../src/engine/weigh.js'
 const pancakes = '2 cups buttermilk\nor 2 cups milk + 2 tbsp lemon juice\nor make Quick buttermilk\n2 large eggs'
 const recipe = (title, ingredients = '', more = {}) => makeRecipe({ title, ingredients, ...more })
 const record = (key, ...typed) => ({ key, changed: '2026-12-26T00:00:00.000Z', books: ['first'], book: recipe(...typed) })
-const two = () => findLinks([record('p', 'Pancakes', pancakes, { category: 'Breakfast' }), record('b', 'Quick buttermilk', '1 cup milk', { category: 'Basics' })])
-const said = (book) => withSwaps(book.ingredients).map(({ line, swaps }) => [line.original, ...swaps.map((swap) => swap.map((row) => `${row.swap} ${row.original}`).join(' '))])
+const two = () =>
+  findLinks([
+    record('p', 'Pancakes', pancakes, { category: 'Breakfast' }),
+    record('b', 'Quick buttermilk', '1 cup milk', { category: 'Basics' }),
+  ])
+const said = (book) =>
+  withSwaps(book.ingredients).map(({ line, swaps }) => [
+    line.original,
+    ...swaps.map((swap) => swap.map((row) => `${row.swap} ${row.original}`).join(' ')),
+  ])
 
 test('lines that start with “or” belong to the line above', () => {
   const book = recipe('Pancakes', pancakes)
@@ -46,7 +54,8 @@ test('a choice gets a weight when both weigh the same', () => {
   const grams = (line) => recipe('Test', line).ingredients[0].grams
   expect(formatGrams(grams('1 cup butter or margarine, softened'))).toBe('226 g')
   expect(formatGrams(grams('1/2 cup milk or buttermilk'))).toBe('122 g')
-  for (const line of ['1 cup honey or maple syrup', '1 tsp salt or pepper', '1 cup butter or love', '1 cup milk or cream or butter']) expect(grams(line)).toBe(null)
+  for (const line of ['1 cup honey or maple syrup', '1 tsp salt or pepper', '1 cup butter or love', '1 cup milk or cream or butter'])
+    expect(grams(line)).toBe(null)
 })
 
 test('editing keeps the ids and the links of swaps', () => {
@@ -66,7 +75,14 @@ test('a line and a swap that read the same are never mixed up', () => {
 
 test('parts of any kind keep their rows when something else is edited', () => {
   const start = recipe('Test', '2 cups buttermilk\n1 egg')
-  for (const text of ['2 cups milk\njuice of 1 lemon', 'margarine\n1 pinch salt', '- 2 cups milk\n- lemon juice', '1/2 cup milk\n.5 tbsp vinegar', '1 cup + 2 tbsp milk\nhalf a lemon, juiced', 'For the glaze:']) {
+  for (const text of [
+    '2 cups milk\njuice of 1 lemon',
+    'margarine\n1 pinch salt',
+    '- 2 cups milk\n- lemon juice',
+    '1/2 cup milk\n.5 tbsp vinegar',
+    '1 cup + 2 tbsp milk\nhalf a lemon, juiced',
+    'For the glaze:',
+  ]) {
     const book = putSwap(start, start.ingredients[0].id, { text })
     const next = reviseRecipe(book, { ...typedText(book), title: 'Other' })
     expect(next.ingredients.map(({ recipeId, ...l }) => l)).toEqual(book.ingredients.map(({ recipeId, ...l }) => l))
@@ -78,7 +94,11 @@ test('a note on an old “or” line moves to the line above it', () => {
   const now = recipe('Test', '2 cups buttermilk\nor 2 cups milk\n1 egg')
   const [line, swap, egg] = now.ingredients
   const { swap: _, ...plain } = swap
-  const old = { ...now, ingredients: [line, { ...plain, original: 'or 2 cups milk', marks: [] }, egg], notes: [{ id: 'n', recipeId: line.recipeId, on: swap.id, kind: 'tip', text: 'Whole milk is best.' }] }
+  const old = {
+    ...now,
+    ingredients: [line, { ...plain, original: 'or 2 cups milk', marks: [] }, egg],
+    notes: [{ id: 'n', recipeId: line.recipeId, on: swap.id, kind: 'tip', text: 'Whole milk is best.' }],
+  }
   const next = reviseRecipe(old, { ...typedText(old), title: 'Other' })
   expect([next.ingredients.map((l) => l.swap), next.notes[0].on]).toEqual([[undefined, 'or', undefined], line.id])
 })
@@ -93,10 +113,19 @@ test('putting, changing and removing a swap', () => {
   // A weight someone chose for a part stays when another part changes.
   one.ingredients[1] = { ...first, grams: 500, match: 'mine' }
   const changed = putSwap(one, milk.id, { text: '2 cups milk\n1 tbsp vinegar', was: first.id })
-  expect(changed.ingredients.map((l) => [l.original, l.grams && Math.round(l.grams)])).toEqual([['2 cups buttermilk', 490], ['2 cups milk', 500], ['1 tbsp vinegar', 15], ['Quick buttermilk', null], ['1 egg', null]])
+  expect(changed.ingredients.map((l) => [l.original, l.grams && Math.round(l.grams)])).toEqual([
+    ['2 cups buttermilk', 490],
+    ['2 cups milk', 500],
+    ['1 tbsp vinegar', 15],
+    ['Quick buttermilk', null],
+    ['1 egg', null],
+  ])
   expect(changed.ingredients.some((l) => l.id === second.id)).toBe(false)
   const none = putSwap(putSwap(changed, milk.id, { was: first.id }), milk.id, { was: one.ingredients[3].id })
-  expect(none.ingredients.map((l) => [l.id, l.order])).toEqual([[milk.id, 1], [egg.id, 2]])
+  expect(none.ingredients.map((l) => [l.id, l.order])).toEqual([
+    [milk.id, 1],
+    [egg.id, 2],
+  ])
 })
 
 test('a link is found by title, survives a new title, and falls back to plain text', () => {
@@ -112,7 +141,12 @@ test('a link is found by title, survives a new title, and falls back to plain te
 })
 
 test('linked recipes are found by way of others, also in a circle', () => {
-  const all = findLinks([record('a', 'A', '1 egg\nor make B'), record('b', 'B', '1 egg\nor make C'), record('c', 'C', '1 egg\nor make A'), record('d', 'D')])
+  const all = findLinks([
+    record('a', 'A', '1 egg\nor make B'),
+    record('b', 'B', '1 egg\nor make C'),
+    record('c', 'C', '1 egg\nor make A'),
+    record('d', 'D'),
+  ])
   expect(linkedFrom([all[0]], all).map((r) => r.key)).toEqual(['b', 'c'])
   expect(linkedFrom([all[3]], all)).toEqual([])
 })
@@ -123,11 +157,19 @@ test('without chapters, a linked recipe that joins the binder changes no other s
   expect(binderChanges(wholeBinder([all[0]], look), all).print.map((item) => item.title)).toEqual(['Quick buttermilk'])
 })
 
-const lines = (records, options) => bookPages(wholeBook(records), options).chapters.flatMap((c) => c.recipes).find((r) => r.title === 'Pancakes').ingredients
+const lines = (records, options) =>
+  bookPages(wholeBook(records), options)
+    .chapters.flatMap((c) => c.recipes)
+    .find((r) => r.title === 'Pancakes').ingredients
 test('the printed line has its swaps, and a line without them is as before', () => {
   const [milk, eggs] = lines(two())
   expect(milk.swaps).toEqual([
-    { lines: [{ before: '2 cups', grams: '488 g', after: ' milk' }, { before: '2 tbsp', grams: '31 g', after: ' lemon juice' }] },
+    {
+      lines: [
+        { before: '2 cups', grams: '488 g', after: ' milk' },
+        { before: '2 tbsp', grams: '31 g', after: ' lemon juice' },
+      ],
+    },
     { make: 'Quick buttermilk', to: 'quick-buttermilk', chapter: 'Basics' },
   ])
   expect(Object.keys(eggs)).toEqual(['id', 'section', 'before', 'grams', 'after'])
@@ -137,8 +179,14 @@ test('the printed line has its swaps, and a line without them is as before', () 
 
 test('swaps follow the batch and the units', () => {
   const swap = (options) => lines([two()[0]], options)[0].swaps[0].lines.map((l) => [l.before, l.grams, l.after])
-  expect(swap({ batch: 2 })).toEqual([['4 cups', '976 g', ' milk'], ['¼ cup', '61 g', ' lemon juice']])
-  expect(swap({ units: { food: 'cups', drink: 'both' } })).toEqual([['2 cups milk', null, ''], ['2 tbsp lemon juice', null, '']])
+  expect(swap({ batch: 2 })).toEqual([
+    ['4 cups', '976 g', ' milk'],
+    ['¼ cup', '61 g', ' lemon juice'],
+  ])
+  expect(swap({ units: { food: 'cups', drink: 'both' } })).toEqual([
+    ['2 cups milk', null, ''],
+    ['2 tbsp lemon juice', null, ''],
+  ])
 })
 
 test('a binder sheet changes with its swap, but not with the id of the linked recipe', () => {
@@ -148,8 +196,19 @@ test('a binder sheet changes with its swap, but not with the id of the linked re
   const changed = (records) => binderChanges(now, records).print.map((item) => item.title)
   expect(changed([p, b])).toEqual([])
   const other = (part) => ({ ...b, book: { ...b.book, recipes: [{ ...b.book.recipes[0], ...part }], ingredients: [], steps: [] } })
-  expect(changed([p, { ...other({ id: 'other-id' }), book: { ...other({ id: 'other-id' }).book, ingredients: b.book.ingredients.map((l) => ({ ...l, recipeId: 'other-id' })) } }])).toEqual([])
-  expect(changed([p, { ...b, book: { ...b.book, recipes: [{ ...b.book.recipes[0], category: 'Dairy' }] } }])).toEqual(['Pancakes', 'Quick buttermilk'])
+  expect(
+    changed([
+      p,
+      {
+        ...other({ id: 'other-id' }),
+        book: { ...other({ id: 'other-id' }).book, ingredients: b.book.ingredients.map((l) => ({ ...l, recipeId: 'other-id' })) },
+      },
+    ]),
+  ).toEqual([])
+  expect(changed([p, { ...b, book: { ...b.book, recipes: [{ ...b.book.recipes[0], category: 'Dairy' }] } }])).toEqual([
+    'Pancakes',
+    'Quick buttermilk',
+  ])
 })
 
 test('a backup and a spreadsheet bring swaps back as they were', () => {
@@ -159,7 +218,9 @@ test('a backup and a spreadsheet bring swaps back as they were', () => {
   const empty = { unread: [], devices: {}, damaged: {}, others: [], added: {}, extras: {} }
   const tabs = writeSheet(state, empty)
   const books = readSheet(tabs).records.map((r) => r.book)
-  expect(books.map((b) => b.ingredients.map(({ brand, ...l }) => l))).toEqual(records.map((r) => r.book.ingredients.map(({ brand, ...l }) => l)))
+  expect(books.map((b) => b.ingredients.map(({ brand, ...l }) => l))).toEqual(
+    records.map((r) => r.book.ingredients.map(({ brand, ...l }) => l)),
+  )
   // Typed over by hand: read again, and still a swap.
   const at = (name) => tabs.Ingredients[0].indexOf(name)
   const row = (text) => tabs.Ingredients.find((r) => r[at('original')] === text)

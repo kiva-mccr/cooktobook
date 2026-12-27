@@ -4,8 +4,15 @@ import { expect, test } from 'vitest'
 import { changed } from '../reader-worker.js'
 import { marksAfter, marksFor, pieces, readWords, weakAmount, withoutNumbers } from '../src/engine/unsure.js'
 
-const read = (text, ...weak) => readWords(text, [...text].map((_, i) => (weak.includes(i) ? 0.4 : 0.99)))
-const marked = (text, marks) => pieces(text, marks).filter((p) => p.marked).map((p) => p.text)
+const read = (text, ...weak) =>
+  readWords(
+    text,
+    [...text].map((_, i) => (weak.includes(i) ? 0.4 : 0.99)),
+  )
+const marked = (text, marks) =>
+  pieces(text, marks)
+    .filter((p) => p.marked)
+    .map((p) => p.text)
 const unsure = (words) => words.filter((w) => w.unsure).map((w) => w.word)
 const became = (raw, weak, text) => marked(text, marksFor(text, read(raw, ...weak)))
 
@@ -23,7 +30,11 @@ test('marks find their word in the tidied and joined text', () => {
   const text = 'Mix the tomatoes and the solt'
   const marks = marksFor(text, words)
   expect(marked(text, marks)).toEqual(['tomatoes', 'solt'])
-  expect(pieces(text, marks).map((p) => p.text).join('')).toBe(text)
+  expect(
+    pieces(text, marks)
+      .map((p) => p.text)
+      .join(''),
+  ).toBe(text)
   expect(became('1/4 cup oil at 350°℉', [0, 18], '¼ cup oil at 350°F')).toEqual(['¼', '350°F'])
   expect(became('2 1/2 cups flour', [2], '2½ cups flour')).toEqual(['2½'])
   expect(became('add 2cups', [4], 'add 2 cups')).toEqual(['2', 'cups'])

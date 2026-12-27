@@ -43,7 +43,16 @@ beforeEach(async () => {
   went = null
   ours.go = (url) => (went = new URL(url))
   vi.stubGlobal('fetch', (url, ...rest) => (new URL(url).hostname.endsWith('dropboxapi.com') ? dropbox : google).fetch(url, ...rest))
-  vi.stubGlobal('google', { accounts: { oauth2: { initTokenClient: (config) => ({ requestAccessToken: () => config.callback({ access_token: 'pass', expires_in: 3599, scope: config.scope }) }), hasGrantedAllScopes: () => true } } })
+  vi.stubGlobal('google', {
+    accounts: {
+      oauth2: {
+        initTokenClient: (config) => ({
+          requestAccessToken: () => config.callback({ access_token: 'pass', expires_in: 3599, scope: config.scope }),
+        }),
+        hasGrantedAllScopes: () => true,
+      },
+    },
+  })
   await save({ gone: (await load()).records.map((r) => r.key), drive: null })
   await add('Soup')
 })
@@ -71,7 +80,13 @@ test('connecting to Dropbox asks for our own folder only, and stays connected', 
   await press('Connect Dropbox')
   await waitFor(() => expect(went).toBeTruthy())
   expect(went.origin + went.pathname).toBe('https://dropbox.com/oauth2/authorize')
-  expect(Object.fromEntries(went.searchParams)).toMatchObject({ client_id: 'a-key', response_type: 'code', token_access_type: 'offline', code_challenge_method: 'S256', redirect_uri: `${location.origin}${import.meta.env.BASE_URL}` })
+  expect(Object.fromEntries(went.searchParams)).toMatchObject({
+    client_id: 'a-key',
+    response_type: 'code',
+    token_access_type: 'offline',
+    code_challenge_method: 'S256',
+    redirect_uri: `${location.origin}${import.meta.env.BASE_URL}`,
+  })
   expect(dropbox.calls).toEqual([])
   await allow()
   await screen.findByText(/^Connected\. Your recipes are in your Dropbox\./)
@@ -107,13 +122,20 @@ test('while syncing, a backup is restored: deleted recipes come back everywhere,
   const before = await load()
   const backup = new File([makeCopy(before)], 'b.json', { type: 'application/json' })
   const [soup, tea] = ['Soup', 'Tea'].map((title) => before.records.find((r) => r.book.recipes[0].title === title))
-  const newer = { ...soup, changed: new Date(Date.now() + 1000).toISOString(), book: { ...soup.book, recipes: [{ ...soup.book.recipes[0], title: 'Better soup' }] } }
+  const newer = {
+    ...soup,
+    changed: new Date(Date.now() + 1000).toISOString(),
+    book: { ...soup.book, recipes: [{ ...soup.book.recipes[0], title: 'Better soup' }] },
+  }
   await act(() => save({ records: [newer], gone: [tea.key] }))
   open()
-  await waitFor(() => {
-    expect(dropbox.tab('Recipes').flat()).toContain('Better soup')
-    expect(dropbox.tab('Recipes').flat()).not.toContain('Tea')
-  }, { timeout: 10000 })
+  await waitFor(
+    () => {
+      expect(dropbox.tab('Recipes').flat()).toContain('Better soup')
+      expect(dropbox.tab('Recipes').flat()).not.toContain('Tea')
+    },
+    { timeout: 10000 },
+  )
   await screen.findByRole('button', { name: 'Synced' })
   await user.upload(await screen.findByLabelText('Restore a backup'), backup)
   await screen.findByText('Backup restored: 1 added, 1 left alone because yours is newer.')
@@ -180,7 +202,11 @@ test('moving from Google Drive to Dropbox, and back again', async () => {
 function moveElsewhere() {
   const copy = structuredClone(dropbox.files[0].tabs)
   dropbox.tab('Settings').push(['moved', JSON.stringify({ service: 'google', file: 'file1' })])
-  google.files.push({ id: 'file1', appProperties: { cooktobook: 'recipes' }, tabs: copy.map(({ title, cells }, sheetId) => ({ title, cells, sheetId, rowCount: 1000, columnCount: 40 })) })
+  google.files.push({
+    id: 'file1',
+    appProperties: { cooktobook: 'recipes' },
+    tabs: copy.map(({ title, cells }, sheetId) => ({ title, cells, sheetId, rowCount: 1000, columnCount: 40 })),
+  })
 }
 async function movedElsewhere() {
   await connect()
@@ -278,7 +304,10 @@ test('disconnecting in one tab while a sync waits in another', async () => {
   await press('Move')
   await screen.findByText(/^Moved\./)
   let go
-  vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { locks: { request: async (_, work) => (await new Promise((r) => (go = r)), work()) } }))
+  vi.stubGlobal(
+    'navigator',
+    Object.assign(Object.create(navigator), { locks: { request: async (_, work) => (await new Promise((r) => (go = r)), work()) } }),
+  )
   await press(/^Sync/)
   await waitFor(() => expect(go).toBeTruthy())
   await save({ drive: null }) // the other tab
