@@ -80,12 +80,19 @@ export default defineConfig({
         clientsClaim: true,
         skipWaiting: true,
         globPatterns: ['**/*.{html,js,css,woff2,svg,png}'],
-        globIgnores: ['**/worker-entry-*', '**/letter-files-*'],
+        globIgnores: ['**/worker-entry-*', '**/letter-files-*', 'last-version.js'],
+        importScripts: ['last-version.js'],
         runtimeCaching: [
           keep('photo reader', /\/(?:reader\/|assets\/(?:worker-entry|ort-wasm))/, 6),
           keep('typst', /\/assets\/.*\.(?:wasm|gz)$/, 2),
           keep('book', /\/assets\/.*\.(?:ttf|webp)$/, 60),
           keep('letters', /\/assets\/(?:letter-files-.*\.js|.*\.woff)$/, 1000),
+          // Filled by public/last-version.js. After those above, so that it only gets what no other has.
+          {
+            urlPattern: /\/assets\/.*\.js$/,
+            handler: 'CacheFirst',
+            options: { cacheName: 'last version', cacheableResponse: { statuses: [200] } },
+          },
         ],
       },
     }),

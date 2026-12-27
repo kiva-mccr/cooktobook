@@ -523,6 +523,10 @@ export function App() {
     setTimeout(() => URL.revokeObjectURL(link.href), 60000)
   }
 
+  const undoIt = () => {
+    main.current?.focus({ preventScroll: true }) // The button goes away.
+    return toast.undo()
+  }
   const pals = Object.keys(friends).length > 0
   const categories = [...new Set(mine.map((r) => r.book.recipes[0].category).filter(Boolean))]
   // The recipes that this one can link to.
@@ -861,7 +865,7 @@ export function App() {
         {drive.many > 0 && !trouble && <ManyGone drive={drive} />}
         {toast && !trouble && !drive.many && (
           <p>
-            {toast.text} {toast.undo && <button onClick={toast.undo}>Undo</button>}
+            {toast.text} {toast.undo && <button onClick={undoIt}>Undo</button>}
           </p>
         )}
       </div>

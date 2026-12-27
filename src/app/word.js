@@ -1,4 +1,5 @@
 // Notes: word.js.md
+import { parseLine } from '../engine/parse-line.js'
 import { labelOf, linesOf } from '../engine/sort-text.js'
 
 export class Unreadable extends Error {}
@@ -7,7 +8,15 @@ const clean = (text) => text.replace(/\s+/g, ' ').trim()
 
 const blocks = 'p,h1,h2,h3,h4,h5,h6,li'
 
-// "2 cups | flour" is one ingredient, and columns headed "Ingredients" and
+const amount = /^[\d½¼¾⅓⅔⅛]/
+const fact = /^(?:serves|makes|yields?|servings?|(?:prep|cook|baking|total)(?: time)?)\s*:?$/i
+/** What an amount without a food is: "2 cups" has a unit, "2" has none. Undefined for anything else. */
+function bareAmount(text) {
+  const { quantity, unit, ingredient } = amount.test(text) ? parseLine(text) : {}
+  return quantity && !ingredient ? { unit } : undefined
+}
+
+// "2 cups | flour" and "Flour | 2 cups" are one ingredient, "1 egg | 2 cups milk" are two, and columns headed "Ingredients" and
 // "Method" are read one after the other. Other tables are read cell by cell.
 function layOut(table) {
   const rows = [...table.rows].map((row) => [...row.cells])
@@ -18,11 +27,21 @@ function layOut(table) {
     table.replaceWith(column)
     return
   }
+  // "Eggs | 2" is an ingredient beside "Flour | 2 cups", but "Plum Pie | 14" may be from a list of contents.
+  const foodFirst = rows.some((cells) => cells.length === 2 && /^\p{L}/u.test(said(cells[0])) && bareAmount(said(cells[1]))?.unit)
   for (const cells of rows) {
     const single = cells.every((cell) => cell.querySelectorAll(blocks).length <= 1 && !cell.querySelector('br'))
-    if (cells.length < 2 || !single || !/^[\d½¼¾⅓⅔⅛]/.test(said(cells[0])) || said(cells[0]).length > 25) continue
+    const texts = cells.map(said).filter(Boolean)
+    if (cells.length < 2 || !single || !texts.length) continue
+    const [one, two] = texts
+    let text
+    if (fact.test(one) && texts.length === 2) text = `${one.replace(/\s*:$/, '')}: ${two}`
+    else if (foodFirst && texts.length === 2 && /^\p{L}/u.test(one) && one.length <= 40 && bareAmount(two)) text = `${two} ${one}`
+    else if (amount.test(said(cells[0])) && one.length <= 25 && (bareAmount(one) || !texts.every((cell) => amount.test(cell))))
+      text = texts.join(' ')
+    if (!text) continue
     const line = table.ownerDocument.createElement('p')
-    line.textContent = cells.map(said).filter(Boolean).join(' ')
+    line.textContent = text
     cells[0].replaceChildren(line)
     for (const cell of cells.slice(1)) cell.replaceChildren()
   }

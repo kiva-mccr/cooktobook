@@ -215,6 +215,100 @@ const cases = {
       ],
     ],
   ],
+  'copied from a website, with its buttons': [
+    'Print\n\nBanana Bread\n★★★★★\n4.89 from 1,204 votes\nPin\nCourse: Breakfast\nPrep Time: 10 minutes minutes\nServings: 12 slices\nAuthor: Jane Baker\nCalories: 240kcal\n\nEquipment\nLoaf pan\nIngredients  1x2x3x\nUS Customary – Metric\n□ 2 cups flour\n▢ 3 bananas\n📖 Instructions\nMash and bake.\nNutrition\nCalories: 240kcal | Protein: 4g\nTag us!',
+    [
+      [
+        'title: Banana Bread',
+        'skip: Print',
+        'skip: ★★★★★',
+        'skip: 4.89 from 1,204 votes',
+        'skip: Pin',
+        'skip: Course: Breakfast',
+        'prepTime: 10 minutes',
+        'yield: 12 slices',
+        'source: Jane Baker',
+        'note: Calories: 240kcal',
+        'skip: Equipment',
+        'note: Loaf pan',
+        'skip: Ingredients 1x2x3x',
+        'skip: US Customary – Metric',
+        'ingredient: 2 cups flour',
+        'ingredient: 3 bananas',
+        'skip: 📖 Instructions',
+        'step: Mash and bake.',
+        'skip: Nutrition',
+        'skip: Calories: 240kcal | Protein: 4g',
+        'note: Tag us!',
+      ],
+    ],
+  ],
+  'labels above their values, and numbers above the steps': [
+    'Pancakes\n\nPrep Time:\n5 mins\nCook Time:\n15 mins\nTotal Time:\n20 mins\nServings:\n8\nYield:\n8 pancakes\n\nIngredients\n1 egg\n1 cup milk\n\nDirections\nStep 1\nWhisk it all together.\nStep 2\nFry.',
+    [
+      [
+        'title: Pancakes',
+        'prepTime: 5 mins',
+        'cookTime: 15 mins',
+        'note: Total Time: 20 mins',
+        'yield: Serves 8',
+        'yield: 8 pancakes',
+        'skip: Ingredients',
+        'ingredient: 1 egg',
+        'ingredient: 1 cup milk',
+        'skip: Directions',
+        'skip: Step 1',
+        'step: Whisk it all together.',
+        'skip: Step 2',
+        'step: Fry.',
+      ],
+    ],
+  ],
+  'a label above an amount that is not its value': [
+    'Brownies\nYield:\n1 1/2 cups butter\n2 cups sugar\nMix.',
+    [['title: Brownies', 'heading: Yield', 'ingredient: 1 1/2 cups butter', 'ingredient: 2 cups sugar', 'step: Mix.']],
+  ],
+  'nutrition and equipment without a label for the ingredients': [
+    'Oat Bars\n\nNutrition\n150 calories each\nSugar: 4g\n\nEquipment:\na square pan\n\n2 cups oats\n1 cup honey\n\nMix the oats and honey.\nNutrition\n10g\nFat\nFreezes well for up to 3 months.\nFor the sauce:\n1 cup cream\nWarm the cream.',
+    [
+      [
+        'title: Oat Bars',
+        'skip: Nutrition',
+        'skip: 150 calories each',
+        'skip: Sugar: 4g',
+        'skip: Equipment:',
+        'note: a square pan',
+        'ingredient: 2 cups oats',
+        'ingredient: 1 cup honey',
+        'step: Mix the oats and honey.',
+        'skip: Nutrition',
+        'skip: 10g',
+        'skip: Fat',
+        'note: Freezes well for up to 3 months.',
+        'heading: For the sauce',
+        'ingredient: 1 cup cream',
+        'step: Warm the cream.',
+      ],
+    ],
+  ],
+  'labels with nothing after them': [
+    'Sauce\nServes:\n8 slices bacon\nCook time:\n1 cup heavy cream\n1 pound ham\nServings: 4 to 6',
+    [
+      [
+        'title: Sauce',
+        'heading: Serves',
+        'ingredient: 8 slices bacon',
+        'heading: Cook time',
+        'ingredient: 1 cup heavy cream',
+        'ingredient: 1 pound ham',
+        'yield: Serves 4 to 6',
+      ],
+    ],
+  ],
+  'a short step with a number': [
+    'Eggs\n2 eggs\nMethod\n1. Mix.\n2. Fry.\n3. Eat!',
+    [['title: Eggs', 'ingredient: 2 eggs', 'skip: Method', 'step: Mix.', 'step: Fry.', 'step: Eat!']],
+  ],
 }
 for (const [name, [text, wanted]] of Object.entries(cases)) test(`sorting: ${name}`, () => expect(sort(text).map(short)).toEqual(wanted))
 
@@ -264,6 +358,26 @@ test('tables and footnotes of a Word file', () => {
       '<p>2 cups flour<sup><a href="#footnote-1">[1]</a></sup></p><p>Bake.</p><ol><li id="footnote-1"><p>Sifted. <a href="#ref">↑</a></p></li></ol>',
     ),
   ).toEqual(['2 cups flour', 'Note: Sifted.', 'Bake.'])
+})
+
+test('ingredients in the tables of a Word file', () => {
+  const table = (...rows) =>
+    linesOfHtml(`<table>${rows.map((row) => `<tr>${row.map((cell) => `<td><p>${cell}</p></td>`).join('')}</tr>`).join('')}</table>`).map(
+      (line) => line.text,
+    )
+  expect(table(['2', 'cups', 'flour'], ['1', '14 oz can', 'beans'])).toEqual(['2 cups flour', '1 14 oz can beans'])
+  expect(table(['Flour', '2 3/4 cups'], ['Eggs', '2'])).toEqual(['2 3/4 cups Flour', '2 Eggs'])
+  expect(table(['1 cup rice', '2 carrots'], ['1 lb beef', ''])).toEqual(['1 cup rice', '2 carrots', '1 lb beef'])
+  expect(table(['1 cup', '2% milk'], ['1 pkg', '7-minute frosting'])).toEqual(['1 cup 2% milk', '1 pkg 7-minute frosting'])
+  expect(table(['Plum Pie', '14'], ['Pan', '9 x 13'], ['Pie', '2 cups flour'])).toEqual([
+    'Plum Pie',
+    '14',
+    'Pan',
+    '9 x 13',
+    'Pie',
+    '2 cups flour',
+  ])
+  expect(table(['Prep time', '10 min'], ['Serves:', '6'], ['Oven', '350°F'])).toEqual(['Prep time: 10 min', 'Serves: 6', 'Oven', '350°F'])
 })
 
 test('the lines of a Word file', () => {

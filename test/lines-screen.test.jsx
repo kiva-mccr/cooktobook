@@ -450,3 +450,23 @@ test('the keyboard stays near a removed line, and the title stays a heading', as
   await saved('1 cup flour')
   await waitFor(() => expect(document.activeElement.textContent).toBe('+ Add an ingredient'))
 })
+
+test('a line opens with the keyboard in its field, and Undo leaves it on the page', async () => {
+  await add('Bread', '1 cup flour\n1 cup milk')
+  open('#lines/bread')
+  // Browsers refuse the focus there, which jsdom does not.
+  const { focus } = HTMLElement.prototype
+  vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (...how) {
+    if (!this.closest('[inert]')) focus.apply(this, how)
+  })
+  await press(/flour$/)
+  await waitFor(() => expect(document.activeElement.value).toBe('1 cup flour'))
+  await press(/milk$/)
+  await waitFor(() => expect(document.activeElement.value).toBe('1 cup milk'))
+  await type('Ingredient', '2 cups milk')
+  await press('Save')
+  await saved('1 cup flour\n2 cups milk')
+  await press('Undo')
+  await saved('1 cup flour\n1 cup milk')
+  expect(document.activeElement.tagName).toBe('MAIN')
+})
