@@ -11,6 +11,7 @@ import { Book, newStyle, remembered } from './book.jsx'
 import { AsTaken, BringBox, Found, Paste, Reading, SortLines } from './bring.jsx'
 import { Changes } from './changes.jsx'
 import { Checker } from './checker.jsx'
+import { doneCooking, whereWas } from './cooking.js'
 import { Form } from './form.jsx'
 import { applyEdit, carryOver, isBlank, isShort, rowsOf } from './line-edit.js'
 import { Lines } from './lines.jsx'
@@ -634,7 +635,7 @@ export function App() {
     if (at.screen === 'share' && record) return <Share key={record.key} book={record.book} />
     if (at.screen === 'example') return <Example onAdd={addShared} />
     if (at.screen === 'shared' && at.id) return <Shared key={at.id} packed={at.id} records={records} onAdd={addShared} />
-    if (at.screen === 'recipe' && record) {
+    if (['recipe', 'cook'].includes(at.screen) && record) {
       const setBooks = (ids) => {
         const flip = books.find((b) => isIn(record, b.id) !== ids.includes(b.id))
         return sortRecipes([[record.key, ids.includes(flip.id)]], flip.id)
@@ -642,6 +643,7 @@ export function App() {
       return (
         <Recipe
           key={record.key}
+          cooking={at.screen === 'cook'}
           from={at.from}
           book={record.book}
           look={here.id}
@@ -782,8 +784,13 @@ export function App() {
     if (at.screen === 'recipe') {
       const step = at.from.findIndex((id) => records.some((r) => idOf(r) === id))
       if (step >= 0)
-        return [titleOf(records.find((r) => idOf(r) === at.from[step])), linkTo('recipe', at.from[step], at.from.slice(step + 1))]
+        return [
+          titleOf(records.find((r) => idOf(r) === at.from[step])),
+          // Looked up while cooking: back to the same batch and crossed-off lines.
+          linkTo(whereWas(at.from[step]) ? 'cook' : 'recipe', at.from[step], at.from.slice(step + 1)),
+        ]
     }
+    if (at.screen === 'cook') return [isDrink(record.book.recipes[0]) ? 'Done mixing' : 'Done cooking', linkTo('recipe', at.id, at.from)]
     if (['lines', 'edit', 'check', 'share'].includes(at.screen)) return [titleOf(record), linkTo('recipe', at.id)]
     if (at.screen === 'style') return ['Print this book', '#book']
     if (at.screen === 'friends' && at.from.length) return ['The book', linkTo('friends', at.id)]
@@ -794,6 +801,7 @@ export function App() {
   // A style that was not saved is dropped. Typed text is kept.
   function leave() {
     if (at.screen === 'style') typing.write(styleSlot, null)
+    if (at.screen === 'cook') doneCooking()
   }
 
   const shown = screen()
@@ -805,7 +813,7 @@ export function App() {
     <>
       <header class={up && 'stay'}>
         {up ? (
-          <a class="back" href={up} aria-label={`Back to ${name}`} onClick={leave}>
+          <a class="back" href={up} aria-label={at.screen === 'cook' ? name : `Back to ${name}`} onClick={leave}>
             <svg
               viewBox="0 0 24 24"
               fill="none"
