@@ -1,11 +1,12 @@
 // Notes: share.jsx.md
 import { useEffect, useState } from 'preact/hooks'
+import { exampleBook } from '../book/sample.js'
 import { slug } from '../engine/recipe.js'
 import { linkTo } from './place.js'
 import { titleOf } from './books.js'
 import { CopyToApp } from './paste.jsx'
 import { Recipe } from './recipe.jsx'
-import { pack, unpack } from './share.js'
+import { fromPlain, pack, toPlain, unpack } from './share.js'
 import { LinkField, Rights, StoriesTick, useCopy } from './share-parts.jsx'
 
 export function Share({ book }) {
@@ -39,6 +40,21 @@ export function Share({ book }) {
         <span role="status">{said}</span>
       </div>
     </>
+  )
+}
+
+/** What a first visitor can look at before typing anything. `onAdd` is as in Shared. */
+export function Example({ onAdd }) {
+  const [book] = useState(exampleBook)
+  return (
+    <Recipe book={book}>
+      <p class="soft">An example. It is not saved until you add it.</p>
+      <div class="row">
+        <button class="btn go" onClick={() => onAdd((taken) => fromPlain(toPlain(book, { stories: true }), taken))}>
+          Add to my recipes
+        </button>
+      </div>
+    </Recipe>
   )
 }
 

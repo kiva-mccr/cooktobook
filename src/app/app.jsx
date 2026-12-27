@@ -23,7 +23,7 @@ import { findLinks, linkedFrom } from './links.js'
 import { oneAtATime } from './one-at-a-time.js'
 import { recall, remember } from './remember.js'
 import { counted } from './select.jsx'
-import { Share, Shared } from './share.jsx'
+import { Example, Share, Shared } from './share.jsx'
 import { fromPlain } from './share.js'
 import { changedRecord, load, newRecord, onOtherTab, save, wholeBook } from './store.js'
 import { services } from './services.js'
@@ -632,6 +632,7 @@ export function App() {
       )
     }
     if (at.screen === 'share' && record) return <Share key={record.key} book={record.book} />
+    if (at.screen === 'example') return <Example onAdd={addShared} />
     if (at.screen === 'shared' && at.id) return <Shared key={at.id} packed={at.id} records={records} onAdd={addShared} />
     if (at.screen === 'recipe' && record) {
       const setBooks = (ids) => {
@@ -787,6 +788,7 @@ export function App() {
     if (at.screen === 'style') return ['Print this book', '#book']
     if (at.screen === 'friends' && at.from.length) return ['The book', linkTo('friends', at.id)]
     if (at.screen === 'friends' && at.id) return ['Friends', '#friends']
+    if (at.screen === 'example' && !records.length) return ['Crumbmark', '#recipes']
     return [here.name, '#recipes']
   }
   // A style that was not saved is dropped. Typed text is kept.
