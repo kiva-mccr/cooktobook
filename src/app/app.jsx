@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { addPicks, dropPicks, learnBrands, noChoices, pickFor, reweigh, withSalts } from '../engine/check.js'
 import { dropLine, freeId, isDrink, makeRecipe, reviseRecipe, rulesOf, settleNotes, storiesOf, typedText } from '../engine/recipe.js'
-import { linesOf, regroup } from '../engine/sort-text.js'
+import { linesOf, regroup, withoutNumbers } from '../engine/sort-text.js'
 import { addFontText, fontsAsText } from '../book/own-fonts.js'
 import { makeCopy, mergeCopy, readCopy, rename } from './backup.js'
 import { wholeBinder } from './binder.js'
@@ -190,7 +190,9 @@ export function App() {
     const key = at.screen === 'edit' ? record.key : null
     // Back from the checker: what was corrected there still counts.
     const base = draft && draft.key === key ? draft : key ? editOf(record, start) : { key, choices, from: { choices } }
-    const book = base.book ? reviseRecipe(base.book, typed, base) : makeRecipe(typed, { taken: records.map(idOf), choices })
+    // The page numbers the steps itself. A saved recipe stays as it is.
+    const said = key ? typed : { ...typed, ingredients: withoutNumbers(typed.ingredients), steps: withoutNumbers(typed.steps) }
+    const book = base.book ? reviseRecipe(base.book, said, base) : makeRecipe(said, { taken: records.map(idOf), choices })
     if (!key) book.notes = storiesOf(typing.read('new')?.notes ?? [], book.recipes[0].id)
     return { ...base, books: placeOf(slotOf(key)), book, typed: true }
   }

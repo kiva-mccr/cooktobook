@@ -336,6 +336,17 @@ export function oddity(recipe, have = () => false) {
   return second ? 'May be two recipes' : ''
 }
 
+const counted = /^(?:step\s*)?(\d{1,2})\s*[.):]\s+(?=\S)/i
+/** Typed or pasted lines without their bullets, and without their numbers if these count up from 1. */
+export function withoutNumbers(text) {
+  // "*optional" is a remark, not a bullet.
+  const lines = text.split(/\r?\n/).map((line) => (/^\s*\*\S/.test(line) ? line : line.replace(bullet, '')).trim())
+  const numbers = lines.flatMap((line) => line.match(counted)?.[1] ?? []).map(Number)
+  // Each part of a recipe may start at 1 again.
+  const inOrder = numbers.every((n, i) => n === 1 || (i > 0 && n === numbers[i - 1] + 1))
+  return lines.map((line) => (inOrder ? line.replace(counted, '') : line)).join('\n')
+}
+
 /** The recipe as makeRecipe() takes it, and its notes as plain text. */
 export function typedOf({ chapter, lines }) {
   const all = (kind) => lines.filter((l) => l.kind === kind).map((l) => l.text)

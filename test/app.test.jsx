@@ -69,6 +69,22 @@ test('typing a first recipe, checking it and saving it', async () => {
   expect(localStorage.getItem('typing')).toBe(null)
 })
 
+test('numbered steps in a new recipe are not numbered twice, also after going back', async () => {
+  open('#add')
+  await type(/^Title/, 'Buns')
+  await type(/^Ingredients/, '• 1 cup flour')
+  await type(/^Method/, '1. Mix.\n2. Bake.')
+  await press('Next: check the weights')
+  await button('Save recipe')
+  await act(() => (location.hash = '#add'))
+  await press('Next: check the weights')
+  await press('Save recipe')
+  await screen.findByText('Saved on this device.')
+  const [{ book }] = (await load()).records
+  expect(book.steps.map((step) => step.text)).toEqual(['Mix.', 'Bake.'])
+  expect(book.ingredients).toMatchObject([{ original: '1 cup flour', grams: 120 }])
+})
+
 test('questions come first, and the other lines are folded until asked for', async () => {
   await check('Bread', '1 cup flour\n2 eggs\n1 tsp salt')
   await screen.findByText('1 line needs you.')

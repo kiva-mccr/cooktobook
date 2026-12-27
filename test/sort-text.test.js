@@ -2,7 +2,7 @@
 // Purpose: sorting pasted text and Word files into recipes. All made up.
 import JSZip from 'jszip'
 import { expect, test } from 'vitest'
-import { isOn, linesOf, oddity, regroup, sortText, titleOf, typedOf } from '../src/engine/sort-text.js'
+import { isOn, linesOf, oddity, regroup, sortText, titleOf, typedOf, withoutNumbers } from '../src/engine/sort-text.js'
 import { linesOfHtml, readFile } from '../src/app/word.js'
 
 const sort = (text) => sortText(linesOf(text))
@@ -356,4 +356,13 @@ test('a recipe brought in later takes no chapter from those above, and does not 
     ['', 'Pie'],
   ])
   expect(regroup(regroup([old, later, next]))).toEqual(regroup([old, later, next]))
+})
+
+test('numbers and bullets in front of typed lines go, but amounts and lone numbers stay', () => {
+  expect(withoutNumbers('1. Mix.\n2) Bake.\nStep 3: Cool.')).toBe('Mix.\nBake.\nCool.')
+  expect(withoutNumbers('Dough:\n1. Mix.\n2. Rest.\nFilling:\n1. Chop.')).toBe('Dough:\nMix.\nRest.\nFilling:\nChop.')
+  expect(withoutNumbers('• 1 cup flour\n- 2 eggs\n * 1.5 cups milk\n*optional')).toBe('1 cup flour\n2 eggs\n1.5 cups milk\n*optional')
+  expect(withoutNumbers('1. 1 cup milk\n2. 2 eggs')).toBe('1 cup milk\n2 eggs')
+  for (const kept of ['2) Bake.', '1 15 oz can beans\n2 eggs', '1. Mix.\n5. Bake.', 'Step 1 of the dough goes first.'])
+    expect(withoutNumbers(kept)).toBe(kept)
 })
