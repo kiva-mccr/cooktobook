@@ -88,7 +88,7 @@ const numberWord = '(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|t
 const measureWord = '(?:cups?|tablespoons?|teaspoons?|tbsps?|tsps?|pints?|quarts?|gallons?|ounces?|oz|pounds?|lbs?|grams?|kilos?|lit(?:er|re)s?)\\b'
 const length = '(?:inch(?:es)?\\b|in\\.|cm\\b|mm\\b|["”″])'
 // Numbers that stay true in any batch.
-const harmless = new RegExp(
+export const harmless = new RegExp(
   [
     `${numbers}[\\s-]*${length}(?:\\s*(?:x|×|by)\\s*${numbers}[\\s-]*${length}?)*`,
     '\\b(?:one|two|three|four|half)[\\s-]inch\\b',

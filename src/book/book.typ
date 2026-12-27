@@ -202,7 +202,7 @@
   let indent = if is-turned(r) { (right: 0.9em) } else { (left: 0.9em) }
   keep-together(below: 0.68em * air, short: notes.len() == 0 and swaps.len() == 0 and is-short(i.before + i.after + flag, 200), {
     par(hanging-indent: 0.9em, line-text(i))
-    // Only a line of a scaled batch can have a flag.
+    // Only a line or a step of a scaled batch can have a flag.
     if flag != "" { block(above: 0.5em, inset: indent, text(size: s.noteSize * 1pt, named("Check", run(flag)))) }
     for w in swaps { block(above: 0.5em, inset: indent, swap(w)) }
     for n in notes { block(above: 0.5em, inset: indent, note(n)) }
@@ -275,7 +275,7 @@
   }
 
   let notes = notes-on(r, none)
-  let written(step) = step.text + (if baking-on(r, step.id) != none { "\n" * 6 }) + notes-on(r, step.id).map(n => "\n" + n.text).join("")
+  let written(step) = step.text + step.at("flag", default: "") + (if baking-on(r, step.id) != none { "\n" * 6 }) + notes-on(r, step.id).map(n => "\n" + n.text).join("")
   let step-stays = if notes.len() > 0 { () } else { stays(r.steps.map(written), r.source) }
   if r.steps.len() > 0 { heading-line("Method", air) }
   let section = ""
@@ -284,9 +284,11 @@
     section = step.section
     let notes = notes-on(r, step.id)
     let oven = baking-on(r, step.id)
-    keep-together(width: reading-width, below: 1.02em * air, sticky: n in step-stays, short: notes.len() == 0 and oven == none and is-short(step.text, 400),
+    let flag = step.at("flag", default: "")
+    keep-together(width: reading-width, below: 1.02em * air, sticky: n in step-stays, short: notes.len() == 0 and oven == none and is-short(step.text + flag, 400),
       grid(columns: (if s.steps == "circles" { 24pt } else { 20pt }, 1fr), step-number(n), {
         run(step.text)
+        if flag != "" { block(above: 0.5em, text(size: s.noteSize * 1pt, named("Check", run(flag)))) }
         for n in notes { block(above: 0.68em, note(n)) }
         if oven != none { block(above: 0.68em, baking(oven)) }
       }))

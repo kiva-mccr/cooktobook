@@ -11,6 +11,7 @@ Each step should leave something usable on its own.
 - [x] **App, recipes:** add, edit and browse recipes, check ingredients, add notes. Stored on the device, with a backup file. Works offline.
 - [x] **App, book:** choose the settings, see a sample page and make the PDF.
 - [x] **Scaled printing:** half, double or any size from the recipe screen, as a one-recipe PDF.
+- [x] **Amounts in the steps:** they scale with the batch when the food is in the ingredient list. Any other amount stays as written and is named.
 - [x] **Baking a bigger or smaller batch:** under the baking step, what happens to the oven, the pans and the time. It names only the recipe's own numbers, and never works out a new baking time.
 - [x] **Printing only what changed** in a binder.
 - [x] **Chapter pages:** a page before each chapter, with its name or also its recipes.

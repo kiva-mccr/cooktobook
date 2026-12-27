@@ -233,10 +233,10 @@ test('a section name used twice keeps its place', async () => {
 })
 
 test.each(['kitchen-legible', 'editorial'])('a scaled recipe prints on its own page: %s', async (style) => {
-  const cake = () => sampleBook([{ title: 'Cake', category: 'Cakes', yield: '1 cake', ingredients: '3 eggs\n1/3 cup zest', steps: 'Mix.' }])
+  const cake = () => sampleBook([{ title: 'Cake', category: 'Cakes', yield: '1 cake', ingredients: '3 eggs\n1/3 cup zest', steps: 'Mix 2 eggs with 1 cup water.' }])
   const half = await print({ style, batch: 0.5, binding: 'bound' }, cake())
   expect(half).toHaveLength(1)
-  expect(half[0].text).toMatch(/Cake.*Half batch\. Only the ingredient list is scaled.*1 1⁄2 eggs.*Round up or down.*2 tbsp \+ 2 tsp zest.*Mix/)
+  expect(half[0].text).toMatch(/Cake.*Half batch\. Bold amounts in the method.*1 1⁄2 eggs.*Round up or down.*2 tbsp \+ 2 tsp zest.*Mix 1 egg with 1 cup water.*“1 cup water” is as first written/)
   const whole = await print({ style, batch: 1 }, cake())
   expect(whole).toHaveLength(1)
   expect(whole[0].text).not.toContain('batch')
